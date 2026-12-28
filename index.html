@@ -168,6 +168,10 @@
       <p>한 사람이 방을 만들고 코드를 알려 주면, 다른 사람이 그 코드로 들어옵니다. 둘까지 함께 합니다.</p>
       <output id="coopCode" hidden></output>
       <div class="starts">
+        <div id="coopWho" class="who" role="group" aria-label="캐릭터 고르기">
+          <button type="button" class="secondary" data-sex="0" aria-pressed="true"><span class="doll" aria-hidden="true"></span>남자</button>
+          <button type="button" class="secondary" data-sex="1" aria-pressed="false"><span class="doll" aria-hidden="true"></span>여자</button>
+        </div>
         <button id="hostBtn" class="primary" type="button">방 만들기</button>
         <div id="joinRow">
           <input id="code" type="text" maxlength="5" placeholder="방 코드" aria-label="방 코드 5글자" autocomplete="off" autocapitalize="characters" spellcheck="false">

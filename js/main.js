@@ -89,7 +89,7 @@ const coopStatus = text => { byId('coopStatus').textContent = text; };
 const NO_LIB = '접속 도구를 받지 못했습니다. 인터넷 연결을 확인해 주세요';
 function openCoop() {
   const hosting = Net.role === 'host', inRoom = hosting || !!s.me; // 손님은 코드만 보고, 방을 닫지는 못한다
-  for (const id of ['hostBtn', 'joinRow']) byId(id).hidden = inRoom;
+  for (const id of ['coopWho', 'hostBtn', 'joinRow']) byId(id).hidden = inRoom;
   for (const id of ['coopCode', 'copyBtn']) byId(id).hidden = !inRoom;
   byId('stopBtn').hidden = !hosting;
   byId('coopCode').textContent = Net.code;

@@ -243,7 +243,8 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
   #coopCode { margin-bottom: 8px; padding: 4px; font-size: 24px; }
   #coop .card { width: min(560px, 100%); }
   #coop .starts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  #hostBtn { grid-column: 1 / -1; }
+  #coop #joinRow { grid-column: auto; } /* 방 만들기와 들어가기를 한 줄에 */
+  #coop .who button { padding: 1px 6px; }
   #banner { top: 22%; gap: 2px; padding: 8px 12px; }
   #banner b { font-size: 24px; }
   #banner span { font-size: 12px; }
