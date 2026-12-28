@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>폐허의 불씨 — RUIN &amp; EMBER</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="게임 화면. 클릭하거나 탭하면 이동하고 행동합니다."></canvas>
+
+  <div id="hud" hidden>
+    <div id="top">
+      <div id="stats" class="panel">
+        <div class="bar" id="bar-hp" role="meter" aria-label="체력" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="heart"></span><span class="name">체력</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar" id="bar-food" role="meter" aria-label="허기" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="hunger"></span><span class="name">허기</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar" id="bar-temp" role="meter" aria-label="체온" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="temp"></span><span class="name">체온</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar" id="bar-mate" role="meter" aria-label="동료 체력" aria-valuemin="0" hidden><span class="ico"></span><span class="name">동료</span><span class="track"><i></i></span><b></b></div>
+      </div>
+      <div id="clock" class="panel">
+        <span id="sky" class="ico" role="img"></span>
+        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><button id="room" type="button" title="방 코드 보기" hidden></button></div>
+      </div>
+      <div id="goal"><b>목표</b><span id="goalText"></span></div>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="banner" aria-live="polite"><b></b><span></span></div>
+
+    <div id="bottom">
+      <div id="need" hidden></div>
+      <button id="repair" type="button" hidden>수리하기</button>
+
+      <div id="buildbar" class="panel" hidden>
+        <div class="head">
+          <strong id="bbTitle"></strong>
+          <button id="bbRemove" type="button" aria-pressed="false" title="치우기 (X)">치우기</button>
+          <button id="bbClose" type="button" title="닫기 (B)">닫기</button>
+        </div>
+        <div id="bbList"></div>
+        <div id="roomTools" hidden>
+          <button id="expandBtn" type="button"></button>
+          <button id="floorBtn" type="button"><b>바닥 바꾸기</b></button>
+          <button id="wallBtn" type="button"><b>벽 바꾸기</b></button>
+        </div>
+        <p id="bbHint"></p>
+      </div>
+
+      <div id="tray" class="panel">
+        <div id="belt" aria-label="가진 도구"></div>
+        <div id="inv" aria-label="재료"></div>
+        <div id="actions">
+          <button type="button" id="craftBtn" title="제작 (C)"><span class="ico" data-icon="hammer1"></span><span>제작</span><small>C</small></button>
+          <button type="button" id="buildBtn" title="건설·꾸미기 (B)"><span class="ico" data-icon="house"></span><span>건설</span><small>B</small></button>
+          <button type="button" id="eat" title="먹기 (F)"><span class="ico" data-icon="cooked"></span><span>먹기</span><small id="eatInfo"></small></button>
+          <button type="button" id="bagBtn" title="가방 (I)"><span class="ico" data-icon="bag"></span><span>가방</span><small>I</small></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="joy" aria-hidden="true"><i></i></div>
+    <button id="act" type="button">행동</button>
+    <button id="dodge" type="button">회피</button>
+    <button id="ping" type="button">부르기</button>
+  </div>
+
+  <div id="start" class="overlay">
+    <div class="card">
+      <canvas id="titleArt" width="180" height="100" aria-hidden="true"></canvas>
+      <h1>폐허의 불씨</h1>
+      <p class="en">RUIN &amp; EMBER</p>
+      <p>도구를 만들고 거점을 세워라.<br>일곱째 밤, 폭풍과 함께 그것들이 몰려온다.</p>
+      <dl>
+        <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
+        <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
+        <dt>회피</dt><dd>Shift · 회피 버튼</dd>
+        <dt>창</dt><dd>C 제작 · B 건설 · I 가방</dd>
+        <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기</dd>
+      </dl>
+      <div class="starts">
+        <div class="who" role="group" aria-label="캐릭터 고르기">
+          <button type="button" class="secondary" data-sex="0" aria-pressed="true"><span class="doll" aria-hidden="true"></span>남자</button>
+          <button type="button" class="secondary" data-sex="1" aria-pressed="false"><span class="doll" aria-hidden="true"></span>여자</button>
+        </div>
+        <button id="continueBtn" class="primary" type="button" hidden>이어하기</button>
+        <button id="startBtn" class="primary" type="button">시작하기</button>
+        <button id="coopBtn" class="secondary" type="button">친구와 함께하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="craft" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="craftTitle">
+    <div class="card sheet">
+      <header><h2 id="craftTitle">제작</h2><button class="close" type="button">닫기</button></header>
+      <div id="craftTabs" class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="tool">도구</button>
+        <button type="button" role="tab" data-tab="item">재료·음식</button>
+        <button type="button" role="tab" data-tab="build">설비 연구</button>
+      </div>
+      <ul id="craftList" class="scroller"></ul>
+    </div>
+  </div>
+
+  <div id="bag" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="bagTitle">
+    <div class="card sheet">
+      <header><h2 id="bagTitle">가방</h2><button class="close" type="button">닫기</button></header>
+      <div class="scroller">
+        <div id="bagItems" class="grid"></div>
+        <h3>도구</h3>
+        <div id="bagTools" class="chips"></div>
+        <p id="comfort"></p>
+        <h3>옷 갈아입기</h3>
+        <div id="outfits"></div>
+        <h3>조작법</h3>
+        <dl>
+          <dt>제작법</dt><dd>작업대 곁에서 제작창을 열어 연구</dd>
+          <dt>낚시</dt><dd>낚싯대를 들고 물가에서 E, 느낌표가 뜨면 E</dd>
+          <dt>방어</dt><dd>울타리·돌담·가시 함정·감시탑. 부서진 곳은 R</dd>
+          <dt>전투</dt><dd>이어서 세 번 맞히면 치명타. Shift로 굴러 피하기</dd>
+          <dt>보급</dt><dd>낮마다 상자가 하나 떨어진다. 붉은 연기를 찾기</dd>
+          <dt>잠</dt><dd>집 안 침대에서 밤을 넘긴다. 둘이면 같이 들어와야 한다</dd>
+          <dt>함께</dt><dd>붙어 있으면 몸이 녹고, 곁에서 거들면 일이 빠르다. 같은 것을 함께 캐면 덤, 번갈아 때리면 협공, 보급은 둘이 열면 두 배</dd>
+          <dt>구조</dt><dd>쓰러진 동료 곁에서 E를 눌러 45초 안에 살린다. Q로 부른다</dd>
+        </dl>
+        <div class="starts">
+          <button id="invite" class="secondary" type="button">친구와 함께하기</button>
+          <button id="quit" class="secondary" type="button" hidden>방 나가기</button>
+          <button id="newGame" class="secondary" type="button">처음부터 새로 시작</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="popup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="popTitle">
+    <div class="card">
+      <canvas id="popArt" width="16" height="16" aria-hidden="true"></canvas>
+      <h2 id="popTitle"></h2>
+      <p id="popBody"></p>
+      <button id="popOk" class="primary" type="button">확인</button>
+    </div>
+  </div>
+
+  <div id="end" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="endTitle">
+    <div class="card">
+      <canvas id="endArt" width="64" height="64" aria-hidden="true"></canvas>
+      <h2 id="endTitle"></h2>
+      <p id="endSub"></p>
+      <dl class="stats">
+        <dt>버틴 날</dt><dd id="endDay"></dd>
+        <dt>집</dt><dd id="endStage"></dd>
+        <dt>벙커 해치</dt><dd id="endBunker"></dd>
+        <dt>발견 이벤트</dt><dd id="endEvents"></dd>
+        <dt>물리친 적</dt><dd id="endKills"></dd>
+        <dt>낚은 물고기</dt><dd id="endFish"></dd>
+        <dt>아늑함</dt><dd id="endComfort"></dd>
+      </dl>
+      <div class="starts">
+        <button id="keep" class="primary" type="button">계속 살아가기</button>
+        <button id="restart" class="secondary" type="button">처음부터 새로 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="coop" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="coopTitle">
+    <div class="card">
+      <h2 id="coopTitle">친구와 함께하기</h2>
+      <p>한 사람이 방을 만들고 코드를 알려 주면, 다른 사람이 그 코드로 들어옵니다. 둘까지 함께 합니다.</p>
+      <output id="coopCode" hidden></output>
+      <div class="starts">
+        <button id="hostBtn" class="primary" type="button">방 만들기</button>
+        <div id="joinRow">
+          <input id="code" type="text" maxlength="5" placeholder="방 코드" aria-label="방 코드 5글자" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button id="joinBtn" class="secondary" type="button">들어가기</button>
+        </div>
+        <button id="copyBtn" class="primary" type="button" hidden>코드 복사</button>
+        <button id="stopBtn" class="secondary" type="button" hidden>방 닫기</button>
+      </div>
+      <p id="coopStatus" role="status"></p>
+      <p class="fine">중계 서버(PeerJS)를 거쳐 서로 직접 연결합니다. 상대에게 내 IP 주소가 보일 수 있으니 아는 사람하고만 하세요.</p>
+      <button id="coopClose" class="secondary" type="button">닫기</button>
+    </div>
+  </div>
+
+  <div id="lost" class="overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="lostText">
+    <div class="card">
+      <p id="lostText"></p>
+      <button id="lostOk" class="primary" type="button">처음 화면으로</button>
+    </div>
+  </div>
+
+  <div id="ask" class="overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="askText">
+    <div class="card">
+      <p id="askText"></p>
+      <div class="pair">
+        <button id="askNo" class="secondary" type="button">그만두기</button>
+        <button id="askYes" class="primary" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/sprites.js"></script>
+  <script src="js/props.js"></script>
+  <script src="js/title.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/view.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

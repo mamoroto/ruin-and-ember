@@ -1,0 +1,265 @@
+'use strict';
+// DOM 화면: HUD, 제작창, 건설 막대, 가방, 알림 카드, 확인창, 끝 화면
+const UI = (() => {
+  const $ = id => document.getElementById(id);
+  const mode = { build: false, type: 'campfire', remove: false };
+  const TABS = {
+    tool: Object.keys(RE.RECIPES).filter(id => RE.RECIPES[id].cat === 'tool'),
+    item: Object.keys(RE.RECIPES).filter(id => RE.RECIPES[id].cat !== 'tool'),
+    build: Object.keys(RE.BUILDS).filter(id => RE.BUILDS[id].study),
+  };
+  const BASIC = ['wood', 'stone', 'grass', 'iron', 'berry', 'fish'];
+  const EXTRA = ['hide', 'hardwood', 'rope', 'ingot', 'steel', 'page'];
+  const TOOL_KINDS = ['axe', 'pick', 'sword', 'hammer', 'rod'];
+  let state = () => null, actions = {}, panel = null, tab = 'tool', shownCard = null, onYes = null;
+
+  const urls = new Map();
+  const url = img => urls.get(img) || urls.set(img, img.toDataURL()).get(img);
+  const bg = img => `background-image:url(${url(img)})`;
+  const icon = (img, cls = 'ico') => `<span class="${cls}" style="${bg(img)}" aria-hidden="true"></span>`;
+  const put = (el, v) => { const text = String(v); if (el.textContent !== text) el.textContent = text; };
+  const drawn = new WeakMap(); // 같은 내용이면 다시 그리지 않는다 (버튼 클릭이 씹히지 않게)
+  const html = (el, v) => { if (drawn.get(el) !== v) { drawn.set(el, v); el.innerHTML = v; } };
+  const mmss = t => { const n = Math.max(0, Math.ceil(t)); return `${(n / 60) | 0}:${String(n % 60).padStart(2, '0')}`; };
+
+  const costs = (s, cost) => Object.entries(cost)
+    .map(([k, n]) => `<span class="cost${s.inv[k] < n ? ' lack' : ''}">${icon(ART[k], 'mini')}${RE.ITEMS[k]} ${s.inv[k]}/${n}</span>`).join('');
+  const short = cost => Object.entries(cost).map(([k, n]) => `<span>${icon(ART[k], 'mini')}${n}</span>`).join('');
+
+  // ── HUD ──
+  function hud(s, c) {
+    for (const [name, max] of [['hp', RE.maxHp(s)], ['food', 100], ['temp', 100]]) {
+      const el = $(`bar-${name}`), v = Math.ceil(s[name]);
+      el.style.setProperty('--v', `${(100 * s[name]) / max}%`);
+      put(el.querySelector('b'), v);
+      el.setAttribute('aria-valuenow', v);
+      el.setAttribute('aria-valuemax', max);
+      el.classList.toggle('low', v <= 25);
+    }
+    put($('dday'), `${c.day}일째`);
+    put($('phase'), `${c.storm ? '폭풍' : c.night ? '밤' : '낮'} ${mmss(c.left)}`);
+    put($('storm'), c.storm ? '버텨라!' : c.toStorm > RE.CYCLE ? `폭풍까지 ${Math.floor(c.toStorm / RE.CYCLE)}일` : `폭풍까지 ${mmss(c.toStorm)}`);
+    const sky = c.night ? 'moon' : 'sun';
+    if ($('sky').dataset.now !== sky) {
+      $('sky').dataset.now = sky;
+      $('sky').style.backgroundImage = `url(${url(ART[sky])})`;
+      $('sky').setAttribute('aria-label', c.night ? '밤' : '낮');
+    }
+    put($('goalText'), RE.goalText(s));
+    partner(s);
+
+    html($('belt'), TOOL_KINDS.filter(k => s.tools[k])
+      .map(k => `<span class="tool" title="${RE.TOOLS[k][s.tools[k]]}" role="img" aria-label="${RE.TOOLS[k][s.tools[k]]}" style="${bg(ART[k + s.tools[k]])}"></span>`).join(''));
+    html($('inv'), [...BASIC, ...EXTRA.filter(k => s.inv[k])]
+      .map(k => `<div class="slot${s.inv[k] ? '' : ' none'}" title="${RE.ITEMS[k]}">${icon(ART[k])}<b>${s.inv[k]}</b><small>${RE.ITEMS[k]}</small></div>`).join(''));
+    const meals = s.inv.cooked + s.inv.grilled + s.inv.stew;
+    put($('eatInfo'), meals ? `요리 ${meals}` : `열매 ${s.inv.berry}`);
+
+    const site = !mode.build && RE.repairSite(s), busy = s.action && s.action.kind === 'work';
+    const rescue = s.over ? '' : s.down > 0 ? `쓰러졌다 · ${Math.ceil(s.down)}초 안에 동료가 살려야 한다` : s.mate && s.mate.down > 0 ? `동료가 쓰러졌다 · 곁에 가서 살리기` : '';
+    $('need').hidden = !site && !rescue;
+    if (rescue) put($('need'), rescue);
+    $('repair').hidden = !(site && RE.has(s, site.cost));
+    if (site) {
+      if (!rescue) put($('need'), `${site.name} · ${RE.costText(site.cost)}`);
+      put($('repair'), busy ? '작업 중…' : '수리하기 (R)');
+    }
+
+    if (mode.build) buildBar(s);
+    if (panel === 'craft') craftList(s);
+    if (panel === 'bag') bagBody(s);
+    cards(s);
+  }
+
+  function partner(s) {
+    const m = s.mate, el = $('bar-mate');
+    el.hidden = !m;
+    if (!m) return;
+    const max = RE.maxHp(s), v = m.down ? `${Math.max(0, Math.ceil(m.down))}초` : Math.ceil(m.hp);
+    el.style.setProperty('--v', `${(100 * (m.down ? Math.max(0, m.down) / 45 : m.hp / max))}%`);
+    put(el.querySelector('b'), v);
+    el.setAttribute('aria-valuenow', Math.ceil(m.hp));
+    el.setAttribute('aria-valuemax', max);
+    el.classList.toggle('low', m.down !== 0 || m.hp <= 25);
+    const face = bg(ART.player[m.outfit].down.idle[0]), ico = el.querySelector('.ico');
+    if (ico.getAttribute('style') !== face) ico.setAttribute('style', face);
+  }
+
+  // ── 제작창 ──
+  function row(s, id) {
+    const build = tab === 'build';
+    const r = build ? RE.BUILDS[id] : RE.RECIPES[id];
+    const st = RE.recipeState(s, id);
+    const img = build ? ART.build[id] : r.tool ? ART[r.tool[0] + r.tool[1]] : ART[r.give];
+    let lines, button;
+    if (!st.known) {
+      lines = `<div class="costs"><em>연구</em>${costs(s, r.study)}</div>${st.why ? `<small class="why">${st.why}</small>` : ''}`;
+      button = `<button type="button" class="learn" data-learn="${id}"${st.learn ? '' : ' disabled'}>연구</button>`;
+    } else if (build) {
+      lines = `<div class="costs"><em>건설</em>${costs(s, r.cost)}</div>`;
+      button = '<button type="button" disabled>터득함</button>';
+    } else if (st.owned) {
+      lines = '<small class="done">이미 가지고 있다</small>';
+      button = '<button type="button" disabled>보유</button>';
+    } else {
+      const have = r.give ? ` <i>보유 ${s.inv[r.give]}</i>` : '';
+      lines = `<div class="costs">${costs(s, r.cost)}${have}</div>${st.why ? `<small class="why">${st.why}</small>` : ''}`;
+      button = `<button type="button" data-make="${id}"${st.ok ? '' : ' disabled'}>제작</button>`;
+    }
+    return `<li class="${st.owned ? 'owned' : ''}">${icon(img, 'thumb')}<div class="what"><strong>${r.name}</strong>${lines}</div>${button}</li>`;
+  }
+  function craftList(s) {
+    html($('craftList'), TABS[tab].map(id => row(s, id)).join(''));
+    for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  }
+
+  // ── 가방 ──
+  function bagBody(s) {
+    $('newGame').hidden = !!s.me; // 손님은 방장의 세계를 지울 수 없다
+    $('quit').hidden = !s.me;
+    $('invite').hidden = !!s.me;
+    html($('bagItems'), Object.entries(RE.ITEMS)
+      .map(([k, name]) => `<div class="slot${s.inv[k] ? '' : ' none'}">${icon(ART[k])}<b>${s.inv[k]}</b><small>${name}</small></div>`).join(''));
+    const owned = TOOL_KINDS.filter(k => s.tools[k]);
+    html($('bagTools'), owned.length
+      ? owned.map(k => `<span class="chip">${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}</span>`).join('')
+      : '<span class="chip">아직 도구가 없다</span>');
+    put($('comfort'), `아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
+    html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].down.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
+  }
+
+  // ── 건설 막대 ──
+  function buildBar(s) {
+    const types = Object.keys(RE.BUILDS).filter(t => (s.inside ? RE.BUILDS[t].in : RE.BUILDS[t].out));
+    if (!types.includes(mode.type)) mode.type = types[0];
+    put($('bbTitle'), s.inside ? `${s.inside === 'cabin' ? '집' : '벙커'} 꾸미기 · 아늑함 ${RE.comfort(s)}` : '건설');
+    html($('bbList'), types.map((t, i) => {
+      const d = RE.BUILDS[t], known = RE.isKnown(s, t);
+      const cls = [t === mode.type && !mode.remove ? 'sel' : '', known && RE.has(s, d.cost) ? '' : 'off'].join(' ');
+      return `<button type="button" class="${cls}" data-build="${t}" aria-pressed="${t === mode.type && !mode.remove}" title="${d.name}${i < 9 ? ` (${i + 1})` : ''}">`
+        + `${icon(ART.build[t], 'thumb')}<span>${d.name}</span><small>${known ? short(d.cost) : '연구 필요'}</small></button>`;
+    }).join(''));
+    const d = RE.BUILDS[mode.type];
+    put($('bbHint'), mode.remove ? '치울 것을 누르세요 · E 앞 칸'
+      : !s.tools.hammer && mode.type !== 'campfire' ? '망치가 있어야 짓는다 · 제작(C)'
+        : !RE.isKnown(s, mode.type) ? '작업대 곁 제작(C) → 설비 연구'
+          : `${d.name}: ${RE.costText(d.cost)}`);
+    $('bbRemove').setAttribute('aria-pressed', mode.remove);
+    $('roomTools').hidden = !s.inside;
+    if (!s.inside) return;
+    const more = RE.expandCost(s), [w, h] = RE.roomSize(s);
+    html($('expandBtn'), more ? `<b>방 넓히기</b><small>${short(more)}</small>` : `<b>최대 크기</b><small>${w}×${h}칸</small>`);
+    $('expandBtn').disabled = !more;
+    $('expandBtn').classList.toggle('off', !!more && !RE.has(s, more));
+  }
+  function setBuild(on) {
+    mode.build = on;
+    mode.remove = false;
+    $('buildbar').hidden = !on;
+    $('tray').hidden = on;
+    $('hud').classList.toggle('building', on); // 놓을 자리를 가리지 않게 목표 창을 숨긴다
+    View.point(null);
+  }
+
+  // ── 창 열고 닫기 ──
+  function open(name) {
+    close();
+    panel = name;
+    $(name).hidden = false;
+    const s = state();
+    if (name === 'craft') craftList(s);
+    else bagBody(s);
+    $(name).querySelector('.close').focus();
+  }
+  function close() {
+    if (panel) $(panel).hidden = true;
+    panel = null;
+    onYes = null;
+    $('ask').hidden = true;
+  }
+  function ask(text, yes, fn) {
+    onYes = fn;
+    $('askText').textContent = text;
+    $('askYes').textContent = yes;
+    $('ask').hidden = false;
+    $('askNo').focus();
+  }
+
+  // ── 발견 카드와 끝 화면 ──
+  const draw = (id, img) => {
+    const g = $(id).getContext('2d');
+    g.clearRect(0, 0, img.width, img.height);
+    g.drawImage(img, 0, 0);
+  };
+  function cards(s) {
+    if (!s.over && !$('end').hidden) $('end').hidden = true;
+    const card = s.popups[0] || null;
+    if (card !== shownCard) {
+      shownCard = card;
+      $('popup').hidden = !card;
+      if (card) {
+        $('popTitle').textContent = card.title;
+        $('popBody').textContent = card.body;
+        draw('popArt', ART[card.art]);
+        const ok = $('popOk');
+        ok.disabled = true; // 연타로 못 읽고 넘기는 것 방지
+        setTimeout(() => { ok.disabled = false; ok.focus(); }, 450);
+      }
+    }
+    if (s.over && $('end').hidden) {
+      const o = s.over;
+      close();
+      $('endTitle').textContent = o.ending;
+      $('endSub').textContent = o.win ? '일곱째 밤의 폭풍이 지나갔다. 거점은 당신의 것이다.' : o.day % 7 === 0 ? '눈보라 속에 불씨가 잠들었다.' : '불씨가 잠들었다. 다음에는 더 단단히 준비하자.';
+      for (const [id, v] of [['endDay', `${o.day}일 · ${mmss(o.time)}`], ['endStage', `${o.stage}/4 · ${RE.STAGE_NAME[o.stage]}`],
+        ['endBunker', o.bunker ? '열림' : '닫힘'], ['endEvents', `${o.events}건`], ['endKills', `${o.kills}마리`],
+        ['endFish', `${o.fish}마리`], ['endComfort', o.comfort]]) $(id).textContent = v;
+      draw('endArt', ART.cabin[o.stage]);
+      $('restart').textContent = s.me ? '방 나가기' : '처음부터 새로 시작';
+      $('popup').hidden = true;
+      $('keep').hidden = !o.win;
+      $('end').hidden = false;
+      setTimeout(() => $(o.win ? 'keep' : 'restart').focus(), 450);
+    }
+  }
+
+  function init(getState, handlers) {
+    state = getState;
+    actions = handlers;
+    for (const el of document.querySelectorAll('[data-icon]')) el.style.backgroundImage = `url(${url(ART[el.dataset.icon])})`;
+    // 마우스로 누른 뒤에는 포커스를 풀어, 다음 스페이스 입력이 버튼에 먹히지 않게 한다
+    const on = (id, fn) => $(id).addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      fn(b, state());
+      if (e.detail) b.blur();
+    });
+    on('craftList', (b, s) => {
+      if (b.dataset.make) actions.cmd('craft', b.dataset.make);
+      else actions.cmd('research', b.dataset.learn);
+      craftList(s); // 다음 프레임을 기다리지 않는다
+    });
+    on('craftTabs', b => { if (b.dataset.tab) { tab = b.dataset.tab; $('craftList').scrollTop = 0; craftList(state()); } });
+    on('bbList', (b, s) => { mode.type = b.dataset.build; mode.remove = false; buildBar(s); });
+    on('bbRemove', (b, s) => { mode.remove = !mode.remove; buildBar(s); });
+    on('bbClose', () => setBuild(false));
+    on('expandBtn', () => actions.cmd('expand'));
+    on('floorBtn', () => actions.cmd('restyle', 'floor'));
+    on('wallBtn', () => actions.cmd('restyle', 'wallc'));
+    on('outfits', (b, s) => { actions.outfit(Number(b.dataset.outfit)); bagBody(s); });
+    $('invite').addEventListener('click', () => { close(); actions.coop(); });
+    $('quit').addEventListener('click', () => ask('방에서 나갑니다. 함께 쌓은 거점은 방장에게 남습니다.', '나가기', () => actions.quit()));
+    on('newGame', () => ask('지금 거점과 저장된 기록이 사라지고 처음부터 시작합니다.', '새로 시작', () => actions.fresh()));
+    for (const b of document.querySelectorAll('.close')) b.addEventListener('click', close);
+    for (const id of ['craft', 'bag']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) close(); }); // 바깥을 누르면 닫기
+    on('askNo', () => { $('ask').hidden = true; onYes = null; });
+    on('askYes', () => { const fn = onYes; close(); if (fn) fn(); });
+  }
+
+  return {
+    init, hud, open, close, ask, setBuild, mode,
+    get panel() { return panel; },
+    get asking() { return !$('ask').hidden; },
+    reset() { shownCard = null; close(); setBuild(false); },
+  };
+})();
