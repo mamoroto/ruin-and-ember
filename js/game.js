@@ -1605,7 +1605,7 @@ const RE = (() => {
   // 계산은 방장이 한다. 손님은 같은 seed 의 세계에 결과만 덮어쓰고, 제 걸음만 미리 그린다.
   const person = (s, q) => ({
     ...pick(q, OWN), goal: null,
-    action: q.action && { kind: q.action.kind, left: q.action.left, total: q.action.total, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
+    action: q.action && { kind: q.action.kind, left: q.action.left, total: q.action.total, tick: q.action.tick, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
   });
   const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known'];
   // 캐다 만 자원 [번호, 캔 비율]

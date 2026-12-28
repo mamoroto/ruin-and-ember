@@ -19,9 +19,17 @@
   };
   // 잎 뭉치: 바깥 테두리 → 덩어리마다 음영 → 잔잎
   function foliage(g, blobs, c, seed, snow) {
+    // 가장자리에 삐죽 나온 잎: 동그란 풍선처럼 보이지 않게
+    const tips = blobs.flatMap(([x, y, r], i) => Array.from({ length: Math.round(r / 2.6) }, (_, k) => {
+      const a = ((k + rnd(k, i, seed + 7) * 0.6) / Math.round(r / 2.6)) * Math.PI * 2;
+      const tx = x + Math.cos(a) * r, ty = y + Math.sin(a) * r * 0.86;
+      return [oval(tx, ty, r * 0.2 + 1.4, r * 0.1 + 0.8, a + 0.5), Math.cos(a) + Math.sin(a) * 1.4 < -0.3 ? c[2] : Math.sin(a) > 0.3 ? c[1] : c[0]];
+    }));
     g.lineWidth = 4;
     g.strokeStyle = OUT;
     for (const [x, y, r] of blobs) g.stroke(oval(x, y, r, r * 0.86));
+    for (const [tip] of tips) g.stroke(tip);
+    for (const [tip, color] of tips) cel(g, tip, [color], 0, 0);
     for (const [x, y, r] of blobs) cel(g, oval(x, y, r, r * 0.86), c, r * 0.34, 0);
     blobs.forEach(([x, y, r], i) => {
       for (let k = 0; k < r * 1.3; k++) {
@@ -113,10 +121,10 @@
     rock(g, 24, 13, 5, 6, C.stone, snow);
   }));
   const reed = both(snow => sprite(44, 64, 22, 56, g => {
-    for (let i = 0; i < 9; i++) {
-      const x = 8 + i * 3.4, top = 8 + rnd(i, 1, 41) * 22, lean = (rnd(i, 2, 41) - 0.5) * 16;
-      strap(g, (snow ? C.straw : C.leaf2)[i % 3], 1.4, [x, 56], [x + lean * 0.3, (56 + top) / 2], [x + lean, top]);
-      if (i % 3 === 1) cel(g, oval(x + lean, top, 2.6, 6, lean * 0.03), snow ? C.snow : C.tan, 1.2, 1.2);
+    for (let i = 0; i < 9; i++) { // 밑동은 모이고 위로 부채꼴로 휜다
+      const side = (i - 4) / 4, x = 22 + side * 5, top = 10 + rnd(i, 1, 41) * 14 + Math.abs(side) * 12, tip = 22 + side * 17 + (rnd(i, 2, 41) - 0.5) * 6;
+      strap(g, (snow ? C.straw : C.leaf2)[i % 3], 1.6, [x, 56], [x + side * 3, 56 - (56 - top) * 0.55], [x + (tip - x) * 0.65, top], [tip, top + Math.abs(side) * 6]);
+      if (i % 3 === 1) cel(g, oval(x + (tip - x) * 0.65, top, 2.6, 6, side * 0.5), snow ? C.snow : C.tan, 1.2, 1.2);
     }
   }));
 
@@ -525,37 +533,71 @@
     boss: { frames: boss.map(v => v.img), ax: 84, ay: 176, shadow: 52, top: 164, eye: C.fire[2], eyes: [[84, 50], [99, 50]] },
   };
 
-  // ── 손에 든 도구 (손잡이 아래 끝 = 손, 위를 향함) ──
+  // ── 휘두르는 팔과 도구: 자세(pose.js)를 그때그때 도트로 뽑아 둔다 ──
+  // 도구 좌표: 손 = (24, 46), 위를 향함
   const METALS = [null, C.stone, C.steel, C.glass];
-  const tool = draw => sprite(48, 56, 24, 46, g => { draw(g); cel(g, oval(24, 46, 4.4, 4.4), C.glove, 1.6); });
-  const haft = (g, top) => strap(g, C.wood[0], 2.6, [24, 50], [24, top]);
-  const tiers = draw => [null, 1, 2, 3].map(t => t && tool(g => draw(g, METALS[t])));
-  const swing = {
-    hand: tool(() => {}),
-    hammer: tool(g => { haft(g, 16); cel(g, poly([[13, 8], [35, 8], [35, 19], [13, 19]]), C.metal, 3, 1.8); }),
-    axe: tiers((g, c) => { haft(g, 10); cel(g, P('M25 9 Q38 6 40 4 Q45 17 40 28 Q36 22 25 21 Z'), c, 3, 1.8); }),
-    pick: tiers((g, c) => { haft(g, 12); cel(g, P('M6 20 Q12 8 24 8 Q36 8 42 20 Q33 15 24 15 Q15 15 6 20 Z'), c, 2.4, 1.8); }),
-    sword: tiers((g, c) => { haft(g, 34); cel(g, poly([[20, 34], [20, 10], [24, 3], [28, 10], [28, 34]]), c, 2.4, 1.6); strap(g, C.gold[0], 2.6, [17, 35], [31, 35]); }),
+  const haft = (g, top) => strap(g, C.wood[0], 2.8, [24, 52], [24, top]);
+  const TOOLS = {
+    hammer: g => { haft(g, 16); cel(g, poly([[13, 8], [35, 8], [35, 19], [13, 19]]), C.metal, 3, 1.8); },
+    axe: (g, c) => { haft(g, 10); cel(g, P('M25 9 Q38 6 40 4 Q45 17 40 28 Q36 22 25 21 Z'), c, 3, 1.8); },
+    pick: (g, c) => { haft(g, 12); cel(g, P('M6 20 Q12 8 24 8 Q36 8 42 20 Q33 15 24 15 Q15 15 6 20 Z'), c, 2.4, 1.8); },
+    sword: (g, c) => { haft(g, 34); cel(g, poly([[20, 34], [20, 10], [24, 3], [28, 10], [28, 34]]), c, 2.4, 1.6); strap(g, C.gold[0], 2.6, [17, 35], [31, 35]); },
   };
+  function limb(g, L, [s, e, h]) { // 어깨 → 팔꿈치 → 손
+    const coat = C[L.coat], turn = Math.atan2(h[1] - e[1], h[0] - e[0]) + Math.PI / 2;
+    const near = k => [h[0] + (e[0] - h[0]) * k, h[1] + (e[1] - h[1]) * k];
+    strap(g, coat[0], 7, s, e, h);
+    line(g, coat[1], 2, [s[0] + 1.4, s[1] + 1.6], [e[0] + 1.4, e[1] + 1.6], [h[0] + 1, h[1] + 1.2]);
+    line(g, coat[2], 1.2, [s[0] - 1.4, s[1] - 1.4], [e[0] - 1.4, e[1] - 1.4]);
+    cel(g, oval(...s, 4.4, 4.4), coat, 1.6, 1.3);
+    cel(g, oval(...near(0.34), 4.2, 2.3, turn), C[L.cuff || 'leather'], 1, 1.3); // 소맷단
+    cel(g, oval(...h, 4.2, 4.2), C.glove, 1.6);
+  }
+  const arms = new Map();
+  function armFrame(look, up, name, tool, tier, step) {
+    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step}`;
+    let f = arms.get(key);
+    if (f) return f;
+    const L = HD.LOOKS[look], pose = Pose.pose(name, up, step / Pose.STEPS);
+    const draw = fn => sprite(128, 112, 64, 104, g => { g.translate(64, 104); fn(g); });
+    f = {
+      pose,
+      far: pose.far && draw(g => limb(g, L, pose.far)),
+      near: draw(g => {
+        if (tool) {
+          g.save();
+          g.translate(...pose.near[2]);
+          g.rotate(pose.angle);
+          g.scale(0.88, 0.88);
+          g.translate(-24, -46);
+          TOOLS[tool](g, METALS[tier]);
+          g.restore();
+        }
+        limb(g, L, pose.near);
+      }),
+    };
+    arms.set(key, f);
+    return f;
+  }
 
   // ── 바닥: 화면 좌표 256px 조각. 화면 점 → 땅 좌표로 되돌려 색을 고르고, 풀·꽃은 위에 세워 그린다 ──
   const CHUNK = 256;
   // 땅 번호 순: 초원, 숲, 바위산, 늪, 모래땅, 고원, 설원, 폭풍골, 화산. tuft = 풀포기 빽빽함
-  const DIRT = ['#c2834a', '#ce9158', '#daa366'], DIRT_EDGE = '#9d6636';
+  const DIRT = ['#d88f58', '#e59b63', '#eeaa70'], DIRT_EDGE = '#ab6c3e';
   // 긴 잎이 뻗은 풀포기 (시안의 앞쪽 수풀). 0·1 = 잎만, 2 = 흰 꽃이 핀 것
   const plants = [0, 1, 2].map(v => sprite(44, 36, 22, 31, g => {
     for (let i = 0; i < 11; i++) {
       const side = (i % 2 ? 1 : -1) * ((10 - i) / 10), tall = 11 + rnd(i, v, 91) * 14 + (1 - Math.abs(side)) * 5, reach = side * (13 + rnd(i, v, 92) * 7);
       const pts = [[22 + side * 4, 31], [22 + reach * 0.42, 31 - tall * 0.8], [22 + reach * 0.72, 31 - tall], [22 + reach, 31 - tall * (0.86 - Math.abs(side) * 0.25)]];
-      line(g, '#55741f', 3.8, ...pts); // 검은 테두리 대신 진한 풀색이라야 바닥에 붙어 보인다
-      line(g, ['#86a63a', '#a0be4a', '#bcd45e'][(i + v) % 3], 2, ...pts);
+      line(g, '#57671f', 3.8, ...pts); // 검은 테두리 대신 진한 풀색이라야 바닥에 붙어 보인다
+      line(g, ['#7f9030', '#a0aa38', '#c4c24c'][(i + v) % 3], 2, ...pts);
     }
-    if (v === 2) for (const [x, y] of [[12, 16], [25, 9], [33, 19]]) { cel(g, oval(x, y, 3.2), ['#fbf6e4'], 0, 1.2); dot(g, '#f2b32f', x - 1, y - 1, 2, 2); }
+    if (v === 2) for (const [x, y] of [[12, 16], [25, 9], [33, 19]]) { dot(g, '#fbf6e4', x - 3, y - 1, 7, 3); dot(g, '#fbf6e4', x - 1, y - 3, 3, 7); dot(g, '#f2b32f', x - 1, y - 1, 3, 3); }
   }, false).img);
   const WATER = ['#2d6076', '#39788d', '#4f93a2', '#cdeae6'], SHORE = ['#8f7046', '#c6a066'];
   const LAND = [
-    { base: ['#748630', '#829438', '#91a340'], lo: '#56691f', hi: '#bdc854', tuft: 0.52 },
-    { base: ['#4d6628', '#58722d', '#647e33'], lo: '#37501d', hi: '#86a242', tuft: 0.52 },
+    { base: ['#8a9134', '#969733', '#a39f39'], lo: '#677024', hi: '#c6c04c', tuft: 0.55 },
+    { base: ['#636f2a', '#6f792e', '#7b8333'], lo: '#465020', hi: '#a2a642', tuft: 0.55 },
     { base: ['#98853a', '#a69243', '#b39f4d'], lo: '#746526', hi: '#d6c060', tuft: 0.22, dirt: ['#9c6b3e', '#a87646', '#b4824f'], edge: '#7d5330', stone: ['#a98d62', '#ceb388'] },
     { base: ['#444a2c', '#4e5432', '#585e38'], lo: '#2e341e', hi: '#76823c', tuft: 0.4, dirt: ['#47333a', '#513b41', '#5b4448'], edge: '#35252c', water: ['#3b3450', '#494563', '#596066', '#8fa07a'], shore: ['#3a3038', '#4a4034'] },
     { base: ['#dcbd82', '#e6c992', '#efd6a2'], lo: '#8c9a3e', hi: '#b9c455', tuft: 0.07, water: ['#1b8ea6', '#27a6bc', '#45c2cc', '#eafcf8'], shore: ['#cfae74', '#f4e3b4'], stone: ['#c3a879', '#e6d3a4'] },
@@ -672,6 +714,11 @@
         if (k < 0.07) { px(pal.edge || DIRT_EDGE, x, y + 1, 6, 1); px(dark, x, y - 1, 5, 2); px(dark, x + 1, y - 2, 3, 1); px(light, x + 1, y - 2, 2, 2); } // 둥근 잔돌
         else if (k < 0.2) px(pal.edge || DIRT_EDGE, x, y, 3, 1);
         else if (shown === 7 && k > 0.94) pool(x, y, '#3a5a78', '#a9c8e0');
+        else if (dirt < 0.66 && pal.tuft > 0.2) for (let b = 0; b < 4; b++) { // 흙 가장자리로 넘어온 풀
+          const tall = 2 + ((rnd(i + b, j, 28) * 5) | 0);
+          px(pal.lo, x + b * 2 - 4, y - tall + 1, 2, tall);
+          px(pal.base[2], x + b * 2 - 4, y - tall, 1, 2);
+        }
         continue;
       }
       const edge = dirt > 0.57; // 흙길 가장자리에는 풀이 빽빽하다
@@ -686,13 +733,12 @@
         }
       } else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && k > 0.945) { // 작은 꽃: 초원 흰색, 숲 보라, 고원 노랑
         const petal = kind === 0 ? '#fbf6e4' : kind === 1 ? '#d9c4f0' : '#ffe36a';
-        for (const [dx, dy] of [[0, 0], [8, 3], [3, -6]]) {
-          if (dx && rnd(i + dx, j, 26) < 0.4) continue;
-          px(pal.lo, x + dx, y + dy + 1, 1, 4);
-          px(OUT, x + dx - 3, y + dy - 1, 7, 3);
-          px(petal, x + dx - 2, y + dy - 1, 5, 3);
-          px(petal, x + dx - 1, y + dy - 2, 3, 5);
-          px('#f2b32f', x + dx - 1, y + dy - 1, 3, 3);
+        for (const [dx, dy] of [[0, 0], [7, 2], [2, -5], [-6, 3]]) { // 잔꽃 무리: 테두리 없이 작게
+          if (dx && rnd(i + dx, j, 26) < 0.35) continue;
+          px(pal.lo, x + dx - 1, y + dy + 1, 3, 3);
+          px(petal, x + dx - 2, y + dy, 5, 1);
+          px(petal, x + dx - 1, y + dy - 1, 3, 3);
+          px('#f2b32f', x + dx, y + dy, 1, 1);
         }
       } else if (shown === SNOW) {
         if (k > 0.9) { px('#a8b6cf', x - 6, y - 1, 14, 3); px('#f7faff', x - 4, y - 4, 10, 4); px('#ffffff', x - 2, y - 5, 5, 1); }
@@ -810,7 +856,7 @@
   // ── 사람: 그림만 뽑아 두고, 얼굴은 따로 오려 둔다 ──
   const player = HD.LOOKS.map(look => {
     const h = HD.hero(look);
-    for (const v of [h.front, h.back]) Object.assign(v, { walk: v.walk.map(f => f.img), idle: v.idle.map(f => f.img), blink: v.blink.img, work: v.work.img });
+    for (const v of [h.front, h.back]) Object.assign(v, { walk: v.walk.map(f => f.img), idle: v.idle.map(f => f.img), blink: v.blink.img, work: v.work.img, bare: v.bare.img });
     return h;
   });
   const faces = player.map(h => {
@@ -832,6 +878,6 @@
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, tank, fixtures: { pump, barrel, hearth }, mobs, swing, build, room, drips, player, faces,
+    place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces,
   });
 })();

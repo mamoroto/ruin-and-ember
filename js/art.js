@@ -321,7 +321,7 @@ const HD = (() => {
     },
   };
 
-  // frame: { stride, lift, bob, swing, blink, noArm }
+  // frame: { stride, lift, bob, swing, blink, noArm, bare } — bare: 두 팔 다 뺀다 (두 손 휘두르기)
   function person(L, back, f) {
     return sprite(64, 84, 32, 78, g => {
       const hair = HAIR[L.hair], tint = C[L.tint];
@@ -329,8 +329,8 @@ const HD = (() => {
       const group = (px, py, sx, sy, to) => fn => { g.save(); g.translate(px, to + (f.bob || 0)); g.scale(sx, sy); g.translate(-px, -py); fn(); g.restore(); };
       const upper = group(32, 36, 0.93, 0.94, 29), head = group(33, 40, 0.82, 0.78, 30);
       head(() => hair.tail && hair.tail(g, tint, back));
-      if (!back) upper(() => { packFront(g); arm(g, L, 1, -(f.swing || 0)); });
-      else upper(() => arm(g, L, 1, -(f.swing || 0)));
+      if (!back) upper(() => { packFront(g); if (!f.bare) arm(g, L, 1, -(f.swing || 0)); });
+      else if (!f.bare) upper(() => arm(g, L, 1, -(f.swing || 0)));
       legs(g, L, back, f.stride || 0, f.lift || 0);
       upper(() => {
         torso(g, L, back);
@@ -363,7 +363,7 @@ const HD = (() => {
     idle: [person(L, back, {}), person(L, back, { bob: 1 })],
     blink: person(L, back, { blink: true }),
     work: person(L, back, { noArm: true, stride: 2 }),
-    coat: C[L.coat][0],
+    bare: person(L, back, { noArm: true, bare: true, stride: 2 }),
   }]));
 
   return { OUT, C, rnd, noise, make, P, oval, poly, cel, line, strap, dot, sprite, LOOKS, hero };

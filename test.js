@@ -794,3 +794,23 @@ console.log('OK: 모든 규칙 검사 통과');
   }
   console.log('OK: 효과음 검사 통과');
 }
+
+// 팔 자세: 어느 순간에도 뼈 길이가 같고, 맞는 순간에 내려쳐져 있으며, 손이 뚝뚝 끊기지 않는다
+{
+  const Pose = require('./js/pose.js');
+  const long = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  for (const name in Pose.TRACKS) for (const up of [false, true]) {
+    let last = Pose.pose(name, up, 0.999).near[2];
+    for (let u = 0; u < 1; u += 0.02) {
+      const p = Pose.pose(name, up, u);
+      for (const arm of [p.near, p.far].filter(Boolean)) {
+        assert.ok(Math.abs(long(arm) - Pose.BONE) < 0.6 && Math.abs(long(arm.slice(1)) - Pose.BONE) < 0.6, `${name} ${up} ${u.toFixed(2)} 팔 길이`);
+      }
+      assert.ok(long([last, p.near[2]]) < 14, `${name} ${up} ${u.toFixed(2)} 손이 튄다`);
+      last = p.near[2];
+    }
+  }
+  assert.strictEqual(Pose.amount(0), 1);
+  assert.ok(Pose.amount(0.7) < 0 && Math.abs(Pose.amount(0.9999) - 1) < 0.01 && Math.abs(Pose.amount(Pose.attack(0.22)) - 1) < 0.01);
+  console.log('OK: 팔 자세 검사 통과');
+}

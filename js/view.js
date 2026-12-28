@@ -17,9 +17,6 @@ const View = (() => {
   const LINKS = new Set(['fence', 'wall', 'gate']), PATHS = new Set(['road', 'bridge']);
   const FLAT = new Set(['bridge', 'spikes', 'road', 'farm']); // 바닥에 깔려 사람 밑에 그린다
   const SPLIT = [0.75, 0.84, 0.75]; // 나무마다 흔들리는 윗부분의 끝
-  // 휘두를 때 손의 자리(발바닥 기준)와 도구 각도: 치켜듦 → 중간 → 내려침
-  const SWING = { front: [[-14, -53, -0.9], [6, -51, 0.5], [18, -35, 1.8]], back: [[-20, -53, -1.1], [-4, -61, 0.1], [14, -55, 1.2]] };
-  const SHOULDER = { front: [-7, -43], back: [-9, -43] };
   const CH = ART.CHUNK; // 바닥 조각 (화면 좌표)
   const FOG = 128, FT = FOG / T, ACROSS = RE.SIZE / FOG; // 안개 조각 (땅 좌표)
   let scale = 2, ox = 0, oy = 0, shake = 0, flash = 0, fade = 0, time = 0, toastLeft = 0, bashAt = 0, parts = [];
@@ -330,35 +327,56 @@ const View = (() => {
     Object.assign(v, { x: p.x, y: p.y, face: `${face}` });
     return v;
   }
-  // 들고 휘두르는 것과 그 순간
+  // 지금 하는 동작(Pose 의 이름), 든 것, 한 바퀴 중 어디(u, 0 = 맞는 순간)
   function working(s, q) {
     if (q.swing > 0) {
-      const k = 1 - q.swing / 0.3;
-      return { kind: s.tools.sword ? 'sword' : s.tools.axe ? 'axe' : 'hand', phase: k < 0.25 ? 0 : k < 0.5 ? 1 : 2 };
+      const tool = s.tools.sword ? 'sword' : s.tools.axe ? 'axe' : null;
+      return { name: tool === 'sword' ? 'slash' : tool ? 'chop' : 'punch', tool, u: Pose.attack(1 - q.swing / 0.3) };
     }
-    if (!q.action) return null;
-    const ref = q.action.ref, tool = ref && ref.type in RE.NODES && RE.NODES[ref.type].tool;
-    const k = ((q.action.total - q.action.left + 0.25) % 0.35) / 0.35;
-    return { kind: q.action.kind === 'revive' || q.action.kind === 'crop' ? 'hand' : !ref ? 'hammer' : tool || 'hand', phase: k < 0.25 ? 2 : k < 0.75 ? 0 : 1 };
+    const a = q.action;
+    if (!a) return null;
+    const need = a.ref && a.ref.type in RE.NODES && RE.NODES[a.ref.type].tool;
+    const tool = a.kind === 'revive' || a.kind === 'crop' ? null : !a.ref ? 'hammer' : need || null;
+    return { name: !tool ? 'reach' : tool === 'hammer' ? 'hammer' : 'chop', tool, u: ((a.tick || 0) % 0.35) / 0.35 };
   }
-  function arm(s, set, busy, x, y, v) {
-    const side = v.up ? 'back' : 'front', [hx, hy, angle] = SWING[side][busy.phase], [ux, uy] = SHOULDER[side];
-    const tool = busy.kind === 'hand' || busy.kind === 'hammer' ? ART.swing[busy.kind] : ART.swing[busy.kind][s.tools[busy.kind] || 1];
+  // 휘두른 자리에 남는 잔상: 꼬리는 가늘고 날 쪽은 굵게
+  function trail(name, up, u) {
+    const now = Pose.amount(u), after = u < 0.07;
+    if (!after && u < 0.8) return;
+    const from = after ? 0.45 + u * 5 : Math.max(0, now - 0.5);
+    if (now - from < 0.08) return;
+    const at = (i, r) => {
+      const [x, y, angle] = Pose.hand(name, up, from + ((now - from) * i) / 8);
+      return [x + Math.sin(angle) * r, y - Math.cos(angle) * r];
+    };
+    ctx.beginPath();
+    for (let i = 0; i <= 8; i++) ctx.lineTo(...at(i, 34));
+    for (let i = 8; i >= 0; i--) ctx.lineTo(...at(i, 34 - (13 * i) / 8));
+    ctx.fillStyle = `rgba(255,246,220,${after ? 0.55 * (1 - u / 0.07) : 0.55})`;
+    ctx.fill();
+  }
+  // 휘두르는 사람: 먼 팔 → 기울어진 몸 → 가까운 팔과 도구 (등지고 내리칠 때는 몸 뒤)
+  function striking(s, q, busy, v, x, y, wading) {
+    const set = ART.player[q.outfit][v.up ? 'back' : 'front'];
+    const tier = busy.tool && busy.tool !== 'hammer' ? s.tools[busy.tool] || 1 : 0;
+    const f = ART.armFrame(q.outfit, v.up, busy.name, busy.tool, tier, ((busy.u * Pose.STEPS) | 0) % Pose.STEPS);
+    const p = f.pose, draw = img => ctx.drawImage(img.img, -img.ax, -img.ay);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(v.left ? -1 : 1, 1);
-    ctx.lineCap = 'round';
-    for (const [color, width] of [[HD.OUT, 10], [set[side].coat, 6]]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+    if (wading) {
       ctx.beginPath();
-      ctx.moveTo(ux, uy);
-      ctx.lineTo(hx, hy);
-      ctx.stroke();
+      ctx.rect(-80, -130, 160, 118);
+      ctx.clip();
     }
-    ctx.translate(hx, hy);
-    ctx.rotate(angle);
-    ctx.drawImage(tool.img, -tool.ax, -tool.ay);
+    if (f.far) draw(f.far);
+    if (p.under) draw(f.near);
+    ctx.save();
+    ctx.transform(1, 0, -p.lean, p.sy, 0, 0); // 발은 두고 윗몸만 기운다
+    ctx.drawImage(f.far ? set.bare : set.work, -32, -78);
+    ctx.restore();
+    if (!p.under) draw(f.near);
+    if (!calm && busy.tool) trail(busy.name, v.up, busy.u);
     ctx.restore();
   }
   function hero(s, q, sc, wading) {
@@ -378,8 +396,8 @@ const View = (() => {
     if (!wading) sc.shadow(x, y, 20, 8);
     const at = y + (wading ? 12 : 0);
     if (q.dash && !calm) ghosts.push({ img, x, y: at, flip: v.left, life: 0.2 });
+    if (busy) return sc.custom(y, () => striking(s, q, busy, v, x, at, wading));
     sc.add(img, x, at, 32, 78, { flip: v.left, base: y, cut: wading ? 18 : 0 });
-    if (busy) sc.custom(y + (v.up ? -0.5 : 0.5), () => arm(s, set, busy, x, at, v));
   }
 
   // ── 야외 ──

@@ -23,6 +23,7 @@
         <span id="sky" class="ico" role="img"></span>
         <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button><div id="zoom"><button id="zoomOut" type="button" title="축소 (휠·-)" aria-label="화면 축소"></button><button id="zoomIn" type="button" title="확대 (휠·+)" aria-label="화면 확대"></button></div></div>
       </div>
+      <div id="inv" class="panel" aria-label="재료"></div>
       <div id="goal"><b>목표</b><span id="goalText"></span></div>
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
@@ -50,7 +51,6 @@
 
       <div id="tray" class="panel">
         <div id="belt" aria-label="가진 도구"></div>
-        <div id="inv" aria-label="재료"></div>
         <div id="actions">
           <button type="button" id="craftBtn" title="제작 (C)"><span class="ico" data-icon="hammer1"></span><span>제작</span><small>C</small></button>
           <button type="button" id="buildBtn" title="건설·꾸미기 (B)"><span class="ico" data-icon="house"></span><span>건설</span><small>B</small></button>
@@ -251,6 +251,7 @@
 
   <script src="js/sprites.js"></script>
   <script src="js/art.js"></script>
+  <script src="js/pose.js"></script>
   <script src="js/world.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/title.js"></script>
