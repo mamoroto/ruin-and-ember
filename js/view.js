@@ -116,7 +116,7 @@ const View = (() => {
         case 'hit': {
           const actor = e.who === (s.me || 0) ? s : s.mate;
           if ((e.mat === 'dirt' || e.mat === 'splash') && s.tools.shovel > 1 && ['dig', 'fill'].includes(actor?.action?.kind)) continue;
-          SFX.play(e.mat !== 'mob' ? e.mat : e.blade >= 2 ? 'slash' : e.blade ? 'stab' : 'mob');
+          SFX.play(e.with || (e.mat !== 'mob' ? e.mat : e.blade >= 2 ? 'slash' : e.blade ? 'stab' : 'mob'));
           if (e.crit || e.team) SFX.play('crit');
           burst(e.x, e.y, CHIPS[e.mat] || CHIPS.build, 9);
           if (e.damage) {
@@ -358,13 +358,14 @@ const View = (() => {
     if (q.swing > 0) {
       const held = RE.weapon(s.tools, q.held);
       const tool = held === 'rod' || (held === 'shovel' && s.tools.shovel > 1) ? null : held || null;
-      return { name: tool === 'sword' ? 'slash' : tool === 'hammer' ? 'hammer' : tool ? 'chop' : 'punch', tool, u: Pose.attack(1 - q.swing / 0.3) };
+      return { name: tool === 'sword' ? 'slash' : tool === 'hammer' ? 'hammer' : RE.POWERED[tool] ? 'cut' : tool ? 'chop' : 'punch', tool, u: Pose.attack(1 - q.swing / 0.3) };
     }
     const a = q.action;
     if (!a) return null;
     const u = ((a.tick || 0) % 0.35) / 0.35;
     if (a.kind === 'till') return { name: 'chop', tool: 'hoe', u };
     if (a.kind === 'dig' || a.kind === 'fill') return s.tools.shovel > 1 ? { name: 'reach', tool: null, u, digger: true } : { name: 'dig', tool: 'shovel', u };
+    if (RE.POWERED[a.tool]) return { name: 'cut', tool: a.tool, u: (time * 9) % 1 };
     const need = a.ref && a.ref.type in RE.NODES && RE.NODES[a.ref.type].tool;
     const tool = a.kind === 'revive' || a.kind === 'crop' ? null : !a.ref ? 'hammer' : need || null;
     return { name: !tool ? 'reach' : tool === 'hammer' ? 'hammer' : 'chop', tool, u };
@@ -406,7 +407,7 @@ const View = (() => {
     ctx.drawImage(f.far ? set.bare : set.work, -32, -78);
     ctx.restore();
     if (!p.under) draw(f.near);
-    if (!calm && busy.tool) trail(busy.name, v.up, busy.u);
+    if (!calm && busy.tool && busy.name !== 'cut') trail(busy.name, v.up, busy.u);
     ctx.restore();
   }
   // ── 굴착기 ──
@@ -555,6 +556,38 @@ const View = (() => {
       v.dp = p;
     });
   }
+  // ── 탈것: 타고 있으면 차와 사람을 함께, 다른 일을 하느라 내리면 뒤에 세워 둔다 ──
+  function vehicle(s, q, sc, v, parked) {
+    const [px, py] = iso(q.player.x, q.player.y), back = v.up ? 1 : 0, mirror = v.left ? -1 : 1;
+    const o = ART.rides[q.ride][back], going = !parked && q.player.walk > 0;
+    const x = px - (parked ? mirror * 40 : 0), y = py - (parked ? (back ? -16 : 16) : 0);
+    sc.shadow(x, y, o.shadow, Math.round(o.shadow * 0.42));
+    sc.custom(y, () => {
+      const bob = !calm && going && q.ride !== 'bike' ? Math.round(Math.sin(time * 38)) : 0;
+      ctx.save();
+      ctx.translate(x, y + bob);
+      ctx.scale(mirror, 1);
+      ctx.drawImage(o.img[going ? ((q.player.walk * 12) | 0) % 2 : 0], -o.ax, -o.ay);
+      const [sx, sy] = o.seat;
+      if (parked) { /* 빈 차 */ }
+      else if (q.ride === 'truck') ctx.drawImage((back ? ART.backFaces : ART.faces)[q.outfit], sx - 8, sy - 9, 16, 16);
+      else {
+        const set = ART.doll(q.outfit, q.wear, s.tools.bag)[back ? 'back' : 'front'], coat = HD.C[HD.dress(HD.LOOKS[q.outfit], q.wear).coat][0];
+        const [fx, fy] = o.foot, [gx, gy] = o.grip;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx - 40, sy - 90, 80, 93); // 다리는 따로 굽혀 그린다
+        ctx.clip();
+        ctx.drawImage(set.bare, sx - 32, sy + 22 - 78);
+        ctx.restore();
+        ctx.lineCap = ctx.lineJoin = 'round';
+        path([[sx + 2, sy - 1], [fx + 6, fy - 9], [fx, fy]], 5, HD.C.pants[0]);
+        path([[sx + 3, sy - 15], [(sx + gx) / 2, (sy - 15 + gy) / 2 + 5], [gx, gy]], 4.4, coat);
+      }
+      ctx.restore();
+    });
+    if (going && !calm && q.ride !== 'bike' && Math.random() < 0.4) spark(x - mirror * 30, y - 4, '#d6b98a', -mirror * 30, -20 - Math.random() * 20, 0.4, 40, 4);
+  }
   function hero(s, q, sc, wading) {
     const held = q.held && s.tools[q.held] && !(q.held === 'shovel' && s.tools.shovel > 1) ? q.held : '';
     const p = q.player, set = ART.doll(q.outfit, q.wear, s.tools.bag, held, held ? s.tools[held] : 0), [x, y] = iso(p.x, p.y);
@@ -572,6 +605,10 @@ const View = (() => {
     // 파고 메울 때, 그리고 굴착기를 손에 든 동안 탄다 (나무 베기처럼 다른 일을 할 때는 내린다)
     const rides = busy?.digger || (q.held === 'shovel' && s.tools.shovel > 1 && (!busy || q.swing > 0));
     if (rides && !q.inside) return excavator(s, q, sc, v, busy);
+    if (q.ride && !q.inside && !wading) {
+      vehicle(s, q, sc, v, !!busy);
+      if (!busy) return;
+    }
     const img = busy ? side.work : p.walk ? side.walk[((p.walk * 8) | 0) % 4] : !v.up && time % 3.7 < 0.13 ? side.blink : side.idle[((time * 1.5) | 0) % 2];
     if (!wading) sc.shadow(x, y, 20, 8);
     const at = y + (wading ? 12 : 0);
@@ -628,8 +665,34 @@ const View = (() => {
       case 'flag': shadow(14, 6); return add(ART.flag[((time * 3 + b.tx) | 0) % 2]);
       case 'sapling': shadow(12, 5); return add(ART.sapling[b.half ? 1 : 0]);
       case 'quarry': shadow(32, 14); return add(ART.quarry[b.stock ? 1 : 0]);
+      case 'solar': shadow(34, 15); return add(ART.solar.img);
+      case 'generator':
+        shadow(30, 13);
+        if (b.fuel > 0 && !calm && Math.random() < 0.12) spark(x + 16, y - 38, 'rgba(120,116,112,.7)', 8, -26, 0.9, -10, 4);
+        return add(ART.generator[b.fuel > 0 ? flicker % 2 : 0].img);
+      case 'robot': shadow(30, 13); add(ART.robotDock.img); return drone(s, sc, b);
       default:
     }
+  }
+
+  const drones = new Map(); // 손님 화면에서도 부드럽게 따라간다
+  function drone(s, sc, b) {
+    const home = itemPos(b), bot = b.bot || { x: home.x, y: home.y, state: 'off' };
+    const k = b.ty * M + b.tx;
+    let v = drones.get(k);
+    if (!v || Math.hypot(v.x - bot.x, v.y - bot.y) > 80) drones.set(k, v = { x: bot.x, y: bot.y });
+    v.x += (bot.x - v.x) * 0.25;
+    v.y += (bot.y - v.y) * 0.25;
+    const off = bot.state === 'off', docked = Math.hypot(v.x - home.x, v.y - home.y) < 3 && (off || bot.state === 'idle');
+    const [x, y] = iso(v.x, v.y);
+    const lift = docked ? 16 : 40 + (calm ? 0 : Math.round(Math.sin(time * 4 + b.tx) * 3));
+    if (!docked) sc.shadow(x, y, 14, 6);
+    sc.custom(y + 1, () => {
+      const frame = off ? 2 : calm || docked ? 0 : ((time * 14) | 0) % 2;
+      ctx.drawImage(ART.drone[frame].img, x - ART.drone[frame].ax, y - lift - ART.drone[frame].ay + 4);
+      if (bot.state === 'back') { ctx.fillStyle = HD.OUT; ctx.fillRect(x - 7, y - lift + 16, 14, 11); ctx.fillStyle = '#c3a472'; ctx.fillRect(x - 5, y - lift + 18, 10, 7); }
+      if (bot.state === 'work' && !calm && Math.random() < 0.3) spark(x + (Math.random() - 0.5) * 12, y - 12, '#ffd25e', (Math.random() - 0.5) * 80, -30 - Math.random() * 60, 0.3, 400, 3);
+    });
   }
 
   const camera = () => (calm ? 0 : (Math.random() - 0.5) * shake * 3);
@@ -654,7 +717,11 @@ const View = (() => {
     const seen = (x, y) => x > ox - 120 && x < ox + W + 120 && y > oy - 60 && y < oy + H + 200;
     for (const k of map.patches) {
       const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
-      if (seen(x, y)) ctx.drawImage((s.soil[k] ? ART.soilTile : ART.fillTile)[k & 1], x - 32, y - 16);
+      if (!seen(x, y)) continue;
+      if (!s.soil[k]) { ctx.drawImage(ART.fillTile[k & 1], x - 32, y - 16); continue; }
+      const at = s.sod[k], stage = at === undefined ? 3 : Math.min(2, (((s.t - at) * 3) / RE.SOD) | 0);
+      const img = ART.sodTile[stage][(Math.imul(k, 0x9e3779b1) >>> 28) % ART.sodTile[stage].length]; // 이웃 칸끼리 무늬가 줄 서지 않게
+      ctx.drawImage(img, x - img.width / 2, y - img.height / 2);
     }
 
     for (const b of [...s.builds].sort((a, z) => a.tx + a.ty - z.tx - z.ty)) { // 바닥에 깔리는 것
@@ -1365,7 +1432,7 @@ const View = (() => {
     if ((toastLeft -= dt) <= 0) $('toast').classList.remove('on');
     const c = RE.clock(s.t);
     const p = s.player;
-    if (p.walk && !s.inside && !s.dash && (stepAt -= dt) <= 0 && s.water[tileOf(p.x, p.y)] !== RE.FORD) {
+    if (p.walk && !s.inside && !s.dash && !s.ride && (stepAt -= dt) <= 0 && s.water[tileOf(p.x, p.y)] !== RE.FORD) {
       stepAt = 0.2;
       stepSide = -stepSide;
       prints.push({ x: p.x - s.face[1] * stepSide * 3, y: p.y + s.face[0] * stepSide * 3, life: 5, snow: c.storm });

@@ -232,7 +232,11 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyC') UI.open('craft');
   else if (e.code === 'KeyI') UI.open('bag');
   else if (e.code === 'KeyB') UI.setBuild(!UI.mode.build);
-  else if (!UI.mode.build && /^Digit[1-7]$/.test(e.code)) { // 도구 들기, 다시 누르면 자동
+  else if (e.code === 'KeyV') { // 탈것 타기·내리기
+    const k = s.ride ? '' : UI.rideKind(s);
+    if (!e.repeat && (s.ride || k)) cmd('ride', k);
+  }
+  else if (!UI.mode.build && /^Digit[1-9]$/.test(e.code)) { // 도구 들기, 다시 누르면 자동
     const k = RE.HAND[Number(e.code.slice(5)) - 1];
     if (!e.repeat && s.tools[k]) cmd('equip', s.held === k ? '' : k);
   }

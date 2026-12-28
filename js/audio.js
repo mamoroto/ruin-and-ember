@@ -86,6 +86,17 @@ const SFX = (() => {
       noise(0.55, { freq: 4200, vol: 0.09, kind: 'highpass', delay: 0.34 });
       crackle(8, 0.3, { freq: 2600, vol: 0.14, delay: 0.36 });
     },
+    // ── 전동 장비·탈것 ──
+    saw: () => { // 부르릉 톱날 + 나무 갈리는 소리
+      for (const [f, v] of [[92, 0.14], [186, 0.08]]) tone(vary(f, 0.05), 0.34, { type: 'sawtooth', vol: v, to: f * 1.25, cut: 1600, attack: 0.03 });
+      noise(0.3, { freq: 3400, q: 1.5, vol: 0.2, attack: 0.04 });
+      crackle(8, 0.3, { freq: 2200, vol: 0.2 });
+    },
+    drill: () => { // 다다다 내려찍기 + 돌 튀는 소리
+      for (let i = 0; i < 5; i++) { tone(120, 0.04, { type: 'square', vol: 0.11, to: 60, delay: i * 0.065 }); noise(0.035, { freq: 2600, vol: 0.2, delay: i * 0.065 + 0.01 }); }
+      crackle(5, 0.3, { freq: 3800, vol: 0.14 });
+    },
+    mount: () => { tone(70, 0.3, { type: 'sawtooth', vol: 0.12, to: 150, cut: 700, attack: 0.05 }); noise(0.12, { freq: 900, vol: 0.14 }); },
     // ── 공격 ──
     mob: () => { const p = vary(1, 0.12); swish(p); thwack(p, 0.05); }, // 맨손·도끼
     stab: () => { // 창

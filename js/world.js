@@ -495,143 +495,464 @@
     for (const z of [12, 24]) line(g, C.stone[1], 1.4, p(-14, 4, z), p(-9, 4, z));
   });
 
+  // ── 충전 설비와 AI 로봇 ──
+  const solar = piece(80, 80, 56, (g, p) => {
+    for (const u of [-5, 5]) { post(g, p, u, -4, 0, 20, 1, C.metal); post(g, p, u, 4, 0, 10, 1, C.metal); }
+    const k = (u, t) => p(u, -7 + 14 * t, 26 - 15 * t); // 뒤가 높은 판
+    face(g, [k(-9, 0), k(9, 0), k(9, 1), k(-9, 1)], C.metal[2], 2);
+    face(g, [k(-8, 0.08), k(8, 0.08), k(8, 0.92), k(-8, 0.92)], C.navy[1], 1);
+    for (const u of [-4, 0, 4]) line(g, C.navy[2], 1.2, k(u, 0.08), k(u, 0.92));
+    for (const t of [0.36, 0.64]) line(g, C.navy[2], 1.2, k(-8, t), k(8, t));
+    line(g, C.glass[2], 2, k(-6, 0.16), k(-3, 0.34));
+    box(g, p, 7, 4, 10, 8, 0, 8, C.charcoal);
+    dot(g, C.green[2], ...p(10, 6, 7), 3, 2);
+  });
+  const generator = [0, 1].map(on => piece(80, 80, 54, (g, p) => {
+    for (const u of [-6, 6]) box(g, p, u - 1.5, -5, u + 1.5, 5, 0, 3, C.charcoal);
+    box(g, p, -8, -5, 8, 5, 3, 15, C.olive);
+    box(g, p, -7, -4, 1, 3, 15, 21, C.red);
+    post(g, p, -3, -1, 21, 23, 1.2, C.metal);
+    post(g, p, 5, -3, 15, 31, 1.6, C.charcoal);
+    face(g, [p(-5, 5, 6), p(1, 5, 6), p(1, 5, 12), p(-5, 5, 12)], C.coal[0], 1.4);
+    for (const z of [7.6, 9.4, 11]) line(g, C.metal[1], 1, p(-4, 5, z), p(0, 5, z));
+    cel(g, oval(...p(4.5, 5, 10), 3, 3), C.bone, 1, 1.2);
+    dot(g, on ? C.fire[2] : C.coal[2], ...p(8, 2, 12), 3, 3);
+  }));
+  const robotDock = piece(64, 72, 50, (g, p) => {
+    box(g, p, -7, -7, 7, 7, 0, 4, C.slate);
+    face(g, [p(-4.5, -4.5, 4), p(4.5, -4.5, 4), p(4.5, 4.5, 4), p(-4.5, 4.5, 4)], C.coal[0], 1.4);
+    line(g, C.gold[0], 1.6, p(-4.5, 0, 4), p(4.5, 0, 4));
+    line(g, C.gold[0], 1.6, p(0, -4.5, 4), p(0, 4.5, 4));
+    post(g, p, -6, -6, 4, 24, 0.8, C.metal);
+    cel(g, oval(...p(-6, -6, 26), 3, 3), C.glass, 1.2);
+  });
+  // 떠다니는 채집 로봇: [켜짐 두 장(날개), 꺼짐]
+  const drone = [0, 1, 2].map(f => sprite(56, 44, 28, 22, g => {
+    for (const x of [11, 45]) {
+      strap(g, C.metal[0], 2.6, [28, 20], [x, 14]);
+      const w = f === 1 ? 4 : 10;
+      strap(g, C.steel[0], 1.8, [x - w, 11], [x + w, 11]);
+      cel(g, oval(x, 14, 2.6, 2.2), C.charcoal, 1, 1);
+    }
+    for (const s of [-1, 1]) strap(g, C.charcoal[0], 2, [28 + s * 5, 29], [28 + s * 8, 35], [28 + s * 4, 39]);
+    cel(g, oval(28, 23, 12, 9), C.steel, 4, 2);
+    cel(g, P('M18 21 Q28 9 38 21 Z'), C.gold, 2, 1.6);
+    cel(g, oval(31, 24, 5.4, 4.6), C.coal, 1, 1.4);
+    if (f < 2) { cel(g, oval(32, 24, 3, 2.8), C.glass, 1, 0); dot(g, C.glass[2], 32, 22, 2, 2); } else dot(g, C.coal[2], 31, 23, 3, 2);
+  }));
+
+  // ── 탈것: 앞(오른쪽 아래)·뒤(오른쪽 위) 두 방향, 바퀴살 두 장. f = 앞, s = 오른쪽 ──
+  const rides = (() => {
+    // tall, wheelTall = 높이를 늘리는 비율: 이 시점에서 1:1 이면 바퀴가 눕혀 놓은 것처럼 납작해 보인다
+    const make1 = (w, h, AX, AY, shadow, points, draw, tall = 1, wheelTall = tall) => [0, 1].map(back => {
+      const origin = at(AX, AY), flat = (f, s, z) => (back ? origin(s, -f, z) : origin(f, s, z));
+      const p = (f, s, z) => flat(f, s, z * tall);
+      const block = (g, f0, s0, f1, s1, z0, z1, c) => box(g, origin, ...(back ? [s0, -f1, s1, -f0] : [f0, s0, f1, s1]), z0 * tall, z1 * tall, c);
+      const wheel = (g, f, s, r, step, fat) => {
+        const p = (f, s, z) => flat(f, s, z * wheelTall);
+        const ring = k => { const a = (k / 14) * Math.PI * 2; return p(f + Math.cos(a) * r, s, r + Math.sin(a) * r); };
+        strap(g, C.charcoal[0], fat, ...Array.from({ length: 16 }, (_, k) => ring(k)));
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI + step * 0.5, dx = Math.cos(a) * (r - 2), dz = Math.sin(a) * (r - 2);
+          line(g, C.metal[2], 1, p(f + dx, s, r + dz), p(f - dx, s, r - dz));
+        }
+        cel(g, oval(...p(f, s, r), 2.4, 2.4), C.metal, 1, 1);
+      };
+      const off = q => { const [x, y] = p(...q); return [x - AX, y - AY]; };
+      return {
+        img: [0, 1].map(step => sprite(w, h, AX, AY, g => draw(g, p, block, wheel, step, !!back)).img),
+        ax: AX, ay: AY, shadow, seat: off(points.seat[back]), grip: off(points.grip), foot: off(points.foot),
+      };
+    });
+    const both = q => [q, q];
+    const bike = make1(96, 80, 48, 54, 24, { seat: both([-4, 0, 18]), grip: [7, 3, 21], foot: [-1, 3, 6] }, (g, p, block, wheel, step, back) => {
+      const ends = back ? [10, -10] : [-10, 10];
+      wheel(g, ends[0], 0, 7, step, 2.6);
+      wheel(g, ends[1], 0, 7, step, 2.6);
+      const tube = (a, b) => strap(g, C.red[0], 2.4, p(...a), p(...b));
+      tube([-10, 0, 7], [-1, 0, 7]); tube([-10, 0, 7], [-4, 0, 16]); tube([-1, 0, 7], [-4, 0, 17]);
+      tube([-1, 0, 7], [7, 0, 13]); tube([-4, 0, 16], [6, 0, 17]); tube([10, 0, 7], [6, 0, 21]);
+      strap(g, C.charcoal[0], 3.4, p(-6.5, 0, 18), p(-2, 0, 18));
+      strap(g, C.metal[0], 2.2, p(7, -4, 21), p(7, 4, 21));
+      strap(g, C.metal[0], 2, p(-1, -3, 7), p(-1, 3, 7));
+      cel(g, oval(...p(-1, 0, 7), 3, 3), C.metal, 1, 1);
+    }, 1.6);
+    const moto = make1(112, 88, 56, 58, 30, { seat: both([-4, 0, 17]), grip: [7, 4, 22], foot: [2, 3.5, 7] }, (g, p, block, wheel, step, back) => {
+      const front = () => wheel(g, 11, 0, 7, step, 5), rear = () => wheel(g, -11, 0, 7, step, 5);
+      (back ? front : rear)();
+      block(g, -8, -2.5, 6, 2.5, 7, 12, C.charcoal);
+      block(g, -13, -2.5, -8, 2.5, 13, 16, C.red);
+      block(g, -9, -3, 0, 3, 12, 15, C.coal);
+      block(g, 0, -3, 7, 3, 12, 18, C.red);
+      strap(g, C.steel[0], 2.6, p(-13, 3, 8), p(0, 3, 8));
+      cel(g, oval(...p(-1, 3, 10), 3.4, 3.4), C.metal, 1.4, 1.2);
+      (back ? rear : front)();
+      strap(g, C.steel[0], 2.6, p(11, 0, 7), p(7, 0, 22));
+      strap(g, C.charcoal[0], 2.6, p(7, -5, 22), p(7, 5, 22));
+      cel(g, oval(...p(10, 0, 18), 3, 3.4), back ? C.metal : C.gold, 1.4, 1.2);
+    }, 1.45);
+    const truck = make1(136, 112, 68, 74, 46, { seat: [[4, 8, 23], [3, 8, 23]], grip: [0, 0, 0], foot: [0, 0, 0] }, (g, p, block, wheel, step, back) => {
+      for (const f of back ? [12, -12] : [-12, 12]) wheel(g, f, -8, 6, step, 5);
+      block(g, -19, -8, 19, 8, 6, 10, C.metal);
+      const bed = () => {
+        block(g, -18, -8, -4, 8, 10, 17, C.rust);
+        face(g, [p(-16, -6, 17), p(-6, -6, 17), p(-6, 6, 17), p(-16, 6, 17)], C.rust[1], 1.2);
+        for (const f of [-14, -11, -8]) line(g, C.rust[2], 1.2, p(f, 8, 11), p(f, 8, 16));
+        if (back) for (const s of [-5.5, 5.5]) dot(g, C.red[2], ...p(-18, s, 14), 4, 3);
+      };
+      const cab = () => {
+        block(g, -3, -8, 11, 8, 10, 30, C.navy);
+        face(g, [p(-1, 8, 19), p(9, 8, 19), p(9, 8, 27), p(-1, 8, 27)], C.glass[1], 1.4);
+        const end = back ? -3 : 11; // 앞유리 또는 뒷유리
+        face(g, [p(end, -6, 19), p(end, 6, 19), p(end, 6, 27), p(end, -6, 27)], C.glass[0], 1.4);
+        line(g, C.glass[2], 1.4, p(end, -3, 26), p(end, 1, 20));
+        block(g, -4, -8.5, 12, 8.5, 30, 32, C.navy);
+      };
+      const hood = () => {
+        block(g, 11, -7, 19, 7, 10, 17, C.navy);
+        if (!back) {
+          face(g, [p(19, -3, 11), p(19, 3, 11), p(19, 3, 15), p(19, -3, 15)], C.coal[0], 1.2);
+          for (const s of [-5, 5]) cel(g, oval(...p(19, s, 13), 2.6, 2.6), C.gold, 1, 1);
+        }
+      };
+      for (const part of back ? [hood, cab, bed] : [bed, cab, hood]) part();
+      for (const f of back ? [12, -12] : [-12, 12]) wheel(g, f, 8, 6, step, 5);
+    }, 1, 1.5);
+    return { bike, moto, truck };
+  })();
+
   // ── 몬스터: 오른쪽을 보고 걷는 4장 ──
   const walk = draw => [0, 1, 2, 3].map(f => draw(f, [4, 0, -4, 0][f], f % 2 ? -1 : 0));
+  // 발톱·털 뭉치·이빨·수정
+  const claws = (g, x, y, n = 3) => { for (let i = 0; i < n; i++) line(g, C.bone[2], 1.3, [x + i * 2.6, y - 1.4], [x + i * 2.6 + 1.8, y + 0.8]); };
+  const tufts = (g, c, pts, h = 6, lean = -4) => { for (const [x, y] of pts) cel(g, poly([[x - 3, y + 1], [x + lean, y - h], [x + 3, y]]), c, 1, 1.1); };
+  const fang = (g, x, y, w, h) => cel(g, poly([[x - w, y], [x + w, y], [x, y + h]]), C.bone, 0, 0.8);
+  const crystal = (g, x, y, w, h, c) => {
+    cel(g, poly([[x - w, y], [x - w * 0.5, y - h], [x + w * 0.4, y - h * 0.76], [x + w, y]]), c, 2.4, 1.6);
+    line(g, c[2], 1.2, [x - w * 0.4, y - h * 0.84], [x - w * 0.56, y - 3]);
+  };
   const wolf = walk((f, step, bob) => sprite(96, 72, 48, 62, g => {
-    const leg = (x, dx, c) => cel(g, P(`M${x} 40 L${x + 8} 40 L${x + 6 + dx} 58 L${x + 9 + dx} 63 L${x + dx} 63 Z`), c, 2);
+    const leg = (x, dx, c) => {
+      cel(g, P(`M${x} 40 Q${x + 12} 43 ${x + 7 + dx * 0.4} 51 L${x + 9 + dx} 59 L${x + 12 + dx} 63 L${x + dx - 1} 63 L${x + 2 + dx * 0.6} 53 Q${x - 3} 46 ${x} 40 Z`), c, 2);
+      claws(g, x + 4 + dx, 62);
+    };
     leg(28, -step, C.slate);
     leg(58, step, C.slate);
-    cel(g, P(`M24 ${32 + bob} Q10 ${24 + bob} 6 ${34 + bob} Q14 ${30 + bob} 22 ${42 + bob} Z`), C.fur, 3);
+    cel(g, P(`M24 ${32 + bob} Q14 ${19 + bob} 4 ${25 + bob} L11 ${28 + bob} L3 ${35 + bob} L13 ${34 + bob} L8 ${42 + bob} Q17 ${40 + bob} 23 ${44 + bob} Z`), C.fur, 3);
+    line(g, C.fur[2], 1.2, [8, 27 + bob], [15, 27 + bob], [21, 34 + bob]);
     cel(g, oval(44, 38 + bob, 26, 14, -0.05), C.fur, 6, 2);
+    cel(g, P(`M27 ${45 + bob} Q44 ${55 + bob} 63 ${44 + bob} Q46 ${49 + bob} 27 ${45 + bob} Z`), C.bone, 2, 0.8);
+    tufts(g, C.slate, [[31, 29], [38, 26], [45, 25], [52, 25], [58, 26]].map(([x, y]) => [x, y + bob]), 7, -5); // 곤두선 등갈기
+    for (const x of [35, 41, 47]) line(g, C.fur[1], 1.2, [x, 33 + bob], [x - 3, 39 + bob], [x - 2, 45 + bob]);
+    for (const [x, y] of [[30, 34], [40, 31], [52, 33]]) line(g, C.fur[2], 1.2, [x, y + bob], [x - 5, y + 2 + bob]);
     leg(20, step, C.fur);
     leg(50, -step, C.fur);
-    cel(g, P(`M58 ${22 + bob} L60 ${8 + bob} L67 ${19 + bob} L74 ${9 + bob} L77 ${22 + bob} Q82 ${28 + bob} 92 ${33 + bob} L89 ${40 + bob} Q76 ${44 + bob} 66 ${43 + bob} Q54 ${38 + bob} 58 ${22 + bob} Z`), C.fur, 4, 2);
-    cel(g, P(`M70 ${36 + bob} Q82 ${34 + bob} 90 ${36 + bob} L86 ${41 + bob} Q76 ${43 + bob} 68 ${42 + bob} Z`), C.bone, 2, 1);
+    cel(g, P(`M58 ${22 + bob} L60 ${6 + bob} L67 ${19 + bob} L75 ${7 + bob} L77 ${22 + bob} Q82 ${28 + bob} 93 ${32 + bob} L90 ${37 + bob} Q76 ${40 + bob} 66 ${40 + bob} Q54 ${36 + bob} 58 ${22 + bob} Z`), C.fur, 4, 2);
+    cel(g, poly([[61, 19 + bob], [61.4, 11 + bob], [65, 20 + bob]]), C.wine, 0, 0.8);
+    cel(g, poly([[71, 20 + bob], [74, 12 + bob], [75, 21 + bob]]), C.wine, 0, 0.8);
+    cel(g, P(`M68 ${39 + bob} L90 ${37 + bob} L86 ${45 + bob} Q76 ${49 + bob} 69 ${45 + bob} Z`), C.coal, 0.6, 1.4); // 벌린 턱
+    line(g, C.red[2], 2.6, [73, 45 + bob], [81, 43 + bob], [84, 45 + bob]);
+    for (const [x, y] of [[74, 39], [79, 38.6], [85, 37.8]]) fang(g, x, y + bob, 1.6, 4.4);
+    for (const [x, y] of [[77, 46], [83, 44]]) fang(g, x, y + bob, 1.4, -3.4);
+    tufts(g, C.fur, [[60, 36], [63, 41], [68, 44]].map(([x, y]) => [x, y + bob]), 4, -8); // 목덜미 털
+    line(g, OUT, 1.8, [68, 23 + bob], [78, 26.5 + bob]); // 찌푸린 눈두덩
     dot(g, C.red[2], 72, 27 + bob, 4, 3);
-    dot(g, OUT, 89, 32 + bob, 4, 4);
-    line(g, C.bone[2], 1.4, [78, 41 + bob], [80, 44 + bob]);
+    dot(g, C.fire[2], 73, 27 + bob, 1.4, 1.4);
+    dot(g, OUT, 89, 31 + bob, 5, 4);
+    dot(g, C.fur[2], 90, 31 + bob, 2, 1);
+    for (const x of [82, 86]) dot(g, C.fur[1], x, 34 + bob, 1.4, 1.4);
+    line(g, C.coral[2], 1.2, [62, 26 + bob], [66, 31 + bob], [68, 36 + bob]); // 흉터
   }));
   const ghoul = walk((f, step, bob) => sprite(72, 92, 36, 82, g => {
-    for (const [x, dx] of [[25, -step], [38, step]]) cel(g, P(`M${x} 58 L${x + 9} 58 L${x + 7 + dx} 78 L${x + 12 + dx} 83 L${x + dx - 1} 83 Z`), C.slate, 2.4);
+    for (const [x, dx] of [[25, -step], [38, step]]) {
+      cel(g, P(`M${x} 58 L${x + 9} 58 L${x + 8 + dx * 0.6} 69 L${x + 10 + dx * 0.7} 74 L${x + 6 + dx * 0.6} 72 L${x + 5 + dx * 0.6} 76 L${x + 2 + dx * 0.5} 71 Z`), C.slate, 2.4); // 해진 바지
+      strap(g, C.rot[0], 3.6, [x + 4.5 + dx * 0.6, 73], [x + 4 + dx, 80]);
+      cel(g, P(`M${x + dx + 1} 79 L${x + 8 + dx} 79 L${x + 13 + dx} 83 L${x + dx - 1} 83 Z`), C.rot, 1.4, 1.4);
+      claws(g, x + 6 + dx, 83);
+    }
     strap(g, C.rot[1], 5, [44, 40 + bob], [56, 48 + bob], [62, 46 + bob]);
+    for (const [dx, dy] of [[5, -3], [6, 1], [4, 4]]) strap(g, C.bone[0], 1.4, [62, 46 + bob], [62 + dx, 46 + dy + bob]);
     cel(g, P(`M22 ${36 + bob} Q36 ${28 + bob} 48 ${38 + bob} L47 ${62 + bob} L42 ${58 + bob} L37 ${65 + bob} L32 ${59 + bob} L26 ${64 + bob} L23 ${56 + bob} Z`), C.pants, 4, 2);
-    cel(g, P(`M27 ${38 + bob} L36 ${36 + bob} L34 ${48 + bob} Z`), C.rot, 1.4, 1.2);
+    cel(g, P(`M26 ${38 + bob} L36 ${36 + bob} L35 ${45 + bob} L38 ${53 + bob} L32 ${50 + bob} L27 ${53 + bob} Z`), C.rot, 1.6, 1.2); // 찢긴 가슴
+    for (const y of [41, 45, 49]) line(g, C.bone[2], 1.4, [28, y + 1 + bob], [33.5, y - 1 + bob]);
+    cel(g, poly([[38, 45 + bob], [46, 44 + bob], [46, 53 + bob], [39, 54 + bob]]), C.leather, 1.6, 1.2); // 덧댄 천
+    for (const [x, y] of [[39.5, 45.5], [44, 44.5], [44.5, 51.5], [40, 52]]) dot(g, C.bone[2], x, y + bob, 1.6, 1.6);
+    strap(g, C.straw[0], 2.4, [24, 56 + bob], [46, 55 + bob]); // 새끼줄 허리띠
+    strap(g, C.straw[1], 1.6, [34, 56 + bob], [32, 64 + bob]);
     strap(g, C.rot[0], 5.4, [28, 42 + bob], [44, 52 + bob], [56, 56 + bob]);
+    cel(g, oval(44, 52 + bob, 3.4, 3.4), C.rot, 1.2, 1);
+    strap(g, C.metal[0], 6.4, [49.5, 54 + bob], [52, 55 + bob]); // 끊어진 쇠고랑
+    for (let i = 0; i < 3; i++) cel(g, oval(50 - i * 0.8, 60.5 + i * 3.6 + bob, i % 2 ? 1.2 : 2.2, 2.6), C.metal, 1, 1);
+    for (const [dx, dy] of [[6, -2], [7, 2], [4, 5]]) strap(g, C.bone[0], 1.4, [56, 56 + bob], [56 + dx, 56 + dy + bob]);
     cel(g, oval(40, 23 + bob, 13, 14, 0.2), C.rot, 4, 2);
-    for (const [x, y] of [[40, 21], [49, 22]]) { cel(g, oval(x, y + bob, 3, 3.4), C.coal, 0.6, 1); dot(g, '#c6ff6a', x, y - 1 + bob, 2, 2); }
-    cel(g, P(`M39 ${30 + bob} Q45 ${28 + bob} 50 ${31 + bob} L46 ${35 + bob} Z`), C.coal, 0.6, 1.2);
-    line(g, C.rot[1], 1.4, [29, 14 + bob], [34, 10 + bob]);
+    cel(g, oval(28, 24 + bob, 2.8, 4), C.rot, 1.2, 1.2); // 귀
+    cel(g, P(`M29 ${16 + bob} Q34 ${7 + bob} 46 ${10 + bob} L42 ${14 + bob} L38 ${12 + bob} L34 ${18 + bob} Z`), C.coal, 1, 1);
+    for (const [a, b] of [[[30, 14], [25, 21]], [[35, 10], [29, 8]], [[45, 10], [50, 6]]]) line(g, C.coal[0], 1.6, [a[0], a[1] + bob], [b[0], b[1] + bob]);
+    line(g, C.rot[1], 1.4, [31, 24 + bob], [34, 30 + bob]); // 움푹한 뺨
+    line(g, OUT, 1, [32, 17 + bob], [38, 14 + bob]); // 꿰맨 자국
+    for (const x of [33, 36]) line(g, OUT, 1, [x, 14.5 + bob], [x + 1, 18 + bob]);
+    for (const [x, y] of [[40, 21], [49, 22]]) { cel(g, oval(x, y + bob, 3.2, 3.6), C.coal, 0.6, 1); dot(g, '#c6ff6a', x, y - 1 + bob, 2, 2); }
+    line(g, OUT, 1.4, [36, 16 + bob], [43, 18.5 + bob]);
+    cel(g, P(`M37 ${28 + bob} Q45 ${26 + bob} 51 ${29 + bob} L48 ${36 + bob} L40 ${35 + bob} Z`), C.coal, 0.6, 1.2); // 벌어진 입
+    for (const x of [39, 42.6, 46.2]) fang(g, x + 0.5, 28.6 + bob, 1.3, 2.8);
+    for (const x of [41.6, 45.4]) fang(g, x + 0.5, 35 + bob, 1.2, -2.4);
+    line(g, C.moss[2], 1.2, [48, 35 + bob], [48.4, 40 + bob]); // 흘리는 침
   }));
   const golem = walk((f, step, bob) => sprite(128, 136, 64, 122, g => {
     rock(g, 44 - step, 122, 15, 28, C.slate);
     rock(g, 84 + step, 120, 15, 28, C.slate);
+    for (const [x, s] of [[44 - step, 1], [84 + step, -1]]) line(g, C.fire[1], 1.6, [x, 100], [x + 3 * s, 108], [x - 2 * s, 114]);
+    crystal(g, 40, 58 + bob, 6, 28, C.glass); // 등에 돋은 수정
+    crystal(g, 50, 46 + bob, 4.6, 18, C.plum);
+    crystal(g, 101, 66 + bob, 5.6, 22, C.glass);
     rock(g, 100 - step, 96 + bob, 14, 36, C.rock);
     rock(g, 64, 96 + bob, 34, 60, C.stone);
+    for (const [pts, w] of [[[[58, 56], [68, 70], [62, 84], [66, 92]], 4], [[[68, 70], [80, 66], [86, 74]], 2.6], [[[62, 84], [50, 82], [44, 88]], 2.4]]) {
+      const q = pts.map(([x, y]) => [x, y + bob]);
+      line(g, C.fire[1], w, ...q);
+      line(g, C.fire[2], w * 0.4, ...q);
+    }
+    cel(g, oval(66, 70 + bob, 7.4, 7.4), C.coal, 1.4, 1.6); // 가슴의 핵
+    cel(g, oval(66, 70 + bob, 4.4, 4.4), C.fire, 1.6, 0);
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; dot(g, C.fire[0], 65 + Math.cos(a) * 11, 69 + bob + Math.sin(a) * 11, 2.4, 2.4); }
     rock(g, 26 + step, 102 + bob, 17, 40, C.rock);
+    for (const x of [16, 25, 34]) cel(g, oval(x + step, 100 + bob, 4.2, 3.6), C.stone, 1.4, 1.4); // 주먹 마디
+    for (const x of [94, 101, 108]) cel(g, oval(x - step, 94 + bob, 3.4, 3), C.stone, 1.2, 1.2);
     rock(g, 70, 46 + bob, 18, 24, C.rock);
+    cel(g, poly([[55, 27 + bob], [72, 21 + bob], [91, 26 + bob], [88, 30 + bob], [72, 27 + bob], [58, 31 + bob]]), C.slate, 2, 1.6); // 눈두덩
     for (const [x, y] of [[66, 34], [80, 34]]) { cel(g, oval(x, y + bob, 4.4, 3.4), C.coal, 0.6, 1.2); dot(g, C.fire[2], x - 1, y - 2 + bob, 3, 3); }
-    line(g, C.fire[0], 3, [58, 60 + bob], [68, 72 + bob], [62, 82 + bob]);
-    for (const [x, y] of [[40, 40], [92, 62], [20, 64]]) cel(g, oval(x, y + bob, 9, 5), C.moss, 2, 1.2);
+    cel(g, P(`M60 ${40 + bob} L87 ${39 + bob} L84 ${48 + bob} L64 ${49 + bob} Z`), C.slate, 2, 1.8); // 턱
+    for (const x of [65, 71, 77, 82]) fang(g, x, 40 + bob, 2.2, 4);
+    for (const x of [68, 75, 80]) fang(g, x, 48 + bob, 1.8, -3.4);
+    for (const [x, y] of [[40, 40], [92, 62], [20, 64]]) {
+      cel(g, oval(x, y + bob, 9, 5), C.moss, 2, 1.2);
+      for (const [dx, dy] of [[-5, -3], [0, -4], [5, -2]]) cel(g, oval(x + dx, y + dy + bob, 2.4, 1.6, dx * 0.1), C.leaf2, 0.8, 0.8);
+    }
+    for (const [x, y] of [[36, 44], [94, 66], [82, 26]]) line(g, C.moss[0], 1.6, [x, y + bob], [x - 3, y + 9 + bob], [x - 1, y + 17 + bob]); // 늘어진 덩굴
+    for (const [a, b, c] of [[[46, 52], [52, 58], [50, 66]], [[84, 82], [90, 88], [88, 94]], [[62, 30], [66, 26], [72, 28]]]) line(g, C.stone[1], 1.4, [a[0], a[1] + bob], [b[0], b[1] + bob], [c[0], c[1] + bob]);
   }));
   const boss = walk((f, step, bob) => sprite(168, 192, 84, 176, g => {
-    cel(g, P(`M50 ${66 + bob} Q20 120 ${18 + step} 170 L44 160 L52 174 L68 160 L84 172 Z`), C.cloth, 8, 2.4);
+    cel(g, P(`M50 ${66 + bob} Q20 120 ${16 + step} 171 L30 158 L44 172 L52 160 L60 176 L68 160 L84 172 L96 150 Z`), C.cloth, 8, 2.4); // 해진 망토
+    for (const [x, y] of [[34, 140], [46, 120], [40, 156]]) cel(g, oval(x, y, 4, 6, 0.4), C.coal, 1, 1.2);
+    for (const x of [30, 42]) line(g, C.cloth[1], 1.8, [x + 20, 82 + bob], [x + 4, 120], [x - 6 + step, 156]);
     rock(g, 66 - step, 176, 16, 38, C.coal);
     rock(g, 106 + step, 174, 16, 38, C.coal);
+    for (const x of [66 - step, 106 + step]) {
+      cel(g, poly([[x - 9, 148], [x, 141], [x + 9, 148], [x + 5, 157], [x - 5, 157]]), C.metal, 3, 2); // 무릎 보호대
+      for (const dx of [-8, 0, 8]) fang(g, x + dx, 170, 3, 8);
+    }
     cel(g, P(`M52 ${70 + bob} Q84 ${56 + bob} 116 ${70 + bob} L122 ${132 + bob} Q84 ${150 + bob} 48 ${132 + bob} Z`), C.coal, 10, 2.4);
     cel(g, P(`M66 ${80 + bob} L104 ${80 + bob} L96 ${120 + bob} L74 ${120 + bob} Z`), C.slate, 5, 2);
-    cel(g, oval(85, 100 + bob, 9, 11), C.fire, 3, 2);
-    for (const [x, sx] of [[46, -1], [124, 1]]) { rock(g, x, 96 + bob, 20, 30, C.rock); cel(g, poly([[x - 6, 68 + bob], [x + sx * 16, 46 + bob], [x + 8, 70 + bob]]), C.bone, 3, 2); }
+    for (const [x, y] of [[70, 84], [99, 84], [76, 115], [93, 115], [56, 78], [112, 78], [54, 126], [114, 126]]) cel(g, oval(x, y + bob, 2.4, 2.4), C.gold, 1, 1); // 징
+    for (const pts of [[[85, 100], [72, 90], [68, 82]], [[85, 100], [99, 92], [104, 84]], [[85, 100], [90, 114], [86, 122]], [[85, 100], [74, 108], [70, 118]]]) {
+      line(g, C.fire[1], 2.6, ...pts.map(([x, y]) => [x, y + bob])); // 심장에서 번지는 금
+    }
+    cel(g, oval(85, 100 + bob, 10, 12), C.fire, 3, 2);
+    cel(g, oval(85, 100 + bob, 4, 5), [C.fire[2]], 0, 0);
+    for (let i = 0; i < 9; i++) { const t = i / 8; cel(g, oval(50 + t * 70, 74 + Math.sin(t * Math.PI) * 30 + bob, 3.6, 2.8, i % 2 ? 0.8 : -0.4), C.metal, 1, 1.2); } // 가슴에 두른 사슬
+    strap(g, C.leather[1], 9, [50, 128 + bob], [84, 138 + bob], [120, 128 + bob]); // 해골 허리띠
+    cel(g, oval(85, 138 + bob, 8, 8), C.bone, 2.4, 1.6);
+    for (const x of [82, 88]) cel(g, oval(x, 137 + bob, 1.8, 2.2), [OUT], 0, 0);
+    for (const x of [62, 108]) { cel(g, oval(x, 138 + bob, 4.4, 4.4), C.bone, 1.4, 1.4); dot(g, OUT, x - 2, 137 + bob, 1.6, 1.6); dot(g, OUT, x + 1, 137 + bob, 1.6, 1.6); }
+    for (const [x, sx] of [[46, -1], [124, 1]]) {
+      rock(g, x, 96 + bob, 20, 30, C.rock);
+      cel(g, poly([[x - 6, 68 + bob], [x + sx * 17, 44 + bob], [x + 8, 70 + bob]]), C.bone, 3, 2);
+      cel(g, poly([[x + sx * 6, 72 + bob], [x + sx * 27, 62 + bob], [x + sx * 14, 80 + bob]]), C.bone, 2, 1.8);
+      line(g, C.fire[0], 2, [x - 8, 80 + bob], [x, 86 + bob], [x + 7, 80 + bob]);
+    }
     strap(g, C.coal[0], 11, [48, 98 + bob], [34 - step, 124 + bob], [36 - step, 142 + bob]);
     strap(g, C.coal[0], 11, [122, 98 + bob], [140 + step, 120 + bob], [142 + step, 140 + bob]);
-    strap(g, C.steel[0], 6, [142 + step, 170 + bob], [142 + step, 80 + bob]);
-    cel(g, poly([[132 + step, 82 + bob], [142 + step, 46 + bob], [152 + step, 82 + bob]]), C.steel, 4, 2);
+    for (const [x, sx] of [[36 - step, -1], [142 + step, 1]]) {
+      cel(g, oval(x, 141 + bob, 9, 8), C.metal, 3, 2); // 건틀릿
+      for (const dx of [-5, 0, 5]) fang(g, x + dx, 147 + bob, 2, 6);
+      cel(g, poly([[x + sx * 6, 134 + bob], [x + sx * 16, 128 + bob], [x + sx * 9, 142 + bob]]), C.bone, 1.4, 1.4);
+    }
+    strap(g, C.wood[1], 6, [142 + step, 170 + bob], [142 + step, 72 + bob]);
+    cel(g, poly([[132 + step, 76 + bob], [137 + step, 62 + bob], [142 + step, 40 + bob], [147 + step, 58 + bob], [160 + step, 62 + bob], [162 + step, 76 + bob], [150 + step, 86 + bob], [146 + step, 78 + bob], [134 + step, 84 + bob]]), C.steel, 4, 2); // 큰 언월도
+    line(g, C.steel[1], 1.6, [142 + step, 46 + bob], [142 + step, 78 + bob]);
+    for (const [dx, h] of [[-5, 14], [0, 19], [5, 12]]) line(g, C.red[0], 2.4, [142 + step, 84 + bob], [142 + step + dx, 84 + h + bob]);
+    cel(g, oval(142 + step, 83 + bob, 6, 4.4), C.gold, 1.6, 1.4);
+    cel(g, P(`M62 ${66 + bob} Q90 ${90 + bob} 118 ${66 + bob} L110 ${62 + bob} Q90 ${76 + bob} 70 ${62 + bob} Z`), C.fur, 4, 1.8); // 털 깃
+    tufts(g, C.fur, [[68, 72], [76, 77], [86, 79], [96, 77], [106, 73], [113, 68]].map(([x, y]) => [x, y + bob]), -7, -1);
     cel(g, oval(90, 52 + bob, 20, 21), C.bone, 6, 2.4);
+    for (const s of [-1, 1]) cel(g, P(`M${90 + s * 17} ${46 + bob} Q${90 + s * 34} ${44 + bob} ${90 + s * 33} ${26 + bob} Q${90 + s * 28} ${38 + bob} ${90 + s * 18} ${38 + bob} Z`), C.coal, 2, 1.8); // 뿔
     cel(g, poly([[68, 40 + bob], [66, 12 + bob], [80, 30 + bob], [90, 8 + bob], [100, 30 + bob], [116, 14 + bob], [112, 42 + bob], [90, 34 + bob]]), C.gold, 4, 2.2);
-    for (const x of [86, 101]) { cel(g, oval(x, 52 + bob, 5, 5.4), C.coal, 1, 1.4); dot(g, C.fire[0], x - 1, 51 + bob, 4, 4); }
-    for (const x of [86, 92, 98]) line(g, OUT, 1.6, [x, 64 + bob], [x, 71 + bob]);
+    for (const [x, y, c] of [[72, 31, C.red], [90, 24, C.glass], [109, 31, C.red]]) cel(g, poly([[x, y - 5 + bob], [x + 3.4, y + bob], [x, y + 4 + bob], [x - 3.4, y + bob]]), c, 1.4, 1.2); // 왕관 보석
+    line(g, C.bone[1], 1.6, [96, 40 + bob], [99, 45 + bob], [96, 47 + bob]); // 금 간 이마
+    for (const x of [86, 101]) { cel(g, oval(x, 52 + bob, 5.4, 5.8), C.coal, 1, 1.4); dot(g, C.fire[0], x - 1, 51 + bob, 4, 4); dot(g, C.fire[2], x, 52 + bob, 2, 2); }
+    line(g, OUT, 2, [79, 45 + bob], [91, 49 + bob]);
+    line(g, OUT, 2, [108, 46 + bob], [98, 49 + bob]);
+    cel(g, poly([[92, 57 + bob], [95, 62 + bob], [90, 62 + bob]]), C.coal, 0.6, 1); // 콧구멍
+    cel(g, P(`M80 ${64 + bob} L104 ${64 + bob} L100 ${74 + bob} L84 ${74 + bob} Z`), C.coal, 0.6, 1.6); // 벌린 턱
+    for (const x of [83, 88, 93, 98, 102]) fang(g, x, 64 + bob, 2.2, 4.4);
+    for (const x of [86, 91, 96]) fang(g, x, 73.4 + bob, 2, -3.6);
   }));
   const bat = walk(f => sprite(80, 72, 40, 64, g => { // 땅에서 떠 있다
     const up = [-10, 0, 9, 0][f], y = [28, 30, 33, 30][f];
     for (const s of [-1, 1]) {
-      cel(g, poly([[40 + s * 6, y - 3], [40 + s * 22, y - 8 + up], [40 + s * 36, y + up * 1.3], [40 + s * 27, y + 3 + up * 0.6], [40 + s * 21, y + 1 + up * 0.5], [40 + s * 15, y + 9 + up * 0.3], [40 + s * 6, y + 7]]), C.charcoal, 3, 2);
-      line(g, C.charcoal[1], 1.4, [40 + s * 7, y], [40 + s * 22, y - 5 + up], [40 + s * 35, y + up * 1.3]);
+      const q = (dx, dy) => [40 + s * dx, y + dy];
+      cel(g, poly([q(6, -3), q(20, -11 + up * 0.8), q(37, up * 1.3), q(30, 1 + up * 0.8), q(31, 8 + up * 0.8), q(23, 2 + up * 0.5), q(21, 11 + up * 0.5), q(14, 5 + up * 0.3), q(11, 13), q(6, 7)]), C.charcoal, 3, 2);
+      for (const end of [q(30, 1 + up * 0.8), q(23, 6 + up * 0.5), q(14, 8 + up * 0.3)]) line(g, C.charcoal[2], 1.2, q(20, -11 + up * 0.8), end); // 날개 뼈
+      line(g, C.charcoal[2], 1.8, q(7, -2), q(20, -11 + up * 0.8), q(36, up * 1.3));
+      line(g, C.bone[2], 1.4, q(20, -11 + up * 0.8), q(22, -15 + up * 0.8)); // 갈고리 발톱
     }
-    for (const s of [-1, 1]) cel(g, poly([[40 + s * 2, y - 8], [40 + s * 9, y - 17], [40 + s * 9, y - 5]]), C.charcoal, 1.4, 1.6);
-    cel(g, oval(40, y + 1, 9, 10), C.charcoal, 3, 2);
-    for (const x of [36, 43]) dot(g, C.red[2], x, y - 3, 3, 3);
-    for (const x of [38, 42]) line(g, C.bone[2], 1.4, [x, y + 5], [x, y + 8]);
+    for (const s of [-1, 1]) {
+      cel(g, poly([[40 + s * 2, y - 7], [40 + s * 11, y - 20], [40 + s * 10, y - 4]]), C.charcoal, 1.4, 1.6);
+      cel(g, poly([[40 + s * 5, y - 8], [40 + s * 9.6, y - 15], [40 + s * 8.6, y - 7]]), C.wine, 0, 0.6);
+      line(g, C.charcoal[2], 1.6, [40 + s * 4, y + 9], [40 + s * 6, y + 14]);
+      claws(g, 40 + s * 6 - 3, y + 15, 2);
+    }
+    cel(g, oval(40, y + 1, 9.6, 10.4), C.charcoal, 3, 2);
+    tufts(g, C.fur, [[36, y + 8], [40, y + 10], [44, y + 8]], -4, 0); // 가슴 털
+    for (const x of [36, 43]) { cel(g, oval(x + 1.5, y - 1.5, 2.6, 2.4), [OUT], 0, 0); dot(g, C.red[2], x, y - 3, 3, 3); dot(g, C.fire[2], x + 1, y - 3, 1.2, 1.2); }
+    cel(g, oval(40, y + 1.6, 2.6, 1.8), C.coral, 0.6, 0.8);
+    cel(g, P(`M36 ${y + 4} L44 ${y + 4} L42 ${y + 8} L38 ${y + 8} Z`), C.coal, 0.6, 1);
+    for (const x of [37.6, 42.4]) fang(g, x, y + 4, 1.4, 5);
   }));
   const archer = walk((f, step, bob) => sprite(72, 92, 36, 82, g => {
-    for (const [x, dx] of [[29, -step], [39, step]]) strap(g, C.bone[0], 3.4, [x + 2, 58], [x + 1 + dx, 70], [x + dx, 80], [x + 5 + dx, 80]);
+    cel(g, P(`M26 ${32 + bob} L17 ${66 + bob} L22 ${62 + bob} L24 ${70 + bob} L29 ${60 + bob} L32 ${66 + bob} L34 ${40 + bob} Z`), C.wine, 3, 1.8); // 해진 망토
+    for (const [x, dx] of [[29, -step], [39, step]]) {
+      strap(g, C.bone[0], 3.4, [x + 2, 58], [x + 1 + dx, 70], [x + dx, 80], [x + 5 + dx, 80]);
+      cel(g, oval(x + 1 + dx, 70, 2.8, 2.8), C.bone, 1, 1); // 무릎뼈
+      line(g, C.leather[0], 2.4, [x + dx - 1, 75], [x + dx + 2, 74.4]);
+    }
     strap(g, C.leather[0], 7, [27, 36 + bob], [23, 56 + bob]); // 화살통
-    for (const x of [21, 25, 29]) line(g, C.red[2], 2.4, [x, 29 + bob], [x + 1, 35 + bob]);
+    line(g, C.gold[0], 1.6, [23.6, 39 + bob], [29.6, 40.4 + bob]);
+    for (const x of [20, 23.6, 27.2, 30.6]) { line(g, C.wood[0], 1.4, [x, 33 + bob], [x + 1, 37 + bob]); cel(g, poly([[x - 2.4, 27 + bob], [x, 33.4 + bob], [x + 2, 28 + bob]]), C.red, 0.8, 0.8); }
     strap(g, C.bone[0], 3.2, [36, 34 + bob], [36, 58 + bob]);
-    for (const y of [41, 47, 53]) strap(g, C.bone[0], 2.4, [29, y + bob - 2], [36, y + bob + 1], [44, y + bob - 2]);
-    strap(g, C.rot[1], 4, [30, 58 + bob], [42, 58 + bob]);
+    for (const y of [41, 45.5, 50]) strap(g, C.bone[0], 2.2, [29, y + bob - 2], [36, y + bob + 1], [44, y + bob - 2]);
+    cel(g, poly([[29, 56 + bob], [43, 56 + bob], [40, 63 + bob], [36, 60 + bob], [32, 63 + bob]]), C.bone, 2, 1.6); // 골반
+    strap(g, C.rot[1], 4, [29, 57 + bob], [43, 57 + bob]);
+    cel(g, poly([[29, 57 + bob], [34, 57 + bob], [33, 65 + bob], [28, 63 + bob]]), C.leather, 1.6, 1.2);
     cel(g, oval(37, 22 + bob, 12, 12), C.bone, 4, 2);
-    cel(g, P(`M31 ${30 + bob} L45 ${30 + bob} L43 ${36 + bob} L34 ${36 + bob} Z`), C.bone, 1.4, 1.4);
-    for (const x of [38, 45]) { cel(g, oval(x, 21 + bob, 2.8, 3.2), C.coal, 0.6, 1); dot(g, '#ffb14a', x - 1, 20 + bob, 2, 2); }
-    cel(g, P(`M24 ${16 + bob} Q37 ${4 + bob} 50 ${17 + bob} L47 ${20 + bob} Q37 ${12 + bob} 28 ${21 + bob} Z`), C.slate, 3, 1.8);
+    cel(g, P(`M31 ${30 + bob} L47 ${30 + bob} L44 ${37 + bob} L34 ${37 + bob} Z`), C.bone, 1.4, 1.4);
+    line(g, OUT, 1, [33, 31.6 + bob], [45, 31.6 + bob]);
+    for (const x of [35, 38, 41, 44]) line(g, OUT, 1, [x, 30 + bob], [x, 34 + bob]); // 이빨
+    cel(g, poly([[42, 24 + bob], [44, 27.6 + bob], [40.6, 27.6 + bob]]), C.coal, 0, 0.8);
+    for (const x of [38, 45]) { cel(g, oval(x, 21 + bob, 3, 3.4), C.coal, 0.6, 1); dot(g, '#ffb14a', x - 1, 20 + bob, 2, 2); }
+    cel(g, P(`M23 ${20 + bob} Q24 ${4 + bob} 39 ${6 + bob} Q49 ${8 + bob} 52 ${18 + bob} L47 ${17 + bob} Q38 ${10 + bob} 30 ${19 + bob} L28 ${32 + bob} Z`), C.slate, 3, 1.8); // 두건
+    line(g, C.slate[2], 1.2, [29, 10 + bob], [39, 8 + bob], [47, 12 + bob]);
+    cel(g, oval(30, 37 + bob, 6.4, 5), C.metal, 2, 1.6); // 어깨 보호대
+    for (const dx of [-3, 2]) fang(g, 30 + dx, 33 + bob, 1.8, -4);
     for (const [c, w] of [[OUT, 6], [C.wood[2], 3]]) line(g, c, w, [50, 27 + bob], [61, 36 + bob], [63, 48 + bob], [61, 60 + bob], [50, 69 + bob]);
+    for (const y of [35, 44, 52, 60]) line(g, C.leather[1], 2, [59, y + bob], [63.6, y + 1.4 + bob]);
     line(g, C.bone[2], 1.2, [50, 27 + bob], [46, 48 + bob], [50, 69 + bob]);
     strap(g, C.bone[0], 3, [36, 38 + bob], [50, 46 + bob], [62, 47 + bob]);
+    strap(g, C.leather[0], 3, [46, 44 + bob], [54, 46.4 + bob]); // 손목 감개
     line(g, C.wood[0], 1.8, [46, 47 + bob], [68, 47 + bob]);
-    cel(g, poly([[71, 47 + bob], [65, 44 + bob], [65, 50 + bob]]), C.steel, 1, 1);
+    cel(g, poly([[71, 47 + bob], [65, 43.6 + bob], [66.6, 47 + bob], [65, 50.4 + bob]]), C.steel, 1, 1);
+    for (const s of [-1, 1]) line(g, C.red[2], 1.6, [49, 47 + bob], [45, 47 + s * 3 + bob]);
   }));
   const bomber = walk((f, step, bob) => sprite(80, 64, 40, 52, g => {
-    for (const [x, dx] of [[24, -step], [36, step], [48, -step]]) strap(g, C.coal[0], 3, [x, 40], [x + dx, 46], [x + dx + 4, 52]);
+    for (const [x, dx] of [[24, -step], [36, step], [48, -step]]) {
+      strap(g, C.coal[0], 3.2, [x, 40], [x + dx * 0.6 - 3, 44], [x + dx, 50], [x + dx + 5, 52]);
+      cel(g, oval(x + dx * 0.6 - 3, 44, 2, 2), C.coal, 0.6, 1);
+    }
     cel(g, oval(34, 32 + bob, 22, 17), C.rust, 6, 2.4);
-    cel(g, oval(27, 29 + bob, 8, 8), C.fire, 3, 1.8); // 부풀어 빛나는 배
-    cel(g, oval(42, 37 + bob, 5, 5), C.fire, 2, 1.4);
-    line(g, C.rust[1], 1.8, [36, 16 + bob], [38, 32 + bob], [34, 48 + bob]);
-    cel(g, oval(58, 36 + bob, 10, 9), C.coal, 3, 2);
-    for (const y of [32, 38]) dot(g, '#ffe27a', 61, y + bob, 3, 3);
+    for (const [x, y, h] of [[20, 20, 7], [30, 15.6, 9], [41, 16, 8], [50, 21, 6], [13, 29, 6]]) cel(g, poly([[x - 3.4, y + 3 + bob], [x - 1, y - h + bob], [x + 3.4, y + 2 + bob]]), C.coal, 1.4, 1.4); // 등 가시
+    for (const x of [22, 36, 47]) line(g, C.rust[1], 1.8, [x, 17 + bob], [x + 3, 32 + bob], [x - 1, 48 + bob]); // 껍질 마디
+    line(g, C.fire[1], 2, [16, 34 + bob], [24, 38 + bob], [31, 44 + bob], [42, 45 + bob]); // 달아오른 핏줄
+    line(g, C.fire[1], 1.6, [24, 38 + bob], [30, 32 + bob], [40, 34 + bob]);
+    cel(g, oval(27, 29 + bob, 8.6, 8.6), C.fire, 3, 1.8);
+    cel(g, oval(25.4, 27 + bob, 3, 3), [C.fire[2]], 0, 0);
+    cel(g, oval(42, 38 + bob, 5.4, 5.4), C.fire, 2, 1.4);
+    cel(g, oval(17, 38 + bob, 3.4, 3.4), C.fire, 1.4, 1.2);
+    for (const [x, y] of [[36, 24], [46, 28], [22, 43]]) cel(g, oval(x, y + bob, 2, 2), C.rust, 0.8, 1);
+    cel(g, oval(58, 36 + bob, 10.6, 9.6), C.coal, 3, 2);
+    line(g, C.coal[2], 1.4, [51, 30 + bob], [57, 27 + bob], [64, 29 + bob]);
+    for (const y of [32, 38]) { cel(g, oval(62.6, y + 1.5 + bob, 2.8, 2.6), [OUT], 0, 0); dot(g, '#ffe27a', 61, y + bob, 3, 3); }
+    for (const [s, y] of [[-1, 41], [1, 45]]) strap(g, C.bone[0], 2.2, [63, y + bob], [69, y + 2 * s + bob], [70, y - 4 * s + bob]); // 집게턱
     line(g, C.coal[0], 2.4, [60, 28 + bob], [66, 18 + bob], [72, 20 + bob]);
     line(g, C.coal[0], 2.4, [55, 28 + bob], [54, 17 + bob], [59, 14 + bob]);
+    for (const [x, y] of [[72, 20], [59, 14]]) cel(g, oval(x, y + bob, 2.6, 2.6), C.fire, 1, 1);
   }));
   const spider = walk((f, step, bob) => sprite(112, 72, 56, 56, g => {
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       const x = 46 + i * 7, d = (i + (s > 0)) % 2 ? step : -step;
-      strap(g, s > 0 ? C.charcoal[0] : C.charcoal[1], 3, [x, 38 + bob], [x + (i - 1.5) * 11 + d * 0.6, 22 + (s > 0 ? 8 : 0) + bob], [x + (i - 1.5) * 18 + d, s > 0 ? 58 : 50]);
+      const hip = [x, 38 + bob], knee = [x + (i - 1.5) * 11 + d * 0.6, 22 + (s > 0 ? 8 : 0) + bob], tip = [x + (i - 1.5) * 18 + d, s > 0 ? 58 : 50];
+      const mid = [knee[0] + (tip[0] - knee[0]) * 0.55 + (i < 2 ? -2 : 2), knee[1] + (tip[1] - knee[1]) * 0.55];
+      strap(g, s > 0 ? C.charcoal[0] : C.charcoal[1], 3.4, hip, knee, mid);
+      strap(g, s > 0 ? C.charcoal[0] : C.charcoal[1], 2.2, mid, tip);
+      cel(g, oval(...knee, 2.6, 2.6), C.charcoal, 1, 1); // 마디
+      for (const t of [0.35, 0.65]) line(g, C.charcoal[2], 1, [knee[0] + (mid[0] - knee[0]) * t, knee[1] + (mid[1] - knee[1]) * t], [knee[0] + (mid[0] - knee[0]) * t + (i < 2 ? -3 : 3), knee[1] + (mid[1] - knee[1]) * t - 2]); // 털
+      line(g, C.bone[1], 1.2, tip, [tip[0] + (i < 2 ? -2.4 : 2.4), tip[1] + 1]);
     }
     cel(g, oval(40, 35 + bob, 19, 15), C.charcoal, 6, 2.4);
-    cel(g, poly([[40, 27 + bob], [46, 35 + bob], [40, 44 + bob], [34, 35 + bob]]), C.moss, 2, 1.4);
-    cel(g, oval(66, 39 + bob, 11, 10), C.charcoal, 3, 2);
-    for (const [x, y, r] of [[71, 36, 4], [65, 34, 3], [75, 41, 3]]) dot(g, C.red[2], x - 1, y + bob - 1, r, r);
-    for (const x of [70, 76]) line(g, C.bone[2], 1.8, [x, 46 + bob], [x - 1, 51 + bob]);
+    tufts(g, C.charcoal, [[27, 25], [34, 21.6], [42, 21], [50, 24], [23, 32]].map(([x, y]) => [x, y + bob]), 4.6, -3);
+    cel(g, poly([[34, 27 + bob], [46, 27 + bob], [42, 35 + bob], [46, 44 + bob], [34, 44 + bob], [38, 35 + bob]]), C.red, 2, 1.4); // 모래시계 무늬
+    for (const [x, y] of [[26, 33], [28, 41], [52, 33], [51, 42]]) cel(g, oval(x, y + bob, 2.6, 2), C.moss, 0.8, 1);
+    line(g, C.charcoal[2], 1.4, [26, 28 + bob], [33, 24 + bob], [42, 23.6 + bob]);
+    cel(g, oval(66, 39 + bob, 11.6, 10.6), C.charcoal, 3, 2);
+    for (const [x, y, r] of [[71, 36, 4], [65, 34, 3], [75, 41, 3], [68, 30.6, 2], [74, 33, 2]]) { cel(g, oval(x + r / 2 - 1, y + bob - 1 + r / 2, r / 2 + 1, r / 2 + 1), [OUT], 0, 0); dot(g, C.red[2], x - 1, y + bob - 1, r, r); }
+    dot(g, C.fire[2], 71, 36 + bob, 1.4, 1.4);
+    for (const x of [69, 76]) strap(g, C.bone[2], 2, [x, 45 + bob], [x + 2, 49 + bob], [x - 1, 53 + bob]); // 독니
+    dot(g, C.moss[2], 67, 54 + bob, 2, 3);
   }));
   const deer = walk((f, step, bob) => sprite(104, 104, 48, 90, g => {
-    const leg = (x, dx, c) => strap(g, c, 4, [x, 62 + bob], [x + dx * 0.5, 76], [x + dx, 89]);
+    const leg = (x, dx, c) => {
+      strap(g, c, 4.4, [x, 62 + bob], [x + dx * 0.5 + 1, 76]);
+      strap(g, c, 3, [x + dx * 0.5 + 1, 76], [x + dx, 86]);
+      cel(g, poly([[x + dx - 2.6, 85], [x + dx + 2.6, 85], [x + dx + 3.6, 90], [x + dx - 2.6, 90]]), C.coal, 1, 1.2); // 발굽
+    };
     leg(32, -step, C.tan[1]);
     leg(58, step, C.tan[1]);
-    cel(g, P(`M22 ${52 + bob} Q14 ${46 + bob} 18 ${42 + bob} L26 ${50 + bob} Z`), C.cream, 2, 1.8);
+    cel(g, P(`M23 ${52 + bob} Q12 ${48 + bob} 16 ${40 + bob} L27 ${49 + bob} Z`), C.cream, 2, 1.8);
     cel(g, oval(44, 58 + bob, 24, 13), C.tan, 6, 2.2);
-    cel(g, oval(27, 55 + bob, 6, 7), C.cream, 2, 1);
+    cel(g, P(`M26 ${65 + bob} Q44 ${75 + bob} 64 ${63 + bob} Q46 ${68 + bob} 26 ${65 + bob} Z`), C.cream, 1.4, 0.8);
+    cel(g, oval(26, 55 + bob, 6, 7), C.cream, 2, 1);
+    line(g, C.tan[1], 3, [27, 47 + bob], [42, 45.6 + bob], [58, 49 + bob]); // 등줄기
+    for (const [x, y] of [[34, 52], [40, 50], [47, 51], [38, 57], [45, 58], [53, 55], [31, 60]]) cel(g, oval(x, y + bob, 1.8, 1.4), [C.cream[2]], 0, 0);
+    line(g, C.tan[1], 1.4, [52, 52 + bob], [56, 62 + bob], [54, 68 + bob]);
     cel(g, P(`M56 ${52 + bob} L66 ${32 + bob} L77 ${36 + bob} L68 ${64 + bob} Z`), C.tan, 4, 2);
-    for (const [c, x] of [[C.wood[1], 66], [C.wood[2], 72]]) {
-      strap(g, c, 3, [x, 26 + bob], [x - 4, 14 + bob], [x - 12, 8 + bob]);
-      strap(g, c, 2.4, [x - 4, 14 + bob], [x + 3, 5 + bob]);
-      strap(g, c, 2.4, [x - 8, 11 + bob], [x - 9, 2 + bob]);
+    tufts(g, C.cream, [[68, 50], [65, 56], [62, 61]].map(([x, y]) => [x, y + bob]), -7, -2);
+    for (const [c, x] of [[C.wood[1], 66], [C.wood[2], 73]]) {
+      strap(g, c, 3.4, [x, 26 + bob], [x - 4, 15 + bob], [x - 13, 9 + bob], [x - 18, 3 + bob]);
+      strap(g, c, 2.6, [x - 4, 15 + bob], [x + 3, 9 + bob], [x + 4, 2 + bob]);
+      strap(g, c, 2.4, [x - 9, 12 + bob], [x - 8, 2 + bob]);
+      strap(g, c, 2, [x - 13, 9 + bob], [x - 20, 11 + bob]);
+      for (const [a, b] of [[-18, 3], [4, 2], [-8, 2]]) dot(g, C.bone[2], x + a - 1, b - 1 + bob, 2, 2);
     }
-    cel(g, poly([[66, 27 + bob], [59, 20 + bob], [70, 24 + bob]]), C.tan, 2, 1.6);
+    cel(g, poly([[67, 28 + bob], [56, 19 + bob], [71, 23 + bob]]), C.tan, 2, 1.6);
+    cel(g, poly([[65, 26 + bob], [59, 21 + bob], [69, 24 + bob]]), C.coral, 0, 0.6);
     cel(g, P(`M66 ${28 + bob} Q76 ${22 + bob} 82 ${30 + bob} L93 ${38 + bob} Q93 ${43 + bob} 87 ${43 + bob} L72 ${41 + bob} Q66 ${38 + bob} 66 ${28 + bob} Z`), C.tan, 3, 2);
-    dot(g, OUT, 79, 31 + bob, 3, 3);
-    dot(g, OUT, 90, 37 + bob, 3, 3);
+    cel(g, P(`M80 ${38 + bob} L92 ${39 + bob} Q91 ${43 + bob} 86 ${43 + bob} L78 ${42 + bob} Z`), C.cream, 1, 0.8);
+    cel(g, oval(80, 32.6 + bob, 2.6, 2.6), [OUT], 0, 0);
+    dot(g, C.bone[2], 80, 31 + bob, 1.4, 1.4);
+    cel(g, oval(91.6, 38.4 + bob, 2.6, 2.2), C.coal, 0.6, 1);
+    line(g, OUT, 1, [84, 41.6 + bob], [90, 41 + bob]);
     leg(27, step, C.tan[0]);
     leg(52, -step, C.tan[0]);
   }));
   const boar = walk((f, step, bob) => sprite(96, 72, 48, 62, g => {
-    const leg = (x, dx, c) => strap(g, c, 5, [x, 46 + bob], [x + dx, 61]);
+    const leg = (x, dx, c) => {
+      strap(g, c, 6, [x, 46 + bob], [x + dx * 0.6, 54], [x + dx, 59]);
+      cel(g, poly([[x + dx - 4, 57], [x + dx + 3, 57], [x + dx + 4.4, 62], [x + dx - 4, 62]]), C.coal, 1, 1.4); // 갈라진 발굽
+      line(g, OUT, 1, [x + dx + 0.4, 59], [x + dx + 0.8, 62]);
+    };
     leg(32, -step, C.boot[1]);
     leg(60, step, C.boot[1]);
-    cel(g, P(`M20 ${30 + bob} Q10 ${26 + bob} 12 ${18 + bob} L16 ${28 + bob} Z`), C.boot, 1.4, 1.6);
+    strap(g, C.boot[0], 2.2, [17, 32 + bob], [10, 28 + bob], [12, 20 + bob]);
+    tufts(g, C.coal, [[12, 21 + bob]], 6, -2);
     cel(g, oval(42, 38 + bob, 27, 18, -0.08), C.boot, 8, 2.4);
-    for (let i = 0; i < 7; i++) cel(g, poly([[24 + i * 6, 23 + bob], [28 + i * 6, 12 + bob - (i % 2) * 2], [31 + i * 6, 23 + bob]]), C.coal, 1, 1.2);
+    for (let i = 0; i < 9; i++) cel(g, poly([[20 + i * 5, 24 + bob - (i > 1 && i < 8 ? 1.4 : 0)], [20 + i * 5, 11 + bob - (i % 2) * 3], [27 + i * 5, 23 + bob]]), C.coal, 1, 1.2); // 뻣뻣한 갈기
+    for (const [x, y] of [[26, 34], [34, 30], [44, 33], [52, 29], [31, 44], [47, 45]]) line(g, C.boot[2], 1.2, [x, y + bob], [x - 5, y + 2 + bob]);
+    for (const [x, y] of [[24, 48], [38, 52], [50, 50]]) cel(g, oval(x, y + bob, 4, 2.4), C.rust, 0.8, 1); // 진흙
+    line(g, C.coral[2], 1.4, [36, 30 + bob], [44, 40 + bob]); // 흉터
+    line(g, C.coral[2], 1.4, [41, 29 + bob], [47, 37 + bob]);
     cel(g, P(`M60 ${27 + bob} Q76 ${24 + bob} 82 ${36 + bob} L90 ${42 + bob} L88 ${52 + bob} Q70 ${56 + bob} 60 ${48 + bob} Z`), C.boot, 4, 2);
-    cel(g, poly([[64, 28 + bob], [61, 16 + bob], [72, 26 + bob]]), C.coal, 1.4, 1.6);
-    cel(g, oval(89, 47 + bob, 4, 6), C.coral, 2, 1.6);
+    cel(g, poly([[64, 28 + bob], [59, 14 + bob], [73, 26 + bob]]), C.coal, 1.4, 1.6);
+    cel(g, poly([[65, 26 + bob], [62, 18 + bob], [70, 25 + bob]]), C.coral, 0, 0.6);
+    cel(g, oval(89, 47 + bob, 4.4, 6.4), C.coral, 2, 1.6);
+    for (const y of [45, 50]) dot(g, OUT, 89, y + bob, 2, 2.6);
+    line(g, OUT, 1.8, [71, 31 + bob], [81, 35 + bob]);
+    cel(g, oval(77.6, 35.6 + bob, 3, 2.6), [OUT], 0, 0);
     dot(g, C.red[2], 76, 34 + bob, 3, 3);
-    for (const x of [78, 84]) strap(g, C.bone[2], 2.4, [x, 52 + bob], [x + 4, 50 + bob], [x + 5, 43 + bob]);
+    dot(g, C.fire[2], 77, 34 + bob, 1.2, 1.2);
+    for (const [x, h] of [[77, 0], [83, 2]]) {
+      cel(g, P(`M${x} ${53 + bob} Q${x + 9} ${55 + bob} ${x + 9 + h} ${40 + bob - h} Q${x + 5} ${49 + bob} ${x} ${49 + bob} Z`), C.bone, 2, 1.4); // 굽은 엄니
+      line(g, C.bone[2], 1, [x + 4, 51 + bob], [x + 7.4, 46 + bob]);
+    }
+    for (const x of [66, 72]) line(g, C.boot[1], 1.2, [x, 46 + bob], [x + 4, 49 + bob]);
     leg(26, step, C.boot[0]);
     leg(52, -step, C.boot[0]);
   }));
@@ -661,6 +982,21 @@
     hoe: g => { haft(g, 9); cel(g, P('M21 8 L38 9 Q42 14 40 22 L34 20 L33 14 L21 14 Z'), C.metal, 2.4, 1.8); },
     shovel: g => { haft(g, 18); cel(g, P('M17 18 L17 9 Q24 -2 31 9 L31 18 Q24 21 17 18 Z'), C.metal, 2.6, 1.8); },
     rod: g => { strap(g, C.plank[0], 2, [24, 52], [24, 2]); line(g, '#f6f1df', 1.2, [24, 3], [30, 20]); cel(g, oval(27, 40, 3, 3), C.metal, 1.4, 1.3); },
+    saw: g => {
+      cel(g, P('M20 36 L20 6 Q24 1 28 6 L28 36 Z'), C.steel, 2, 1.6);
+      for (let y = 8; y < 36; y += 5) for (const [x, s] of [[20, -1], [28, 1]]) cel(g, poly([[x, y], [x + s * 3, y + 1], [x, y + 3]]), C.metal, 0, 1);
+      line(g, C.steel[1], 1.4, [24, 7], [24, 34]);
+      cel(g, poly([[16, 34], [33, 34], [32, 52], [17, 52]]), C.fire, 4, 1.8);
+      strap(g, C.charcoal[0], 2.6, [16, 38], [10, 42], [13, 52], [18, 52]);
+      cel(g, oval(25, 43, 4, 4), C.charcoal, 1.4, 1.2);
+    },
+    drill: g => {
+      cel(g, poly([[20, 16], [24, 4], [28, 16]]), C.steel, 2, 1.4);
+      cel(g, poly([[20, 16], [28, 16], [28, 22], [20, 22]]), C.metal, 2, 1.4);
+      cel(g, poly([[16, 22], [32, 22], [31, 44], [17, 44]]), C.gold, 4, 1.8);
+      for (const y of [27, 32, 37]) line(g, C.gold[1], 1.6, [19, y], [29, y]);
+      cel(g, poly([[19, 44], [29, 44], [28, 54], [20, 54]]), C.charcoal, 2, 1.6);
+    },
   };
   // 걷거나 서 있을 때 손에 든 모습: 손 = (0, 0)
   const inHand = (tool, tier) => g => {
@@ -998,7 +1334,7 @@
   // ── 고친 땅: 마름모 한 칸(64×32) 위에 덧그린다 ──
   const diamond = poly([[32, 0], [64, 16], [32, 32], [0, 16]]);
   const patch = draw => sprite(64, 32, 32, 16, g => { g.clip(diamond); draw(g); }, false).img;
-  const soilTile = [0, 1].map(v => patch(g => { // 개간한 비옥한 땅: 검은 흙 이랑
+  const furrows = (g, v) => { // 개간한 비옥한 땅: 검은 흙 이랑
     cel(g, diamond, ['#5b3a24'], 0, 0);
     for (let k = -3; k <= 3; k++) {
       const x = 32 + k * 9, y = 16 - k * 4.5;
@@ -1006,7 +1342,40 @@
       line(g, '#7d5434', 1.4, [x - 18, y - 12], [x + 18, y + 6]);
     }
     for (let i = 0; i < 9; i++) dot(g, '#9a7048', 10 + rnd(i, v, 71) * 44, 6 + rnd(i, v, 72) * 20, 2, 2);
+  };
+  const tuft = (g, x, y, h = 4) => {
+    line(g, '#5d7a22', 1.6, [x - 2.5, y - h + 1], [x, y], [x, y - h - 1]);
+    line(g, '#bcd45a', 1.4, [x, y], [x + 2.5, y - h]);
+  };
+  // 간 땅에 풀이 올라온다: 이랑 → 새싹 → 듬성한 풀 → 잔디밭. 무늬가 여럿이라 반복 티가 덜 난다
+  const bareSoil = [0, 1].map(v => patch(g => furrows(g, v)));
+  const sprouts = [0, 1, 2, 3].map(v => patch(g => {
+    furrows(g, v);
+    for (let i = 0; i < 7 + v * 2; i++) {
+      const k = ((i + v) % 5) - 2, t = rnd(i, v, 81) * 30 - 15; // 이랑 위에 돋는다
+      tuft(g, 32 + k * 9 + t, 14 - k * 4.5 + t / 2, 3);
+    }
   }));
+  const halfGrass = [0, 1, 2, 3].map(v => patch(g => {
+    furrows(g, v);
+    for (let i = 0; i < 34; i++) {
+      cel(g, oval(6 + rnd(i, v, 82) * 52, 4 + rnd(i, v, 83) * 24, 2 + rnd(i, v, 84) * 3, 1.2 + rnd(i, v, 85) * 1.5), [i % 3 ? '#879f38' : '#728f2c'], 0, 0);
+    }
+    for (let i = 0; i < 9; i++) tuft(g, 8 + rnd(i, v, 86) * 48, 8 + rnd(i, v, 87) * 20);
+  }));
+  // 잔디밭은 칸보다 살짝 크게, 가장자리를 풀 덤불로 들쭉날쭉하게 해서 네모 티를 없앤다
+  const lawn = [0, 1, 2, 3].map(v => sprite(80, 48, 40, 24, g => {
+    const corner = [[40, 8], [72, 24], [40, 40], [8, 24]];
+    cel(g, poly(corner), ['#879f38'], 0, 0);
+    for (let i = 0; i < 32; i++) {
+      const [ax, ay] = corner[i % 4], [bx, by] = corner[(i + 1) % 4], t = ((i >> 2) + rnd(i, v, 88)) / 8;
+      cel(g, oval(ax + (bx - ax) * t, ay + (by - ay) * t, 3 + rnd(i, v, 89) * 3, 2 + rnd(i, v, 90) * 1.5), ['#879f38'], 0, 0);
+    }
+    for (let i = 0; i < 5; i++) cel(g, oval(22 + rnd(i, v, 91) * 36, 17 + rnd(i, v, 92) * 14, 3 + rnd(i, v, 97) * 7, 2 + rnd(i, v, 98) * 3), [i % 2 ? '#94ab40' : '#7b9332'], 0, 0);
+    for (let i = 0; i < 9 + v; i++) tuft(g, 14 + rnd(i, v, 93) * 52, 16 + rnd(i, v, 94) * 20, 3 + (i % 2));
+    for (let i = 0; i < v % 3; i++) dot(g, i ? '#f4efdc' : '#e8c84a', 20 + rnd(i, v, 95) * 40, 16 + rnd(i, v, 96) * 16, 2, 2);
+  }, false).img);
+  const sodTile = [bareSoil, sprouts, halfGrass, lawn];
   const fillTile = [0, 1].map(v => patch(g => { // 흙으로 메운 땅: 다진 흙과 자갈
     cel(g, diamond, ['#a67648'], 0, 0);
     for (let i = 0; i < 22; i++) {
@@ -1064,12 +1433,12 @@
     road: at2(roads[10], 36, 20), bridge: at2(bridge, 36, 24), spikes: at2(spikes, 40, 32), farm: at2(farm[2], 36, 34),
     fence: at2(rails[10], 42, 48), wall: at2(wall[10], 42, 46), gate: at2(gate[0][0], 42, 48), flag: at2(flag[0], 24, 90), sapling: at2(sapling[0], 28, 52),
     quarry: at2(quarry[1], 48, 76), ballista: at2(ballista, 56, 80), firepot: at2(firepot, 32, 46), campfire: at2(fire[0], 32, 50), torch: at2(torch[0], 16, 70), tower: at2(tower, 64, 150),
-    bench: at2(bench, 48, 52), furnace: at2(furnace[0], 42, 66), bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
+    bench: at2(bench, 48, 52), furnace: at2(furnace[0], 42, 66), solar, generator: generator[0], robot: robotDock, bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
   };
   const build = Object.fromEntries(Object.entries(place).map(([k, v]) => [k, crop(v.img)]));
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, soilTile, fillTile, excavator,
+    place, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, sodTile, fillTile, excavator,
   });
 })();

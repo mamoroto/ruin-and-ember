@@ -137,7 +137,127 @@
   });
   const mound = (g, c) => body(g, P('M4 42 Q8 26 18 24 Q22 14 30 19 Q40 22 44 42 Q24 46 4 42 Z'), c, 6);
 
+  // ── 부품·전동 장비·탈것 ──
+  const gear = (g, x, y, r, c, teeth = 8) => {
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      strap(g, c[0], 3.4, [x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8], [x + Math.cos(a) * r * 1.2, y + Math.sin(a) * r * 1.2]);
+    }
+    body(g, oval(x, y, r), c, 3);
+    cel(g, oval(x, y, r * 0.36), [OUT], 0, 0);
+  };
+  const tyre = (g, x, y, r) => {
+    body(g, oval(x, y, r), C.charcoal, 3);
+    body(g, oval(x, y, r * 0.54), C.metal, 2);
+    cel(g, oval(x, y, r * 0.18), [OUT], 0, 0);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; line(g, C.charcoal[2], 1.6, [x + Math.cos(a) * r * 0.68, y + Math.sin(a) * r * 0.68], [x + Math.cos(a) * r * 0.88, y + Math.sin(a) * r * 0.88]); }
+  };
+  const saw = icon(g => {
+    body(g, P('M22 20 L43 8 Q48 9 46 15 L27 32 Z'), C.steel, 3);
+    for (let i = 0; i < 6; i++) body(g, poly([[24 + i * 3.6, 18 - i * 2.1], [25 + i * 3.6, 13 - i * 2.1], [28 + i * 3.6, 16 - i * 2.1]]), C.metal, 1);
+    body(g, P('M6 25 Q6 19 14 18 L26 19 Q31 23 29 32 L24 40 L10 40 Q4 36 6 25 Z'), ['#e8862c', '#a8561a', '#ffb45c'], 5);
+    strap(g, C.charcoal[0], 4, [9, 19], [14, 8], [25, 10], [27, 20]);
+    body(g, oval(17, 30, 5), C.charcoal, 2);
+    strap(g, C.charcoal[0], 3.4, [8, 41], [20, 44]);
+  });
+  const drill = icon(g => {
+    body(g, P('M10 12 Q10 8 15 8 L30 8 Q35 9 35 14 L35 24 L10 24 Z'), ['#e2b654', '#a8802d', '#f9dc8a'], 4);
+    body(g, P('M13 23 L25 23 L22 42 L12 42 Z'), C.charcoal, 3);
+    body(g, poly([[35, 12], [39, 12], [39, 22], [35, 22]]), C.metal, 2);
+    body(g, poly([[39, 14], [47, 17], [39, 20]]), C.steel, 2);
+    for (const x of [17, 22, 27]) line(g, '#a8802d', 2, [x, 12], [x, 20]);
+    body(g, poly([[11, 38], [24, 38], [23, 45], [10, 45]]), C.slate, 2);
+  });
+  const rideIcon = (wheels, draw) => icon(g => { for (const [x, y, r] of wheels) tyre(g, x, y, r); draw(g); });
+  const parts = {
+    wire: icon(g => {
+      for (const [w, c] of [[8, OUT], [4.6, '#c45947']]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(oval(23, 26, 15, 11, -0.35)); g.stroke(oval(25, 25, 10, 7, -0.35)); }
+      strap(g, C.red[0], 3.4, [34, 19], [41, 8]);
+      strap(g, C.gold[0], 2.6, [41, 8], [44, 3]);
+      strap(g, C.red[0], 3.4, [12, 33], [6, 43]);
+      strap(g, C.gold[0], 2.6, [6, 43], [3, 46]);
+    }),
+    board: icon(g => {
+      body(g, poly([[5, 15], [32, 5], [44, 29], [17, 41]]), ['#3f7a4a', '#285233', '#59a066'], 4);
+      for (const [a, b] of [[[13, 17], [24, 27]], [[24, 27], [36, 23]], [[20, 34], [24, 27]], [[29, 12], [33, 19]]]) line(g, C.gold[0], 1.8, a, b);
+      body(g, poly([[18, 17], [27, 13], [31, 22], [22, 26]]), C.coal, 2);
+      for (const [x, y] of [[11, 18], [37, 26], [19, 35], [30, 10]]) body(g, oval(x, y, 2.6), C.gold, 1);
+    }),
+    cell: icon(g => {
+      for (const [x, y] of [[9, 12], [24, 8]]) {
+        body(g, poly([[x + 4, y - 4], [x + 9, y - 4], [x + 9, y], [x + 4, y]]), C.metal, 1);
+        body(g, P(`M${x} ${y} L${x + 13} ${y} L${x + 13} ${y + 30} Q${x + 6.5} ${y + 35} ${x} ${y + 30} Z`), C.navy, 4);
+        body(g, poly([[x, y + 7], [x + 13, y + 7], [x + 13, y + 16], [x, y + 16]]), C.gold, 2);
+      }
+    }),
+    tire: icon(g => tyre(g, 24, 25, 18)),
+    motor: icon(g => {
+      body(g, P('M9 15 L33 15 Q39 15 39 26 Q39 37 33 37 L9 37 Z'), C.metal, 6);
+      body(g, oval(9, 26, 5, 11), C.steel, 3);
+      for (const x of [17, 23, 29]) line(g, C.metal[1], 2.6, [x, 17], [x, 35]);
+      strap(g, C.steel[0], 4, [39, 26], [46, 26]);
+      body(g, poly([[13, 37], [33, 37], [36, 43], [10, 43]]), C.charcoal, 2);
+      strap(g, C.red[0], 2.4, [20, 15], [22, 6], [31, 5]);
+    }),
+    battery: icon(g => {
+      body(g, poly([[13, 8], [20, 8], [20, 14], [13, 14]]), C.metal, 1);
+      body(g, poly([[29, 8], [36, 8], [36, 14], [29, 14]]), C.red, 1);
+      body(g, poly([[6, 14], [42, 14], [41, 42], [7, 42]]), C.charcoal, 5);
+      body(g, poly([[9, 21], [39, 21], [39, 34], [9, 34]]), C.mint, 3);
+      body(g, poly([[26, 16], [18, 29], [24, 29], [21, 39], [31, 25], [25, 25]]), C.gold, 2);
+    }),
+    chain: icon(g => {
+      for (const [x, y] of [[12, 15], [24, 10], [36, 15], [39, 28], [30, 38], [18, 38], [9, 28]]) {
+        body(g, oval(x, y, 7, 5.4, Math.atan2(y - 25, x - 24) + Math.PI / 2), C.metal, 2);
+        cel(g, oval(x, y, 2.2), [OUT], 0, 0);
+        const a = Math.atan2(y - 25, x - 24);
+        body(g, poly([[x + Math.cos(a - 0.5) * 5, y + Math.sin(a - 0.5) * 5], [x + Math.cos(a) * 11, y + Math.sin(a) * 11], [x + Math.cos(a + 0.5) * 5, y + Math.sin(a + 0.5) * 5]]), C.steel, 1);
+      }
+    }),
+    bar: icon(g => {
+      body(g, P('M5 36 L36 7 Q44 3 45 11 Q46 16 41 20 L13 44 Z'), C.steel, 4);
+      line(g, C.steel[1], 2.2, [12, 37], [37, 14]);
+      for (const [x, y] of [[11, 38], [17, 33], [39, 11]]) cel(g, oval(x, y, 2.2), [OUT], 0, 0);
+    }),
+    frame: icon(g => {
+      for (const pts of [[[7, 39], [18, 11], [36, 11], [41, 39], [7, 39]], [[18, 11], [27, 39], [36, 11]]]) strap(g, C.steel[0], 4.4, ...pts);
+      for (const [x, y] of [[7, 39], [18, 11], [36, 11], [41, 39], [27, 39]]) body(g, oval(x, y, 4.2), C.metal, 2);
+    }),
+    circuit: icon(g => {
+      for (let i = 0; i < 4; i++) for (const [a, b] of [[[15 + i * 6, 6], [15 + i * 6, 13]], [[15 + i * 6, 35], [15 + i * 6, 42]], [[6, 15 + i * 6], [13, 15 + i * 6]], [[35, 15 + i * 6], [42, 15 + i * 6]]]) strap(g, C.gold[0], 2.4, a, b);
+      body(g, poly([[11, 11], [37, 11], [37, 37], [11, 37]]), C.coal, 5);
+      body(g, poly([[17, 17], [31, 17], [31, 31], [17, 31]]), C.glass, 3);
+      glint(g, 20, 20, 2.6, 1.8);
+    }),
+    saw1: saw,
+    drill1: drill,
+    bike1: rideIcon([[11, 32, 9.4], [37, 32, 9.4]], g => {
+      strap(g, C.red[0], 3, [11, 32], [19, 18], [32, 18], [23, 32], [11, 32]);
+      strap(g, C.red[0], 3, [23, 32], [17, 14]);
+      strap(g, C.red[0], 3, [37, 32], [31, 11], [37, 9]);
+      strap(g, C.charcoal[0], 3.4, [13, 13], [21, 13]);
+      body(g, oval(23, 32, 3), C.metal, 1);
+    }),
+    moto1: rideIcon([[10, 33, 9], [38, 33, 9]], g => {
+      strap(g, C.steel[0], 3, [38, 33], [31, 14], [37, 10]);
+      body(g, P('M7 22 Q14 17 22 21 Q28 12 35 18 L31 30 L22 36 L13 30 Z'), C.red, 5);
+      body(g, P('M7 21 Q15 16 24 21 L22 26 L10 26 Z'), C.charcoal, 2);
+      body(g, oval(23, 31, 5.4), C.metal, 3);
+      strap(g, C.steel[0], 2.6, [23, 36], [8, 40]);
+      body(g, oval(36, 15, 3.4), C.gold, 1.4);
+    }),
+    truck1: rideIcon([[12, 36, 8], [37, 36, 8]], g => {
+      body(g, poly([[2, 20], [21, 20], [21, 33], [2, 33]]), C.rust, 4);
+      body(g, P('M21 9 L34 9 L40 20 L46 22 L46 33 L21 33 Z'), C.navy, 5);
+      body(g, poly([[25, 12], [33, 12], [37, 20], [25, 20]]), C.glass, 2);
+      body(g, oval(43, 26, 2.4), C.gold, 1);
+      for (const x of [6, 11, 16]) line(g, C.rust[1], 2, [x, 23], [x, 30]);
+    }),
+    bolt: icon(g => { body(g, poly([[29, 3], [9, 27], [21, 27], [17, 45], [39, 19], [26, 19]]), C.gold, 6); glint(g, 24, 11, 2, 4); }),
+  };
+
   const icons = {
+    ...parts,
     hoe1: hoe, shovel1: spade, shovel2: digger, bag1: sack, bag3: rucksack, coat1: parka, armor1: vest, raincoat1: cape, overalls1: bibs,
     dirt: icon(g => {
       mound(g, ['#a06a40', '#6e4526', '#c2915c']);

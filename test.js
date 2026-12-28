@@ -1247,3 +1247,155 @@ console.log('OK: 생존·방어 검사 통과');
   assert.ok(Pose.amount(0.7) < 0 && Math.abs(Pose.amount(0.9999) - 1) < 0.01 && Math.abs(Pose.amount(Pose.attack(0.22)) - 1) < 0.01);
   console.log('OK: 팔 자세 검사 통과');
 }
+
+// ── 부품·전동 장비·배터리·탈것·AI 로봇 ──
+{
+  const fresh = () => {
+    const s = RE.create(11);
+    clearing(s, 64, 64, 6);
+    s.nodes.forEach(n => { if (Math.hypot(n.x - s.player.x, n.y - s.player.y) < 300) n.gone = -1; });
+    tools(s, 3);
+    return s;
+  };
+  const plant = (s, type, dx, dy, skip = 0) => { // 있는 마디 하나를 옮겨 와 곁에 세운다
+    const n = s.nodes.filter(q => q.type === type)[skip];
+    return Object.assign(n, { x: s.player.x + dx, y: s.player.y + dy, gone: 0, dug: 0 });
+  };
+
+  // 전기톱: 배터리가 있으면 도끼 대신, 3.5배 빠르게, 곁의 나무로 이어 간다
+  let s = fresh();
+  s.tools.saw = 1;
+  s.power = 50;
+  const one = plant(s, 'tree', 0, -14), two = plant(s, 'tree', 16, -8, 1);
+  RE.interact(s, { kind: 'node', ref: one });
+  assert.strictEqual(s.action.tool, 'saw');
+  assert.ok(Math.abs(s.action.total - RE.NODES.tree.time / 3.5) < 0.01);
+  step(s, 0.9);
+  assert.ok(one.gone < 0 && s.power === 47 && s.inv.wood >= 6, '톱으로 베고 배터리가 준다');
+  assert.strictEqual(s.action && s.action.ref, two, '곁의 나무로 이어 간다');
+  step(s, 1);
+  assert.ok(two.gone < 0 && s.used.saw === 2);
+  s.power = 0;
+  const three = plant(s, 'tree', 0, -14, 2);
+  RE.interact(s, { kind: 'node', ref: three });
+  assert.strictEqual(s.action.tool, 'axe', '배터리가 없으면 도끼로');
+  s.action = null;
+  s.tools.axe = 0;
+  s.fx.length = 0;
+  RE.interact(s, { kind: 'node', ref: three });
+  assert.ok(!s.action && s.fx.some(e => /배터리/.test(e.text)), '도끼도 배터리도 없으면 알려 준다');
+
+  // 부품 제작: 재료 → 부품 → 전기톱, 잔해에서 줍는 것
+  s = fresh();
+  s.builds.push({ type: 'bench', tx: 65, ty: 64, hp: 100, cd: 0 });
+  Object.assign(s.learned, { saw: 1, motor: 1, battery: 1 });
+  assert.strictEqual(RE.craft(s, 'saw'), false, '부품 없이는 못 만든다');
+  Object.assign(s.inv, { wire: 5, ingot: 2, cell: 3, iron: 1, chain: 1, bar: 1, hardwood: 2 });
+  assert.ok(RE.craft(s, 'motor') && RE.craft(s, 'battery'));
+  assert.strictEqual(s.power, 40, '새 배터리 팩');
+  assert.ok(RE.craft(s, 'saw') && s.tools.saw === 1);
+  s.tools.axe = 0;
+  const pile = plant(s, 'debris', 0, -10);
+  RE.interact(s, { kind: 'node', ref: pile });
+  step(s, 3);
+  assert.ok(RE.SALVAGE.reduce((n, k) => n + s.inv[k], 0) >= 2, '잔해에서 부품 거리');
+
+  // 탈것: 가진 것만 타고, 전기 탈것은 배터리를 쓴다
+  s = fresh();
+  assert.strictEqual(RE.command(s, 0, 'ride', 'moto'), false);
+  s.tools.moto = 1;
+  s.power = 10;
+  const go = () => { const x = s.player.x; for (let i = 0; i < 20; i++) RE.update(s, 0.05, { x: 1, y: 0 }); return s.player.x - x; };
+  const walk = go();
+  at(s, 64, 64);
+  assert.ok(RE.command(s, 0, 'ride', 'moto') && s.ride === 'moto');
+  assert.ok(go() > walk * 1.8 && s.power < 10, '빨라지고 배터리가 준다');
+  at(s, 64, 64);
+  s.power = 0;
+  assert.ok(Math.abs(go() - walk) < 1, '배터리가 없으면 걷는 빠르기');
+  s.tools.truck = 1;
+  const bare = RE.cap(s);
+  RE.command(s, 0, 'ride', 'truck');
+  assert.strictEqual(RE.cap(s), bare + 100);
+
+  // AI 로봇: 배터리로 둘레의 재료를 캐 온다
+  s = fresh();
+  s.builds.push({ type: 'robot', tx: 65, ty: 64, hp: 80, cd: 0 });
+  plant(s, 'rock', 60, 0);
+  step(s, 3);
+  assert.strictEqual(s.inv.stone, 0, '배터리 없이는 쉰다');
+  s.power = 60;
+  step(s, 20);
+  assert.ok(s.inv.stone >= 4 && s.power < 60, `로봇이 돌을 가져온다 ${s.inv.stone}`);
+
+  // 충전: 태양광은 맑은 낮에만, 발전기는 장작이 있으면 밤에도
+  s = fresh();
+  s.builds.push({ type: 'solar', tx: 65, ty: 64, hp: 60, cd: 0 });
+  step(s, 5);
+  assert.ok(Math.abs(s.power - 5) < 0.2);
+  s.t = 190;
+  s.power = 0;
+  step(s, 2);
+  assert.strictEqual(s.power, 0, '밤에는 태양광이 쉰다');
+  s.builds.push({ type: 'generator', tx: 63, ty: 64, hp: 120, cd: 0, fuel: 4 });
+  s.mobs.length = 0;
+  step(s, 2);
+  assert.ok(Math.abs(s.power - 6) < 0.3 && s.builds[1].fuel < 2.1);
+
+  // 저장해도 배터리·탈것·로봇이 남는다
+  s.tools.bike = 1;
+  s.ride = 'bike';
+  const back = RE.load(RE.save(s));
+  assert.ok(Math.abs(back.power - s.power) < 0.01 && back.ride === 'bike' && back.builds.length === 2);
+  console.log('OK: 부품·전동·탈것·로봇 검사 통과');
+}
+
+// 주운 자리 개간 · 잔디 · 전체 수리
+{
+  const s = RE.create(8);
+  const n = s.nodes.find(n => n.type === 'pebble');
+  const tx = (n.x / TILE) | 0, ty = (n.y / TILE) | 0, k = ty * MAP + tx;
+  Object.assign(s.player, { x: n.x, y: n.y });
+  RE.interact(s, { kind: 'node', ref: n });
+  step(s, 2);
+  assert.ok(n.gone > 0, '다시 생길 때까지 안 보인다');
+  s.tools.hoe = 1;
+  s.held = 'hoe';
+  assert.strictEqual(RE.groundCheck(s, 'till', tx, ty), null, '주운 칸도 팔 수 있다');
+  RE.interact(s, { kind: 'till', tx, ty });
+  step(s, 3);
+  assert.strictEqual(s.soil[k], 1);
+  assert.strictEqual(n.gone, -1, '간 땅에는 다시 안 생긴다');
+  // 갈아 둔 땅은 시간이 지나면 잔디밭이 되고 비옥함은 남는다
+  assert.ok(k in s.sod);
+  const old = JSON.parse(RE.save(s));
+  delete old.sod;
+  assert.ok(k in RE.load(JSON.stringify(old)).sod, '예전에 간 땅도 이제부터 자란다');
+  s.t += RE.SOD;
+  step(s, 0.1);
+  assert.ok(!(k in s.sod) && s.soil[k] === 1);
+
+  // 전체 수리: 작업대 없이는 망치·건축물·집만
+  rich(s);
+  for (const k in s.used) s.used[k] = 0; // 괭이질로 닳은 것은 지운다
+  assert.strictEqual(RE.command(s, 0, 'mendAll'), false, '고칠 것이 없다');
+  Object.assign(s.tools, { axe: 1, hammer: 1 });
+  Object.assign(s.used, { axe: 10, hammer: 5 });
+  s.builds.push({ type: 'fence', tx: 90, ty: 90, hp: 1, cd: 0 }, { type: 'wall', tx: 91, ty: 90, hp: 1, cd: 0 });
+  Object.assign(s.cabin, { stage: 2, hp: 10 });
+  const wood = s.inv.wood;
+  assert.strictEqual(RE.mendPlan(s).count, 5, '도구 2, 건축물 2, 집 1');
+  assert.ok(RE.command(s, 0, 'mendAll'));
+  assert.strictEqual(s.builds[0].hp, RE.BUILDS.fence.hp);
+  assert.strictEqual(s.builds[1].hp, RE.BUILDS.wall.hp);
+  assert.strictEqual(s.cabin.hp, RE.HOUSE_HP[2]);
+  assert.strictEqual(s.used.hammer, 0);
+  assert.strictEqual(s.used.axe, 10, '도끼는 작업대 곁에서');
+  assert.ok(s.inv.wood < wood);
+  s.builds.push({ type: 'bench', tx: ((s.player.x / TILE) | 0) + 1, ty: (s.player.y / TILE) | 0, hp: 40, cd: 0 });
+  s.builds.at(-1).hp = RE.BUILDS.bench.hp;
+  assert.ok(RE.command(s, 0, 'mendAll'));
+  assert.strictEqual(s.used.axe, 0);
+  assert.strictEqual(RE.mendPlan(s).count, 0);
+  console.log('OK: 개간·잔디·전체 수리 검사 통과');
+}
