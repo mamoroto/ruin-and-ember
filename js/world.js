@@ -561,7 +561,7 @@
       const off = q => { const [x, y] = p(...q); return [x - AX, y - AY]; };
       return {
         img: [0, 1].map(step => sprite(w, h, AX, AY, g => draw(g, p, block, wheel, step, !!back)).img),
-        ax: AX, ay: AY, shadow, seat: off(points.seat[back]), grip: off(points.grip), foot: off(points.foot),
+        ax: AX, ay: AY, shadow, pt: off, seat: off(points.seat[back]), grip: off(points.grip), foot: off(points.foot),
       };
     });
     const both = q => [q, q];
@@ -574,7 +574,6 @@
       tube([-1, 0, 7], [7, 0, 13]); tube([-4, 0, 16], [6, 0, 17]); tube([10, 0, 7], [6, 0, 21]);
       strap(g, C.charcoal[0], 3.4, p(-6.5, 0, 18), p(-2, 0, 18));
       strap(g, C.metal[0], 2.2, p(7, -4, 21), p(7, 4, 21));
-      strap(g, C.metal[0], 2, p(-1, -3, 7), p(-1, 3, 7));
       cel(g, oval(...p(-1, 0, 7), 3, 3), C.metal, 1, 1);
     }, 1.6);
     const moto = make1(112, 88, 56, 58, 30, { seat: both([-4, 0, 17]), grip: [7, 4, 22], foot: [2, 3.5, 7] }, (g, p, block, wheel, step, back) => {
@@ -1068,6 +1067,11 @@
     { base: ['#362c2f', '#403437', '#4a3c3e'], lo: '#6c2a1e', hi: '#b84e2c', tuft: 0.13, dirt: ['#6e2a22', '#7c3127', '#8a392b'], edge: '#501d1a', water: ['#23343c', '#2e444c', '#3b565c', '#8a9a98'], shore: ['#271f21', '#3a2c2a'], stone: ['#54434f', '#756172'] },
   ];
   const SNOW = 6;
+  // 비옥한 땅의 잔디: 둘레 땅 색에 초록을 섞어, 튀지 않으면서 알아볼 수 있게
+  const blend = (a, b, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+  const LUSH = { base: ['#628f2c', '#709e34', '#7ead3e'], lo: '#436b1e', hi: '#b4d455' };
+  const TURF = LAND.map(p => ({ base: p.base.map((c, i) => blend(c, LUSH.base[i], 0.75)), lo: blend(p.lo, LUSH.lo, 0.6), hi: blend(p.hi, LUSH.hi, 0.6) }));
+  const FURROW = ['#3d2616', '#7d5434', '#5b3a24', '#5b3a24']; // 골, 둔덕, 흙
   function terrain(s) {
     const M = RE.MAP, T = RE.TILE;
     const tile = (x, y) => Math.max(0, Math.min(M - 1, (y / T) | 0)) * M + Math.max(0, Math.min(M - 1, (x / T) | 0));
@@ -1087,7 +1091,21 @@
       }
       return v;
     };
-    return { tile, wet, land, bare };
+    // 비옥한 땅: 칸 네모가 아니라 물가처럼 둥글고 울퉁불퉁한 자리. 풀 단계, 아니면 -1
+    const plot = (x, y) => {
+      if (!s.soil) return -1;
+      const gx = x / T - 0.5, gy = y / T - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+      let cover = 0, most = 0, near = -1;
+      for (let i = 0; i < 4; i++) {
+        const tx = x0 + (i & 1), ty = y0 + (i >> 1), k = ty * M + tx;
+        if (tx < 0 || ty < 0 || tx >= M || ty >= M || !s.soil[k]) continue;
+        const w = (i & 1 ? fx : 1 - fx) * (i >> 1 ? fy : 1 - fy);
+        cover += w;
+        if (w > most) { most = w; near = k; }
+      }
+      return near >= 0 && cover + (noise(x, y, 5, 61) - 0.5) * 0.3 + (noise(x, y, 1.6, 66) - 0.5) * 0.34 > 0.5 ? RE.sodStage(s, near) : -1; // 잔 노이즈로 가장자리를 흩뜨린다
+    };
+    return { tile, wet, land, bare, plot };
   }
   function ground(s, snowy, cx, cy) {
     const t = terrain(s), SIZE = RE.SIZE, ox = cx * CHUNK, oy = cy * CHUNK;
@@ -1111,6 +1129,14 @@
       }
       const kind = t.land(x, y), dirt = t.bare(x, y, kind), pal = LAND[snowy ? SNOW : kind], path = pal.dirt || DIRT, rim = pal.edge || DIRT_EDGE;
       const k = noise(x, y, 26, 1) * 0.7 + noise(x, y, 8, 2) * 0.3, shown = snowy ? SNOW : kind;
+      const grown = t.plot(x, y);
+      if (grown >= 0) {
+        // 자랄수록 풀 덤불이 번져 잔디가 된다
+        if (grown === 3 || noise(x, y, 4.5, 63) > [2, 0.68, 0.46][grown]) { cat = 60 + shown; return [TURF[shown].base, k]; }
+        const row = ((y % 4) + 4) % 4 | 0;
+        cat = 11 + row;
+        return grown && row === 1 && noise(x, y, 1.6, 64) > 0.7 ? '#a9c64e' : FURROW[row]; // 새싹
+      }
       if (dirt > 0.62) {
         if (dirt < 0.64) { cat = 10; return rim; }
         cat = 20 + shown;
@@ -1167,9 +1193,21 @@
       for (const [dx, dy, w] of parts) { px(glow, x + dx, y + dy, w, 2); px(hot, x + dx + 1, y + dy, Math.max(1, w - 3), 1); }
     };
     const pool = (x, y, color, shine) => { px(color, x - 6, y - 2, 14, 5); px(color, x - 3, y - 4, 8, 9); px(shine, x - 2, y - 2, 6, 1); };
+    const grass = (x, y, i, j, blades, { lo, hi }) => {
+      for (let b = 0; b < blades; b++) {
+        const bx = x + b * 3 - blades, tall = 3 + ((rnd(i + b, j, 25) * 6) | 0), lean = (b - blades / 2) * 0.35;
+        for (let h = 0; h < tall; h++) px(h > tall * 0.55 ? hi : lo, Math.round(bx + lean * h * 0.5), y - h, h < 2 ? 2 : 1, 1);
+      }
+    };
     for (const [y, x, wx, wy, i, j] of list) {
       if (t.wet(wx, wy) > 0.32) continue;
       const kind = t.land(wx, wy), dirt = t.bare(wx, wy, kind), k = rnd(i, j, 23), shown = snowy ? SNOW : kind, pal = LAND[shown];
+      const grown = t.plot(wx, wy);
+      if (grown >= 0) { // 다 자란 땅은 둘레보다 풀이 조금 더 빽빽하고 잔꽃이 핀다. 잔돌은 없다
+        if (grown === 3 && k < 0.85) grass(x, y, i, j, 2 + ((rnd(i, j, 24) * 3) | 0), TURF[shown]);
+        else if (grown === 3 && k > 0.9) { px('#fbf6e4', x - 2, y, 5, 1); px('#fbf6e4', x - 1, y - 1, 3, 3); px('#f2b32f', x, y, 1, 1); }
+        continue;
+      }
       if (dirt > 0.62) {
         const [dark, light] = pal.stone || (shown === SNOW ? ['#9aa3b8', '#cbd3e2'] : ['#a48a68', '#cbb491']);
         if (k < 0.07) { px(pal.edge || DIRT_EDGE, x, y + 1, 6, 1); px(dark, x, y - 1, 5, 2); px(dark, x + 1, y - 2, 3, 1); px(light, x + 1, y - 2, 2, 2); } // 둥근 잔돌
@@ -1186,13 +1224,8 @@
       if (shown === 8 && k > 0.95) crack(x, y, '#e8541c', '#ffcc4a');
       else if (shown === 7 && k > 0.978) crack(x, y, '#8a4ae0', '#d8b0ff');
       else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && rnd(i, j, 29) < (edge ? 0.09 : 0.03)) g.drawImage(plants[k > 0.8 ? 2 : k > 0.4 ? 1 : 0], x - 22, y - 31);
-      else if (k < (edge ? 0.85 : pal.tuft)) {
-        const blades = 2 + ((rnd(i, j, 24) * (edge ? 4 : 3)) | 0);
-        for (let b = 0; b < blades; b++) {
-          const bx = x + b * 3 - blades, tall = 3 + ((rnd(i + b, j, 25) * 6) | 0), lean = (b - blades / 2) * 0.35;
-          for (let h = 0; h < tall; h++) px(h > tall * 0.55 ? pal.hi : pal.lo, Math.round(bx + lean * h * 0.5), y - h, h < 2 ? 2 : 1, 1);
-        }
-      } else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && k > 0.945) { // 작은 꽃: 초원 흰색, 숲 보라, 고원 노랑
+      else if (k < (edge ? 0.85 : pal.tuft)) grass(x, y, i, j, 2 + ((rnd(i, j, 24) * (edge ? 4 : 3)) | 0), pal);
+      else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && k > 0.945) { // 작은 꽃: 초원 흰색, 숲 보라, 고원 노랑
         const petal = kind === 0 ? '#fbf6e4' : kind === 1 ? '#d9c4f0' : '#ffe36a';
         for (const [dx, dy] of [[0, 0], [7, 2], [2, -5], [-6, 3]]) { // 잔꽃 무리: 테두리 없이 작게
           if (dx && rnd(i + dx, j, 26) < 0.35) continue;
@@ -1334,48 +1367,6 @@
   // ── 고친 땅: 마름모 한 칸(64×32) 위에 덧그린다 ──
   const diamond = poly([[32, 0], [64, 16], [32, 32], [0, 16]]);
   const patch = draw => sprite(64, 32, 32, 16, g => { g.clip(diamond); draw(g); }, false).img;
-  const furrows = (g, v) => { // 개간한 비옥한 땅: 검은 흙 이랑
-    cel(g, diamond, ['#5b3a24'], 0, 0);
-    for (let k = -3; k <= 3; k++) {
-      const x = 32 + k * 9, y = 16 - k * 4.5;
-      line(g, '#3d2616', 3.4, [x - 18, y - 9], [x + 18, y + 9]);
-      line(g, '#7d5434', 1.4, [x - 18, y - 12], [x + 18, y + 6]);
-    }
-    for (let i = 0; i < 9; i++) dot(g, '#9a7048', 10 + rnd(i, v, 71) * 44, 6 + rnd(i, v, 72) * 20, 2, 2);
-  };
-  const tuft = (g, x, y, h = 4) => {
-    line(g, '#5d7a22', 1.6, [x - 2.5, y - h + 1], [x, y], [x, y - h - 1]);
-    line(g, '#bcd45a', 1.4, [x, y], [x + 2.5, y - h]);
-  };
-  // 간 땅에 풀이 올라온다: 이랑 → 새싹 → 듬성한 풀 → 잔디밭. 무늬가 여럿이라 반복 티가 덜 난다
-  const bareSoil = [0, 1].map(v => patch(g => furrows(g, v)));
-  const sprouts = [0, 1, 2, 3].map(v => patch(g => {
-    furrows(g, v);
-    for (let i = 0; i < 7 + v * 2; i++) {
-      const k = ((i + v) % 5) - 2, t = rnd(i, v, 81) * 30 - 15; // 이랑 위에 돋는다
-      tuft(g, 32 + k * 9 + t, 14 - k * 4.5 + t / 2, 3);
-    }
-  }));
-  const halfGrass = [0, 1, 2, 3].map(v => patch(g => {
-    furrows(g, v);
-    for (let i = 0; i < 34; i++) {
-      cel(g, oval(6 + rnd(i, v, 82) * 52, 4 + rnd(i, v, 83) * 24, 2 + rnd(i, v, 84) * 3, 1.2 + rnd(i, v, 85) * 1.5), [i % 3 ? '#879f38' : '#728f2c'], 0, 0);
-    }
-    for (let i = 0; i < 9; i++) tuft(g, 8 + rnd(i, v, 86) * 48, 8 + rnd(i, v, 87) * 20);
-  }));
-  // 잔디밭은 칸보다 살짝 크게, 가장자리를 풀 덤불로 들쭉날쭉하게 해서 네모 티를 없앤다
-  const lawn = [0, 1, 2, 3].map(v => sprite(80, 48, 40, 24, g => {
-    const corner = [[40, 8], [72, 24], [40, 40], [8, 24]];
-    cel(g, poly(corner), ['#879f38'], 0, 0);
-    for (let i = 0; i < 32; i++) {
-      const [ax, ay] = corner[i % 4], [bx, by] = corner[(i + 1) % 4], t = ((i >> 2) + rnd(i, v, 88)) / 8;
-      cel(g, oval(ax + (bx - ax) * t, ay + (by - ay) * t, 3 + rnd(i, v, 89) * 3, 2 + rnd(i, v, 90) * 1.5), ['#879f38'], 0, 0);
-    }
-    for (let i = 0; i < 5; i++) cel(g, oval(22 + rnd(i, v, 91) * 36, 17 + rnd(i, v, 92) * 14, 3 + rnd(i, v, 97) * 7, 2 + rnd(i, v, 98) * 3), [i % 2 ? '#94ab40' : '#7b9332'], 0, 0);
-    for (let i = 0; i < 9 + v; i++) tuft(g, 14 + rnd(i, v, 93) * 52, 16 + rnd(i, v, 94) * 20, 3 + (i % 2));
-    for (let i = 0; i < v % 3; i++) dot(g, i ? '#f4efdc' : '#e8c84a', 20 + rnd(i, v, 95) * 40, 16 + rnd(i, v, 96) * 16, 2, 2);
-  }, false).img);
-  const sodTile = [bareSoil, sprouts, halfGrass, lawn];
   const fillTile = [0, 1].map(v => patch(g => { // 흙으로 메운 땅: 다진 흙과 자갈
     cel(g, diamond, ['#a67648'], 0, 0);
     for (let i = 0; i < 22; i++) {
@@ -1439,6 +1430,6 @@
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, sodTile, fillTile, excavator,
+    place, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
   });
 })();

@@ -22,7 +22,7 @@
       </div>
       <div id="clock" class="panel">
         <span id="sky" class="ico" role="img"></span>
-        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button><div id="zoom"><button id="zoomOut" type="button" title="축소 (휠·-)" aria-label="화면 축소"></button><button id="zoomIn" type="button" title="확대 (휠·+)" aria-label="화면 확대"></button></div></div>
+        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button><button id="mendBtn" type="button" title="닳고 부서진 것을 한 번에">전체 수리</button><div id="zoom"><button id="zoomOut" type="button" title="축소 (휠·-)" aria-label="화면 축소"></button><button id="zoomIn" type="button" title="확대 (휠·+)" aria-label="화면 확대"></button></div></div>
       </div>
       <div id="inv" class="panel" aria-label="재료"></div>
       <div id="goal"><b>목표</b><span id="goalText"></span></div>
@@ -39,7 +39,6 @@
       <div id="buildbar" class="panel" hidden>
         <div class="head">
           <strong id="bbTitle"></strong>
-          <button id="bbMend" type="button" title="부서진 것과 닳은 도구를 한 번에">전체 수리</button>
           <button id="bbRemove" type="button" aria-pressed="false" title="치우기 (X)">치우기</button>
           <button id="bbClose" type="button" title="닫기 (B)">닫기</button>
         </div>
@@ -99,6 +98,11 @@
           <button type="button" class="secondary" data-sex="0" aria-pressed="true"><span class="doll" aria-hidden="true"></span>남자</button>
           <button type="button" class="secondary" data-sex="1" aria-pressed="false"><span class="doll" aria-hidden="true"></span>여자</button>
         </div>
+        <div id="startLevel" class="levels" role="group" aria-label="난이도">
+          <button type="button" class="secondary" data-level="0" aria-pressed="false">쉬움</button>
+          <button type="button" class="secondary" data-level="1" aria-pressed="true">보통</button>
+          <button type="button" class="secondary" data-level="2" aria-pressed="false">어려움</button>
+        </div>
         <button id="continueBtn" class="primary" type="button" hidden>이어하기</button>
         <div class="pair">
           <button id="startBtn" class="primary" type="button">시작하기</button>
@@ -140,6 +144,8 @@
           <button id="saveBtn" class="secondary" type="button">저장하기</button>
           <button id="slotBtn" class="secondary" type="button">저장 불러오기</button>
         </div>
+        <h3>난이도 · 적의 힘, 습격 수, 배고픔, 자원이 다시 나는 시간</h3>
+        <div id="bagLevel" class="chips"></div>
         <p id="bagName"></p>
         <div id="bagItems" class="grid"></div>
         <h3>도구 · 누르면 손에 든다</h3>

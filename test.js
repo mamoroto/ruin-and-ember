@@ -638,7 +638,25 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.ok(tree.gone < 0 && branch.gone > 0);
   at(s, MID, MID);
   live(s, 200);
+  assert.ok(tree.gone < 0 && branch.gone > 0, '보통 난이도에서는 200초에 아직 안 난다');
+  live(s, 260);
   assert.ok(tree.gone < 0 && !branch.gone);
+}
+
+{ // 난이도 3단계: 습격 수·재생 시간이 달라지고, 저장되고, 엉뚱한 값은 거절한다
+  const s = RE.create(31);
+  assert.strictEqual(s.diff, 1);
+  s.t = 270 * 5 + 1; // 첫날은 적이 하나라 수가 같다
+  const count = () => Object.values(RE.forecast(s)).reduce((a, b) => a + b, 0), mid = count();
+  assert.ok(RE.command(s, 0, 'diff', 0) && s.diff === 0);
+  const low = count();
+  assert.ok(RE.command(s, 0, 'diff', 2) && s.diff === 2);
+  assert.ok(low < mid && mid < count(), `${low} < ${mid} < ${count()}`);
+  assert.ok(!RE.command(s, 0, 'diff', 3) && !RE.command(s, 0, 'diff', 'x') && s.diff === 2);
+  assert.strictEqual(RE.load(RE.save(s)).diff, 2);
+  const old = JSON.parse(RE.save(s));
+  delete old.diff;
+  assert.strictEqual(RE.load(JSON.stringify(old)).diff, 1, '예전 저장은 보통');
 }
 
 { // 개척: 깃발을 꽂으면 새 자원. 밭·묘목·채석장은 개척한 땅에만
@@ -1371,8 +1389,12 @@ console.log('OK: 생존·방어 검사 통과');
   const old = JSON.parse(RE.save(s));
   delete old.sod;
   assert.ok(k in RE.load(JSON.stringify(old)).sod, '예전에 간 땅도 이제부터 자란다');
+  assert.strictEqual(RE.sodStage(s, k), 0);
+  s.t += RE.SOD / 3;
+  assert.strictEqual(RE.sodStage(s, k), 1);
   s.t += RE.SOD;
   step(s, 0.1);
+  assert.strictEqual(RE.sodStage(s, k), 3);
   assert.ok(!(k in s.sod) && s.soil[k] === 1);
 
   // 전체 수리: 작업대 없이는 망치·건축물·집만

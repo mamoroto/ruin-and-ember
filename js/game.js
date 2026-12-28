@@ -188,6 +188,14 @@ const RE = (() => {
     boar: { name: '멧돼지', hp: 14, speed: 40, dmg: 10, r: 7, drop: { hide: 3 }, wild: true },
   };
   // 날짜별 습격
+  // 난이도. harm 적의 공격력 · tough 적의 체력 · raid 습격 수 · need 허기·갈증 · regrow 가지·조약돌이 다시 나는 시간 배수 · scrap 아침마다 생기는 잔해
+  const LEVELS = [
+    { name: '쉬움', harm: 0.6, tough: 0.75, raid: 0.7, need: 0.7, regrow: 2, scrap: 6 },
+    { name: '보통', harm: 1, tough: 1, raid: 1, need: 1, regrow: 3, scrap: 4 },
+    { name: '어려움', harm: 1.4, tough: 1.3, raid: 1.35, need: 1.3, regrow: 4, scrap: 3 },
+  ];
+  const diffOf = s => LEVELS[s.diff] || LEVELS[1];
+  const regrowTime = (s, d) => (d.back < 0 ? -1 : d.back * diffOf(s).regrow);
   const RAIDS = [
     { wolf: 1 },
     { wolf: 1, ghoul: 1, bat: 2 },
@@ -447,6 +455,7 @@ const RE = (() => {
       soil: new Uint8Array(MAP * MAP), filled: new Uint8Array(MAP * MAP), // 개간한 칸, 흙으로 메운 칸
       curing: [], // 메운 뒤 비옥해지길 기다리는 칸 { k, at }
       sod: {}, // 아직 잔디가 덜 자란 간 칸 → 간 시각
+      diff: 1, // LEVELS 번호
       popups: [], fx: [], over: null,
       mate: null, turn: 0, world: false, down: 0, ping: null,
     };
@@ -613,6 +622,9 @@ const RE = (() => {
     tell(s, `${biome.name} 땅을 개척했다! 새 자원이 생겼다`);
   }
 
+  // 간 칸의 풀 단계: 0 이랑, 1 새싹·덤불, 2 덤불 번짐, 3 잔디
+  const sodStage = (s, k) => (s.sod[k] === undefined ? 3 : Math.min(2, (((s.t - s.sod[k]) * 3) / SOD) | 0));
+
   // 흙으로 메운 땅은 시간이 지나면 비옥해진다
   function cure(s) {
     for (let i = s.curing.length - 1; i >= 0; i--) {
@@ -655,7 +667,7 @@ const RE = (() => {
         }
         if ((bot.t -= dt) > 0) continue;
         const d = NODES[n.type];
-        n.gone = d.back < 0 ? -1 : d.back;
+        n.gone = regrowTime(s, d);
         n.dug = 0;
         if (n.type === 'tree' || n.type === 'oldtree') emit(s, 'fell', { x: n.x, y: n.y });
         Object.assign(bot, { load: yieldOf(n, 2), state: 'back', i: -1 });
@@ -1103,7 +1115,7 @@ const RE = (() => {
   function harvest(s, n, both, tool = NODES[n.type].tool) {
     if (n.gone) return;
     const d = NODES[n.type], tier = !d.tool ? 0 : POWERED[tool] ? 4 : s.tools[tool];
-    n.gone = d.back < 0 ? -1 : d.back;
+    n.gone = regrowTime(s, d);
     n.dug = 0;
     if (d.tool) wearDown(s, tool);
     if (POWERED[tool]) spendPower(s, POWERED[tool].use);
@@ -1550,7 +1562,7 @@ const RE = (() => {
   }
 
   function damageBuild(s, b, amount) {
-    b.hp -= amount;
+    b.hp -= amount * diffOf(s).harm;
     emit(s, 'bash', cell(b.tx, b.ty));
     if (b.hp > 0) return;
     dropBuild(s, b);
@@ -1559,7 +1571,7 @@ const RE = (() => {
 
   function damageHouse(s, amount) {
     const r = s.cabin;
-    r.hp -= amount;
+    r.hp -= amount * diffOf(s).harm;
     emit(s, 'bash', { x: r.x + r.w / 2, y: r.y + r.h - 6 });
     if (s.t - (s.alarmAt || -99) > 12) {
       s.alarmAt = s.t;
@@ -1574,7 +1586,7 @@ const RE = (() => {
   }
 
   function addMob(s, type, x, y, week = 0) {
-    const hp = Math.round(MOBS[type].hp * (1 + week * 0.35));
+    const hp = Math.round(MOBS[type].hp * (1 + week * 0.35) * (MOBS[type].wild ? 1 : diffOf(s).tough));
     const m = { id: ++s.mobId, type, x, y, hp, max: hp, cd: 1, stun: 0, kx: 0, ky: 0, walk: 0, flip: false, side: rand(s) < 0.5 ? 1 : -1 };
     s.mobs.push(m);
     return m;
@@ -1611,7 +1623,7 @@ const RE = (() => {
     const who = q === s ? s.turn : 1 - s.turn;
     if (q.safe > 0) { emit(s, 'miss', { who, x: q.player.x, y: q.player.y }); return false; }
     const armored = q.wear === 'armor' && !broken(s, 'armor');
-    q.hp = clamp(q.hp - dmg * (armored ? 0.65 : 1), 0, maxHp(s));
+    q.hp = clamp(q.hp - dmg * diffOf(s).harm * (armored ? 0.65 : 1), 0, maxHp(s));
     q.fishing = null;
     emit(s, 'hurt', { who });
     if (armored) wearDown(s, 'armor');
@@ -1887,9 +1899,9 @@ const RE = (() => {
     if (!c.night && !c.rain) heat = Math.max(heat, 0.8);
     if (s.mate && !s.mate.down && beside(s, HUDDLE)) heat += 2.5; // 붙어 있으면 서로의 온기
     s.temp = clamp(s.temp + (heat - cold * shelter) * dt);
-    s.food = clamp(s.food - 0.2 * dt);
+    s.food = clamp(s.food - 0.2 * diffOf(s).need * dt);
     const dry = s.hydration;
-    s.hydration = clamp(s.hydration - 0.25 * dt);
+    s.hydration = clamp(s.hydration - 0.25 * diffOf(s).need * dt);
     if (dry >= 25 && s.hydration < 25) toast(s, '목이 마르다. 물가나 빗물통에서 마시자');
     let hp = 0;
     if (s.hydration <= 0) hp -= 1.5;
@@ -1914,7 +1926,7 @@ const RE = (() => {
   }
 
   const raidPlan = (s, day) => { // 오늘 밤에 올 적 { 종류: 수 }
-    const k = (1 + (((day - 1) / WIN_DAY) | 0) * 0.5) * (s.mate ? 1.5 : 1);
+    const k = (1 + (((day - 1) / WIN_DAY) | 0) * 0.5) * (s.mate ? 1.5 : 1) * diffOf(s).raid;
     return Object.fromEntries(Object.entries(RAIDS[(day - 1) % WIN_DAY]).map(([t, n]) => [t, Math.round(n * k)]));
   };
   const newFoes = day => (day > WIN_DAY ? [] : Object.keys(RAIDS[day - 1]).filter(t => MOBS[t].tip && !RAIDS.slice(0, day - 1).some(r => r[t])));
@@ -1936,7 +1948,7 @@ const RE = (() => {
     s.arrows = [];
     for (const q of bodies(s)) if (q.wear === 'coat' || q.wear === 'raincoat') wearDown(s, q.wear);
     // 아침마다 새 잔해가 드러난다
-    for (let n = 0, tries = 0; n < 6 && tries < 120; tries++) {
+    for (let n = 0, tries = 0; n < diffOf(s).scrap && tries < 120; tries++) {
       const tx = 1 + ((rand(s) * (MAP - 2)) | 0), ty = 1 + ((rand(s) * (MAP - 2)) | 0);
       if (!canSeed(s, tx, ty) || s.grid.has(key(tx, ty)) || dist(cell(tx, ty), outside(s)) < 160) continue;
       sprout(s, 'debris', tx, ty);
@@ -2197,6 +2209,12 @@ const RE = (() => {
     },
     mend: (s, kind) => typeof kind === 'string' && Object.hasOwn(LIFE, kind) && fixTool(s, kind),
     mendAll: s => mendAll(s),
+    diff: (s, i) => {
+      if (!at(LEVELS, i) || s.diff === i) return false;
+      s.diff = i;
+      tell(s, '난이도: ' + LEVELS[i].name);
+      return true;
+    },
     wear: (s, kind) => { if (kind === '' || (CLOTHES.includes(kind) && s.tools[kind])) s.wear = kind; },
     ping: s => ping(s),
     ok: s => { s.popups.shift(); },
@@ -2213,7 +2231,7 @@ const RE = (() => {
       return !!line;
     },
   };
-  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'wear', 'keep', 'chat', 'pause'], WHILE_PAUSED = ['pause', 'chat'];
+  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'wear', 'keep', 'chat', 'pause', 'diff'], WHILE_PAUSED = ['pause', 'chat'];
   function command(s, who, name, ...args) {
     if (!Object.hasOwn(COMMANDS, name) || (s.paused && !WHILE_PAUSED.includes(name))) return false;
     return as(s, who, () => (s.down && !WHILE_DOWN.includes(name) ? false : COMMANDS[name](s, ...args)));
@@ -2225,7 +2243,7 @@ const RE = (() => {
     ...pick(q, OWN), goal: null,
     action: q.action && { kind: q.action.kind, tool: q.action.tool, left: q.action.left, total: q.action.total, tick: q.action.tick, tx: q.action.tx, ty: q.action.ty, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
   });
-  const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'sod'];
+  const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'sod', 'diff'];
   // 캐다 만 자원 [번호, 캔 비율]
   const dugs = s => s.nodes.flatMap((n, i) => (n.dug && !n.gone ? [[i, Math.round(n.dug * 100) / 100]] : []));
   const snapshot = s => ({
@@ -2306,7 +2324,7 @@ const RE = (() => {
 
   // ── 저장 ──────────────────────────────────────────────
   const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
-    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'ride', 'sod'];
+    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'ride', 'sod', 'diff'];
   const HOME = ['stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
 
@@ -2346,8 +2364,8 @@ const RE = (() => {
 
   return {
     TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, hostile,
-    forecast: s => raidPlan(s, clock(s.t).day),
+    ITEMS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
+    forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
     clock, vision, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
     comfort, maxHp, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,

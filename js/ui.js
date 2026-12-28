@@ -73,7 +73,8 @@ const UI = (() => {
       if (s.paused) { close(); $('resumeBtn').focus(); } else $('resumeBtn').blur();
     }
     if (s.paused) put($('pauseText'), s.mate ? '둘 다 멈췄습니다.\n누구든 다시 시작할 수 있습니다.' : '시간이 멈췄습니다.');
-    $('pauseBtn').hidden = !!s.over;
+    $('pauseBtn').hidden = $('mendBtn').hidden = !!s.over;
+    $('mendBtn').disabled = !RE.mendPlan(s).count;
     partner(s);
     if (!s.mate && !$('chatForm').hidden) chatOpen(false);
 
@@ -183,6 +184,7 @@ const UI = (() => {
         .map(([k, name]) => `<button type="button" class="chip" data-wear="${k}" aria-pressed="${s.wear === k}">${k ? icon(ART[`${k}1`]) : ''}${name}${k ? state4(s, k) : ''}</button>`).join('')
       : '<span class="chip">제작(C)의 옷·가방에서 만든다</span>');
     put($('comfort'), `아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
+    html($('bagLevel'), RE.LEVELS.map((l, i) => `<button type="button" class="chip" data-level="${i}" aria-pressed="${s.diff === i}">${l.name}</button>`).join(''));
     html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].front.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
   }
 
@@ -203,7 +205,6 @@ const UI = (() => {
         : !RE.isKnown(s, mode.type) ? '작업대 곁 제작(C) → 설비 연구'
           : `${d.name}: ${needs(s, d.cost)}${d.hint ? ` · ${d.hint}` : ''}`);
     $('bbRemove').setAttribute('aria-pressed', mode.remove);
-    $('bbMend').disabled = !RE.mendPlan(s).count;
     $('roomTools').hidden = !s.inside;
     if (!s.inside) return;
     const more = RE.expandCost(s), [w, h] = RE.roomSize(s);
@@ -336,10 +337,10 @@ const UI = (() => {
     on('belt', (b, s) => (b.dataset.ride === undefined ? equip(b, s) : actions.cmd('ride', b.dataset.ride)));
     on('bagRides', (b, s) => { actions.cmd('ride', b.dataset.ride); bagBody(s); });
     on('bagTools', (b, s) => { equip(b, s); bagBody(s); });
+    on('bagLevel', (b, s) => { actions.level(Number(b.dataset.level)); bagBody(s); });
     on('wears', (b, s) => { actions.cmd('wear', b.dataset.wear); bagBody(s); });
     on('bbList', (b, s) => { mode.type = b.dataset.build; mode.remove = false; buildBar(s); });
     on('bbRemove', (b, s) => { mode.remove = !mode.remove; buildBar(s); });
-    on('bbMend', () => actions.cmd('mendAll'));
     on('bbClose', () => setBuild(false));
     on('expandBtn', () => actions.cmd('expand'));
     on('floorBtn', () => actions.cmd('restyle', 'floor'));

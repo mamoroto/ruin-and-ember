@@ -1,7 +1,7 @@
 'use strict';
 // 입력, 게임 루프, 자동 저장, 함께하기
 // save4 = 넓은 지도. 예전(작은 지도) 기록은 지우지 않고 그대로 둔다
-const SAVE_KEY = 'ruin-ember-save4', LOOK_KEY = 'ruin-ember-look';
+const SAVE_KEY = 'ruin-ember-save4', LOOK_KEY = 'ruin-ember-look', LEVEL_KEY = 'ruin-ember-level';
 const store = { // 저장이 막힌 환경(시크릿 창 등)에서도 게임은 돌아간다
   get() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } },
   set(v) { try { localStorage.setItem(SAVE_KEY, v); } catch { /* 저장 없이 진행 */ } },
@@ -47,6 +47,14 @@ function setLook(i) {
   for (const b of document.querySelectorAll('[data-sex]')) b.setAttribute('aria-pressed', Number(b.dataset.sex) === ((look / 3) | 0));
 }
 
+// 고른 난이도 (0 쉬움 · 1 보통 · 2 어려움). 새 게임과 이어하기에 적용한다
+let level = 1;
+function setLevel(i) {
+  level = RE.LEVELS[i] ? i : 1;
+  try { localStorage.setItem(LEVEL_KEY, level); } catch { /* 저장 없이 진행 */ }
+  for (const b of document.querySelectorAll('#startLevel button')) b.setAttribute('aria-pressed', Number(b.dataset.level) === level);
+}
+
 function show(game) {
   s = game;
   playing = true;
@@ -60,6 +68,7 @@ function show(game) {
 function begin(game, message) {
   SFX.unlock();
   game.outfit = look;
+  game.diff = level;
   show(game);
   note(message);
 }
@@ -89,6 +98,7 @@ function loadSlots() {
       const kept = slot.get(i), game = kept && RE.load(kept.data);
       UI.close();
       if (!game) return note('이 기록은 불러올 수 없다');
+      setLevel(game.diff); // 칸에 저장한 난이도를 따른다
       begin(game, `저장 ${i}번을 불러왔다`);
       saveNow();
     };
@@ -457,6 +467,7 @@ onTap('slotBtn', loadSlots);
 onTap('chatBtn', () => (byId('chatForm').hidden ? openChat() : UI.chatOpen(false)));
 onTap('chatClose', () => UI.chatOpen(false));
 onTap('pauseBtn', () => setPause(true));
+onTap('mendBtn', () => cmd('mendAll'));
 onTap('resumeBtn', () => setPause(false));
 byId('chatForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -465,13 +476,19 @@ byId('chatForm').addEventListener('submit', e => {
   UI.chatOpen(false);
 });
 
-UI.init(() => s, { fresh, cmd, coop: openCoop, quit: leaveRoom, outfit: i => { setLook(i); cmd('outfit', i); } });
+UI.init(() => s, { fresh, cmd, coop: openCoop, quit: leaveRoom, outfit: i => { setLook(i); cmd('outfit', i); }, level: i => { setLevel(i); cmd('diff', i); } });
 const saved = RE.load(store.get());
 { // 저장된 거점의 옷 > 지난번에 고른 캐릭터
   let kept = 0;
   try { kept = Number(localStorage.getItem(LOOK_KEY)) || 0; } catch { /* 처음 값 */ }
   setLook(saved ? saved.outfit : kept);
 }
+{ // 저장된 거점의 난이도 > 지난번에 고른 난이도
+  let kept = null;
+  try { kept = localStorage.getItem(LEVEL_KEY); } catch { /* 처음 값 */ }
+  setLevel(saved ? saved.diff : kept === null ? 1 : Number(kept));
+}
+for (const b of document.querySelectorAll('#startLevel button')) b.addEventListener('click', () => setLevel(Number(b.dataset.level)));
 for (const b of document.querySelectorAll('[data-sex]')) {
   const sex = Number(b.dataset.sex);
   b.firstElementChild.style.backgroundImage = `url(${ART.player[sex * 3].front.idle[0].toDataURL()})`;

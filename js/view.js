@@ -221,27 +221,28 @@ const View = (() => {
   function groundChunk(s, snowy, cx, cy) {
     const kept = map.ground[snowy], k = `${cx},${cy}`;
     let c = kept.get(k);
-    if (!c) {
+    if (!c || c.stale) {
       kept.set(k, c = ART.ground(s, snowy, cx, cy));
       if (kept.size > 120) kept.delete(kept.keys().next().value); // 오래된 조각부터 버려 메모리를 묶어 둔다
     }
     return c;
   }
-  // 고친 땅: 1 개간, 2 메움. 메운 칸은 물이 사라졌으므로 둘레의 바닥 조각을 버려 다시 그린다
+  // 고친 땅: 개간(풀 단계)·메움이 바뀌면 둘레의 바닥 조각을 다시 그린다. 새로 그릴 때까지는 옛 조각을 보여 준다
   function mend(s) {
     for (let k = 0; k < M * M; k++) {
-      const v = (s.soil[k] ? 1 : 0) | (s.filled[k] ? 2 : 0);
+      const v = (s.soil[k] ? 1 + RE.sodStage(s, k) : 0) | (s.filled[k] ? 8 : 0);
       if (v === map.patched[k]) continue;
-      if ((v ^ map.patched[k]) & 2) {
-        const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
-        for (const kept of map.ground) {
-          for (let cy = Math.floor((y - 40) / CH); cy <= Math.floor((y + 40) / CH); cy++) {
-            for (let cx = Math.floor((x - 70) / CH); cx <= Math.floor((x + 70) / CH); cx++) kept.delete(`${cx},${cy}`);
+      const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
+      for (const kept of map.ground) {
+        for (let cy = Math.floor((y - 48) / CH); cy <= Math.floor((y + 48) / CH); cy++) {
+          for (let cx = Math.floor((x - 80) / CH); cx <= Math.floor((x + 80) / CH); cx++) {
+            const old = kept.get(`${cx},${cy}`);
+            if (old) old.stale = true;
           }
         }
       }
       map.patched[k] = v;
-      if (v) map.patches.add(k); else map.patches.delete(k);
+      if (s.filled[k] && !s.soil[k]) map.patches.add(k); else map.patches.delete(k); // 갓 메운 칸의 다진 흙
     }
   }
   // 화면에 걸친 바닥 조각 (pad = 둘레를 몇 겹 더)
@@ -567,23 +568,50 @@ const View = (() => {
       ctx.save();
       ctx.translate(x, y + bob);
       ctx.scale(mirror, 1);
+      const [sx, sy] = o.seat, truck = q.ride === 'truck', bike = q.ride === 'bike';
+      const rider = !parked && !truck, coat = HD.C[HD.dress(HD.LOOKS[q.outfit], q.wear).coat], pants = HD.C.pants;
+      // 상체를 핸들 쪽으로 숙인다. 그림이 깨지지 않게 돌리지 않고 비스듬히 민다
+      const lean = bike ? 0.34 : 0.18, shoulder = [sx + 1 + lean * 15, sy - 14];
+      const crank = going ? -q.player.walk * 9 : -0.7; // 페달은 가는 동안만 돈다
+      const pedal = side => o.pt([-1 + Math.cos(crank + (side < 0 ? Math.PI : 0)) * 3.2, side * 3.5, 7 + Math.sin(crank + (side < 0 ? Math.PI : 0)) * 3]);
+      // side 1 = 보는 쪽 다리·팔, -1 = 차 너머 (어두운 색)
+      const leg = side => {
+        const foot = bike ? pedal(side) : o.pt([2, side * 3.5, 7]), hip = [sx - 1, sy - 2];
+        const dx = foot[0] - hip[0], dy = foot[1] - hip[1], far = Math.hypot(dx, dy) || 1;
+        const out = Math.sqrt(Math.max(0, 13 * 13 - (Math.min(far, 26) / 2) ** 2)); // 무릎은 앞으로 굽는다
+        path([hip, [hip[0] + dx / 2 + (dy / far) * out, hip[1] + dy / 2 - (dx / far) * out], foot], 4.6, pants[side > 0 ? 0 : 1]);
+        path([[foot[0] - 1, foot[1]], [foot[0] + 4, foot[1] + 1]], 3.4, HD.C.leather[side > 0 ? 0 : 1]);
+      };
+      const arm = side => {
+        const hand = o.pt([7, side * 3.5, bike ? 21 : 22]), from = [shoulder[0] + (side > 0 ? 0 : -3), shoulder[1] - (side > 0 ? 0 : 1)];
+        path([from, [(from[0] + hand[0]) / 2 - 1, (from[1] + hand[1]) / 2 + 3], hand], 4, coat[side > 0 ? 0 : 1]);
+        ctx.fillStyle = HD.C.skin[0];
+        ellipse(hand[0], hand[1], 2.2, 2.2);
+      };
+      const crankArm = side => {
+        if (!bike) return;
+        const end = pedal(side);
+        path([o.pt([-1, side * 1.5, 7]), end], 1.6, HD.C.metal[side > 0 ? 0 : 1]);
+        path([[end[0] - 2.5, end[1] + 1], [end[0] + 2.5, end[1] + 1]], 2, HD.C.charcoal[0]);
+      };
+      ctx.lineCap = ctx.lineJoin = 'round';
+      crankArm(-1);
+      if (rider) { leg(-1); arm(-1); }
       ctx.drawImage(o.img[going ? ((q.player.walk * 12) | 0) % 2 : 0], -o.ax, -o.ay);
-      const [sx, sy] = o.seat;
-      if (parked) { /* 빈 차 */ }
-      else if (q.ride === 'truck') ctx.drawImage((back ? ART.backFaces : ART.faces)[q.outfit], sx - 8, sy - 9, 16, 16);
-      else {
-        const set = ART.doll(q.outfit, q.wear, s.tools.bag)[back ? 'back' : 'front'], coat = HD.C[HD.dress(HD.LOOKS[q.outfit], q.wear).coat][0];
-        const [fx, fy] = o.foot, [gx, gy] = o.grip;
+      if (truck && !parked) ctx.drawImage((back ? ART.backFaces : ART.faces)[q.outfit], sx - 8, sy - 9, 16, 16);
+      if (rider) {
+        const set = ART.doll(q.outfit, q.wear, s.tools.bag)[back ? 'back' : 'front'];
         ctx.save();
+        ctx.transform(1, 0, -lean, 1, lean * sy, 0); // 엉덩이(sy)는 그대로, 위로 갈수록 앞으로
         ctx.beginPath();
-        ctx.rect(sx - 40, sy - 90, 80, 93); // 다리는 따로 굽혀 그린다
+        ctx.rect(sx - 40, sy - 90, 80, 90); // 다리는 따로 굽혀 그린다
         ctx.clip();
         ctx.drawImage(set.bare, sx - 32, sy + 22 - 78);
         ctx.restore();
-        ctx.lineCap = ctx.lineJoin = 'round';
-        path([[sx + 2, sy - 1], [fx + 6, fy - 9], [fx, fy]], 5, HD.C.pants[0]);
-        path([[sx + 3, sy - 15], [(sx + gx) / 2, (sy - 15 + gy) / 2 + 5], [gx, gy]], 4.4, coat);
+        leg(1);
       }
+      crankArm(1);
+      if (rider) arm(1);
       ctx.restore();
     });
     if (going && !calm && q.ride !== 'bike' && Math.random() < 0.4) spark(x - mirror * 30, y - 4, '#d6b98a', -mirror * 30, -20 - Math.random() * 20, 0.4, 40, 4);
@@ -707,8 +735,8 @@ const View = (() => {
     mend(s);
     const till = performance.now() + 30; // 멀리 볼 때 조각을 한꺼번에 만들면 멈칫해서, 남은 것은 다음 프레임에 만든다
     overView(0, (cx, cy) => {
-      const k = `${cx},${cy}`, ready = map.ground[snowy].has(k) || performance.now() < till;
-      const img = ready ? groundChunk(s, snowy, cx, cy) : map.ground[1 - snowy].get(k);
+      const k = `${cx},${cy}`, kept = map.ground[snowy].get(k), ready = (kept && !kept.stale) || performance.now() < till;
+      const img = ready ? groundChunk(s, snowy, cx, cy) : kept || map.ground[1 - snowy].get(k);
       if (img) ctx.drawImage(img, cx * CH, cy * CH);
     });
     let spare = 1; // 둘레 조각은 한 프레임에 하나씩 미리 그려 걸을 때 끊기지 않게
@@ -717,11 +745,7 @@ const View = (() => {
     const seen = (x, y) => x > ox - 120 && x < ox + W + 120 && y > oy - 60 && y < oy + H + 200;
     for (const k of map.patches) {
       const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
-      if (!seen(x, y)) continue;
-      if (!s.soil[k]) { ctx.drawImage(ART.fillTile[k & 1], x - 32, y - 16); continue; }
-      const at = s.sod[k], stage = at === undefined ? 3 : Math.min(2, (((s.t - at) * 3) / RE.SOD) | 0);
-      const img = ART.sodTile[stage][(Math.imul(k, 0x9e3779b1) >>> 28) % ART.sodTile[stage].length]; // 이웃 칸끼리 무늬가 줄 서지 않게
-      ctx.drawImage(img, x - img.width / 2, y - img.height / 2);
+      if (seen(x, y)) ctx.drawImage(ART.fillTile[k & 1], x - 32, y - 16);
     }
 
     for (const b of [...s.builds].sort((a, z) => a.tx + a.ty - z.tx - z.ty)) { // 바닥에 깔리는 것
