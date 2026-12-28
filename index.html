@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>삶은계란으로 바위치기</title>
+  <title>삶은 계란으로 바위치기</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -21,7 +21,7 @@
       </div>
       <div id="clock" class="panel">
         <span id="sky" class="ico" role="img"></span>
-        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><button id="room" type="button" title="방 코드 보기" hidden></button></div>
+        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button></div>
       </div>
       <div id="goal"><b>목표</b><span id="goalText"></span></div>
       <div id="toast" role="status" aria-live="polite"></div>
@@ -60,6 +60,16 @@
       </div>
     </div>
 
+    <div id="chat">
+      <div id="chatLog" role="log" aria-live="polite" aria-label="채팅"></div>
+      <form id="chatForm" hidden>
+        <input id="chatText" type="text" maxlength="80" placeholder="동료에게 할 말" aria-label="채팅 입력" autocomplete="off" enterkeyhint="send">
+        <button type="submit" class="secondary">보내기</button>
+        <button id="chatClose" type="button" class="secondary">닫기</button>
+      </form>
+    </div>
+    <button id="chatBtn" type="button" title="채팅 (Enter)">채팅</button>
+
     <div id="joy" aria-hidden="true"><i></i></div>
     <button id="act" type="button">행동</button>
     <button id="dodge" type="button">회피</button>
@@ -69,14 +79,14 @@
   <div id="start" class="overlay">
     <div class="card">
       <canvas id="titleArt" width="180" height="100" aria-hidden="true"></canvas>
-      <h1>삶은계란으로 바위치기</h1>
+      <h1>삶은 계란으로 바위치기</h1>
       <p>도구를 만들고 거점을 세워라.<br>일곱째 밤, 폭풍과 함께 그것들이 몰려온다.</p>
       <dl>
         <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
         <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
         <dt>회피</dt><dd>Shift · 회피 버튼</dd>
         <dt>창</dt><dd>C 제작 · B 건설 · I 가방</dd>
-        <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기</dd>
+        <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기 · Enter 채팅</dd>
         <dt>생존</dt><dd>물가에서 E로 물 마시기 · 피가 나면 F로 붕대</dd>
       </dl>
       <div class="starts">
@@ -85,7 +95,10 @@
           <button type="button" class="secondary" data-sex="1" aria-pressed="false"><span class="doll" aria-hidden="true"></span>여자</button>
         </div>
         <button id="continueBtn" class="primary" type="button" hidden>이어하기</button>
-        <button id="startBtn" class="primary" type="button">시작하기</button>
+        <div class="pair">
+          <button id="startBtn" class="primary" type="button">시작하기</button>
+          <button id="loadBtn" class="secondary" type="button" hidden>저장 불러오기</button>
+        </div>
         <button id="coopBtn" class="secondary" type="button">친구와 함께하기</button>
       </div>
     </div>
@@ -107,6 +120,10 @@
     <div class="card sheet">
       <header><h2 id="bagTitle">가방</h2><button class="close" type="button">닫기</button></header>
       <div class="scroller">
+        <div class="saves">
+          <button id="saveBtn" class="secondary" type="button">저장하기</button>
+          <button id="slotBtn" class="secondary" type="button">저장 불러오기</button>
+        </div>
         <div id="bagItems" class="grid"></div>
         <h3>도구</h3>
         <div id="bagTools" class="chips"></div>
@@ -116,6 +133,12 @@
         <h3>조작법</h3>
         <dl>
           <dt>제작법</dt><dd>작업대 곁에서 제작창을 열어 연구</dd>
+          <dt>자원</dt><dd>나무·바위·철광·갈대는 캐면 다시 나지 않는다. 가지·조약돌·열매만 다시 난다</dd>
+          <dt>개척</dt><dd>새 땅에 깃발(건설 B)을 꽂으면 자원이 새로 생긴다. 그 땅에는 묘목·밭을, 바위산에는 채석장을 놓는다</dd>
+          <dt>땅</dt><dd>초원·숲·바위산·늪·모래땅. 늪과 모래땅은 걸음이 느리다</dd>
+          <dt>길</dt><dd>돌 1개로 한 칸. 길 위에서는 1.5배 빠르다</dd>
+          <dt>저장</dt><dd>자동 저장은 이어하기, 직접 저장은 3칸</dd>
+          <dt>채팅</dt><dd>둘이 할 때 Enter나 채팅 버튼</dd>
           <dt>물</dt><dd>물가에서 E. 강물은 가끔 배탈이 난다. 집 3단계 빗물통과 벙커 정수 펌프는 깨끗하다</dd>
           <dt>상처</dt><dd>괴물에게 물리면 피가 난다. 붕대(풀 4)를 만들어 F</dd>
           <dt>집</dt><dd>2단계 잠·꾸미기, 3단계 빗물통, 4단계 벽난로·텃밭. 습격에 부서질 수 있다</dd>
@@ -134,6 +157,13 @@
           <button id="newGame" class="secondary" type="button">처음부터 새로 시작</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div id="slots" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="slotTitle">
+    <div class="card sheet">
+      <header><h2 id="slotTitle">저장하기</h2><button class="close" type="button">닫기</button></header>
+      <ul id="slotList" class="scroller"></ul>
     </div>
   </div>
 

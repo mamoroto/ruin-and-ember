@@ -46,7 +46,10 @@ const UI = (() => {
       $('sky').setAttribute('aria-label', c.night ? '밤' : '낮');
     }
     put($('goalText'), RE.goalText(s));
+    const here = RE.land(s);
+    put($('land'), s.inside ? '' : `${here.name} · ${here.owned ? '개척함' : '미개척'}`);
     partner(s);
+    if (!s.mate && !$('chatForm').hidden) chatOpen(false);
 
     html($('belt'), TOOL_KINDS.filter(k => s.tools[k])
       .map(k => `<span class="tool" title="${RE.TOOLS[k][s.tools[k]]}" role="img" aria-label="${RE.TOOLS[k][s.tools[k]]}" style="${bg(ART[k + s.tools[k]])}"></span>`).join(''));
@@ -118,7 +121,7 @@ const UI = (() => {
 
   // ── 가방 ──
   function bagBody(s) {
-    $('newGame').hidden = !!s.me; // 손님은 방장의 세계를 지울 수 없다
+    $('newGame').hidden = $('saveBtn').hidden = $('slotBtn').hidden = !!s.me; // 손님은 방장의 세계를 지우거나 저장할 수 없다
     $('quit').hidden = !s.me;
     $('invite').hidden = !!s.me;
     html($('bagItems'), Object.entries(RE.ITEMS)
@@ -146,7 +149,7 @@ const UI = (() => {
     put($('bbHint'), mode.remove ? '치울 것을 누르세요 · E 앞 칸'
       : !s.tools.hammer && mode.type !== 'campfire' ? '망치가 있어야 짓는다 · 제작(C)'
         : !RE.isKnown(s, mode.type) ? '작업대 곁 제작(C) → 설비 연구'
-          : `${d.name}: ${RE.costText(d.cost)}`);
+          : `${d.name}: ${RE.costText(d.cost)}${d.hint ? ` · ${d.hint}` : ''}`);
     $('bbRemove').setAttribute('aria-pressed', mode.remove);
     $('roomTools').hidden = !s.inside;
     if (!s.inside) return;
@@ -164,6 +167,36 @@ const UI = (() => {
     View.point(null);
   }
 
+  // ── 저장 칸 ── rows: [{ title, sub, used }]
+  let slotPick = null;
+  function slots(saving, rows, pick) {
+    open('slots');
+    slotPick = pick;
+    $('slotTitle').textContent = saving ? '저장하기' : '저장 불러오기';
+    $('slotList').innerHTML = rows.map((r, i) => `<li><div><strong>저장 ${i + 1} · ${r.title}</strong><small>${r.sub}</small></div>`
+      + `<button type="button" class="secondary" data-slot="${i + 1}"${saving || r.used ? '' : ' disabled'}>${saving ? '저장' : '불러오기'}</button></li>`).join('');
+    const first = $('slotList').querySelector('button:not(:disabled)');
+    if (first) first.focus();
+  }
+
+  // ── 채팅 ──
+  function chat(s, e) {
+    const line = document.createElement('p'), who = document.createElement('b');
+    who.textContent = e.by === (s.me || 0) ? '나' : '동료';
+    line.append(who, ` ${e.text}`); // 글은 태그가 아닌 글자로만 넣는다
+    const log = $('chatLog');
+    log.append(line);
+    while (log.children.length > 6) log.firstChild.remove();
+    setTimeout(() => line.classList.add('old'), 12000);
+  }
+  function chatOpen(on) {
+    $('chat').classList.toggle('open', on);
+    $('chatForm').hidden = !on;
+    $('chatText').value = '';
+    if (on) $('chatText').focus();
+    else $('chatText').blur();
+  }
+
   // ── 창 열고 닫기 ──
   function open(name) {
     close();
@@ -171,7 +204,7 @@ const UI = (() => {
     $(name).hidden = false;
     const s = state();
     if (name === 'craft') craftList(s);
-    else bagBody(s);
+    else if (name === 'bag') { bagBody(s); $(name).querySelector('.scroller').scrollTop = 0; } // 저장 버튼이 맨 위에 있다
     $(name).querySelector('.close').focus();
   }
   function close() {
@@ -253,17 +286,18 @@ const UI = (() => {
     on('outfits', (b, s) => { actions.outfit(Number(b.dataset.outfit)); bagBody(s); });
     $('invite').addEventListener('click', () => { close(); actions.coop(); });
     $('quit').addEventListener('click', () => ask('방에서 나갑니다. 함께 쌓은 거점은 방장에게 남습니다.', '나가기', () => actions.quit()));
-    on('newGame', () => ask('지금 거점과 저장된 기록이 사라지고 처음부터 시작합니다.', '새로 시작', () => actions.fresh()));
+    on('newGame', () => ask('지금 거점과 이어하기 기록이 사라지고 처음부터 시작합니다. 칸에 저장한 기록은 남습니다.', '새로 시작', () => actions.fresh()));
     for (const b of document.querySelectorAll('.close')) b.addEventListener('click', close);
-    for (const id of ['craft', 'bag']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) close(); }); // 바깥을 누르면 닫기
+    on('slotList', b => { if (slotPick) slotPick(Number(b.dataset.slot)); });
+    for (const id of ['craft', 'bag', 'slots']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) close(); }); // 바깥을 누르면 닫기
     on('askNo', () => { $('ask').hidden = true; onYes = null; });
     on('askYes', () => { const fn = onYes; close(); if (fn) fn(); });
   }
 
   return {
-    init, hud, open, close, ask, setBuild, mode,
+    init, hud, open, close, ask, setBuild, mode, slots, chat, chatOpen,
     get panel() { return panel; },
     get asking() { return !$('ask').hidden; },
-    reset() { shownCard = null; close(); setBuild(false); },
+    reset() { shownCard = null; close(); setBuild(false); chatOpen(false); $('chatLog').textContent = ''; },
   };
 })();

@@ -221,7 +221,7 @@ const ART = (() => {
     }),
   ];
 
-  // ── 주인공: 점퍼 · 바지 · 배낭 · 짧은 목도리 (24×28). 옷 색은 OUTFITS 로 갈아입는다 ──
+  // ── 주인공: 머리가 큰 꼬마 생존자 (20×22). 점퍼 · 배낭 · 짧은 목도리, 옷 색은 OUTFITS 로 갈아입는다 ──
   const OUTFITS = [
     { name: '남색 점퍼', c: '#4c5f86', C: '#374564', z: '#667aa3', h: '#3b2620', H: '#634332', p: '#5b5750', P: '#43403a' },
     { name: '갈색 재킷', c: '#8c6449', C: '#684734', z: '#aa7f5f', h: '#241c1c', H: '#40322e', p: '#525d6c', P: '#3c4450' },
@@ -229,45 +229,38 @@ const ART = (() => {
   ];
   const GEAR = {
     r: '#b4494b', R: '#82303a', // 목도리
-    e: '#2b1b1a', a: '#8a6a45', A: '#644a30', d: '#5a3f2a', n: '#6a452c', N: '#43291c',
+    e: '#2b1b1a', q: '#f29a8e', a: '#8a6a45', A: '#644a30', d: '#5a3f2a', n: '#6a452c', N: '#43291c',
   };
   const FRONT = [
-    '........................', '........kkkkkkkk........', '.......kHHHHHHHHk.......', '......kHHHHHHHHHHk......',
-    '......kHHHHhhhHHHk......', '......khhsssssshhk......', '......khsessssesSk......', '......kssessssesSk......',
-    '.......ksssSSssk........', '.......krrrrrrRRk.......', '....kkccrrrrrRrrccCk....', '...kzzckzdcrrcdckcCCk...',
-    '...kzcckzdccCcdckccCk...', '...kzcckzdccCcdckccCk...', '...kzcckzcccCccCkccCk...', '...kssskCCCCCCCCksssk...',
-    '...kkkkkpppppPPPkkkkk...', '.......kpppppPPPk.......',
+    '....................', '.........kk.........', '......kkkHHkkk......', '....kkHHHHHHHHkk....',
+    '...kHHHHHhhHHHHHk...', '..kHHHhhHHHHhhHHHk..', '..kHHheeshhseeshHk..', '..kHhswessssweshHk..',
+    '..khsseesssseesshk..', '..ksqqsssSSsssqqsk..', '...kssssssssssssk...', '....kkSSssssSSkk....',
+    '.....krrrrrrrrk.....', '....kzcCrrrRCcCk....', '....kzcCccrrCcCk....', '....kzcCccccCcCk....',
+    '....kssCCCCCCssk....', '.....kkppppPPkk.....',
   ];
   const BACK = [
-    '........................', '........kkkkkkkk........', '.......kHHHHHHHHk.......', '......kHHHHHHHHHHk......',
-    '......kHHHHHHHHHHk......', '......kHHHHHHHHhhk......', '......khHHHHHHhhhk......', '......kshhhhhhhhsk......',
-    '.......kshhhhhhsk.......', '.......krrrrrrRRk.......', '....kkccrrrrrRRrccCk....', '...kzzckkkkkkkkkkcCCk...',
-    '...kzcckkaaaaaAkkccCk...', '...kzcckkaaaaAAkkccCk...', '...kzcckkddddddkkccCk...', '...kssskkaaaaAAkksssk...',
-    '...kkkkkkkkkkkkkkkkkk...', '.......kpppppPPPk.......',
+    '....................', '.........kk.........', '......kkkHHkkk......', '....kkHHHHHHHHkk....',
+    '...kHHHHHHHHHHHHk...', '..kHHHHHHHHHHHHHHk..', '..kHHHHHHHHHHHhhHk..', '..kHHHHHHHHHHhhhHk..',
+    '..kHHHHHHHHHHhhhHk..', '..kshHHHHHHHHhhhsk..', '...khhHHHHHHhhhhk...', '....kkhhhhhhhhkk....',
+    '.....krrrrrrRRk.....', '....kzcAaaaaAcCk....', '....kzcaaaaaAcCk....', '....kzcaddddAcCk....',
+    '....kssaaaaAAssk....', '.....kkppppPPkk.....',
   ];
   const SIDE = [
-    '........................', '.........kkkkkk.........', '.......kkHHHHHHk........', '......kHHHHHHHHHk.......',
-    '......kHHHHHHhhhk.......', '......kHHHhssssssk......', '......kHHhssssessk......', '......khhhSsssessSk.....',
-    '.......khSssssssk.......', '.......krrrrrrrk........', '....kkkkcrrrrRrck.......', '....kaaakzCCcrcck.......',
-    '....kaaakzCCcccck.......', '....kaaAkzcCCccck.......', '....kaAAkzcCCccck.......', '....kkkkkzccsscck.......',
-    '.......kCCCCCCCk........', '.......kppppPPPk........',
+    '....................', '..........kk........', '.......kkkHHkk......', '.....kkHHHHHHHkk....',
+    '....kHHHHHHhhHHHk...', '...kHHHHHHHHHhhHHk..', '...kHHHHHHhhsseeHk..', '...kHHHHhssssswesk..',
+    '...kHHhSsssssseesk..', '...khhsssssssSqqsk..', '....kkssssssssssk...', '......kkSssssSkk....',
+    '......krrrrrrk......', '....kaakzccrrRk.....', '....kaaAzccCcck.....', '....kaAAzcCCcck.....',
+    '....kkkkCCsscCk.....', '.......kppppPk......',
   ];
   const LEGS = [ // 서기, 왼발 들기, 오른발 들기
-    ['.......kpppppPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......',
-      '.......kpppkkPPPk.......', '.......knnnkkNNNk.......', '.......knnnkkNNNk.......', '......knnnnkkNNNNk......', '......kkkkkkkkkkkk......'],
-    ['.......kpppppPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......', '.......knnnkkPPPk.......',
-      '.......knnnkkPPPk.......', '......knnnnkkNNNk.......', '......kkkkkkkNNNk.......', '............kNNNNk......', '............kkkkkk......'],
-    ['.......kpppppPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkPPPk.......', '.......kpppkkNNNk.......',
-      '.......kpppkkNNNk.......', '.......knnnkkNNNNk......', '.......knnnkkkkkkk......', '......knnnnk............', '......kkkkkk............'],
+    ['......kppkkPPk......', '......kppkkPPk......', '.....knnnkkNNNk.....', '.....kkkkkkkkkk.....'],
+    ['......kppkkPPk......', '.....knnnkkPPk......', '.....kkkkkkNNNk.....', '..........kkkkk.....'],
+    ['......kppkkPPk......', '......kppkkNNNk.....', '.....knnnkkkkkk.....', '.....kkkkk..........'],
   ];
-  const STRIDE = ['.......kppppPPPk........', '.......kpppPPPPk........', '......kpppkkPPPPk.......', '......kpppk.kPPPk.......', '.....kpppk...kPPPk......',
-    '.....kpppk....kPPk......', '....knnnk.....kNNNk.....', '....knnnk.....kNNNk.....', '....knnnnk....kNNNNNk...', '....kkkkkk....kkkkkkk...'];
   const SIDE_LEGS = [ // 서기, 큰 걸음, 발 모으기
-    ['.......kppppPPPk........', '........kpppPPk.........', '........kpppPPk.........', '........kpppPPk.........', '........kpppPPk.........',
-      '........kpppPPk.........', '........knnnNNk.........', '........knnnNNk.........', '........knnnnnnk........', '........kkkkkkkk........'],
-    STRIDE,
-    ['.......kppppPPPk........', '........kpppPPk.........', '........kpppPPk.........', '.......kpppPPPk.........', '.......kpppkPPk.........',
-      '......knnnkkPPk.........', '......knnnk.kNNk........', '......kkkkk.kNNk........', '...........kNNNNk.......', '...........kkkkkk.......'],
+    ['.......kppPPk.......', '.......kppPPk.......', '.......knnNNk.......', '.......kkkkkkk......'],
+    ['......kppppPPk......', '.....kppk..kPPk.....', '.....knnk..kNNNk....', '.....kkkk..kkkkk....'],
+    ['.......kppPPk.......', '......knnkPPk.......', '......kkkkNNk.......', '.........kkkk.......'],
   ];
   // 여자: 리본으로 높게 묶은 포니테일 · 짧은 코트 · 치마 · 타이츠. 옷 색은 OUTFITS_F 로 갈아입는다
   const OUTFITS_F = [
@@ -275,72 +268,51 @@ const ART = (() => {
     { name: '크림 니트', c: '#e6d8ba', C: '#bba786', z: '#fbf3df', h: '#2b1d22', H: '#56363a', j: '#93615a', p: '#94496d', P: '#6c3252', x: '#463b4a', X: '#342c38', u: '#e0606c', U: '#a93e4e' },
     { name: '민트 점퍼', c: '#6fbca7', C: '#478b7d', z: '#9fe0ca', h: '#74431f', H: '#b06c32', j: '#e8ae62', p: '#5877a8', P: '#40588a', x: '#524c5c', X: '#3d3846', u: '#f58ea0', U: '#c05c74' },
   ];
-  const GEAR_F = { q: '#f29a8e', m: '#c94f5e', n: '#8c5737', N: '#633c27' };
+  const GEAR_F = { m: '#c94f5e', n: '#8c5737', N: '#633c27' };
   const FRONT_F = [
-    '........................', '........kkkkkkkk........', '......kkHHjjHHHHkuk.....', '.....kHHjjHHHHHHuuHk....',
-    '.....kHHHHHhhHHHHkHHk...', '.....kHHhhssssHHhkHHk...', '.....kHhsssssssshkHHk...', '.....kHhseesseeshkHHk...',
-    '.....kHhsewsswesHhkHk...', '.....kHhqsSmmSsqhkHhk...', '.....kHhkksssskkhkHhk...', '......kczwwsswwcCkHk....',
-    '....kzckczcwwccCkcCk....', '....kzckczccyccCkcCk....', '....kzckkddyyddkkcCk....', '....ksskppppppppkssk....',
-    '.....kkpppppppppPkk.....', '......kppppppppPPk......',
+    '..............kk....', '.............kuuk...', '......kkkkkkkUuuHk..', '....kkHHjjHHHHUHHHk.',
+    '...kHHjjHHHHHHHkHHk.', '..kHHHHhHHHHhHHHkHk.', '..kHHhsshhsshshHkHk.', '..kHheeesssseeehkHk.',
+    '..kHhswessssweshkHk.', '..kHhseesssseeshkhk.', '..kHqqsssmmsssqqkk..', '...kHkSssssssSkk....',
+    '.....kkcwwwwckk.....', '....kzcCwuuwCcCk....', '....kzcCccccCcCk....', '....kssddyyddssk....',
+    '.....kpppppPPPk.....', '....kppppppPPPPk....',
   ];
   const BACK_F = [
-    '........................', '........kkkkkkkk........', '......kkHHHHHHHHkk......', '.....kHHHHHuuHHHHHk.....',
-    '.....kHHHHuUUuHHHHk.....', '.....kHHHkHHHHkHHHk.....', '.....kHHkHHjjHHkHHk.....', '.....khhkHHjjHHkhhk.....',
-    '......kskHHHHHHksk......', '.......kkHHHHHhkk.......', '.....kccckHHHhkcCCk.....', '....kzckckHHhkcCkcCk....',
-    '....kzckaakHhkAAkcCk....', '....kzckaaakkAAAkcCk....', '....kzckkddddddkkcCk....', '....ksskppppppppkssk....',
-    '.....kkpppppppppPkk.....', '......kppppppppPPk......',
+    '........kkkk........', '.......kuuuuk.......', '.....kkkUUUUkkk.....', '....kHHHHuuHHHHk....',
+    '...kHHHkHHHHkHHHk...', '..kHHHHkHjjHkHHHHk..', '..kHHHkHHjjHHkHHHk..', '..kHHHkHHHHHHkHHHk..',
+    '..kHHHkHHHHHhkHHHk..', '..khHHkHHHHhhkHHhk..', '..kshhhkHHhhkhhhsk..', '...kkkhhkhhkhhkkk...',
+    '.....kccckkccCk.....', '....kzcCckkcCcCk....', '....kzcCccccCcCk....', '....kssddddddssk....',
+    '.....kpppppPPPk.....', '....kppppppPPPPk....',
   ];
   const SIDE_F = [
-    '........................', '.........kkkkkk.........', '.......kkHHHHHHk........', '....kkkkuHjjHHHHk.......',
-    '...kHHHkuHHHHhhhk.......', '..kHHHkkHHHhssssk.......', '..kHHk.kHHhsssssk.......', '..kHhk.kHhsssseesk......',
-    '..khhk.khhssssewsk......', '...khk..khSssqsmk.......', '....kk...kssssk.........', '........kcwwsck.........',
-    '.....kaakczccwck........', '.....kaAkzcCcccck.......', '.....kkkkzccsscck.......', '........kpppppppk.......',
-    '.......kppppppppPk......', '.......kppppppPPPk......',
+    '....................', '.....kkk............', '....kHHkukkkkk......', '...kHHHkuUHHHHkk....',
+    '..kHHHkkHHHjjHHHk...', '..kHHk.kHHHHHhhHHk..', '..kHhk.kHHhhsshsHk..', '..kHhk.kHhssseeesk..',
+    '..khk..kHhssswessk..', '..khk..khSssseessk..', '...k...kkssssqqssk..', '........kksssssmk...',
+    '.......kkcwwsckk....', '......kzccCwwck.....', '......kzcCcccck.....', '......kddsscddk.....',
+    '......kpppppPPk.....', '.....kppppppPPPk....',
   ];
-  const HEM = '.....kpppppppppPPPk.....', HEMLINE = '.....kkkkkkkkkkkkkk.....';
-  const LEGS_F = [ // 서기, 왼발 들기, 오른발 들기
-    [HEM, HEMLINE, '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........',
-      '........knnkkNNk........', '........knnkkNNk........', '.......knnnkkNNNk.......', '.......kkkkkkkkkk.......'],
-    [HEM, HEMLINE, '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........', '........knnkkXXk........',
-      '.......knnnkkNNk........', '.......kkkkkkNNk........', '............kNNNk.......', '............kkkkk.......'],
-    [HEM, HEMLINE, '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkNNk........',
-      '........knnkkNNNk.......', '........knnkkkkkk.......', '.......knnnk............', '.......kkkkk............'],
-  ];
-  const SIDE_HEM = '......kpppppppPPPPk.....', SIDE_LINE = '......kkkkkkkkkkkkk.....';
-  const STRIDE_F = [SIDE_HEM, '.....kkkkkkkkkkkkkkk....', '.......kxxk..kXXk.......', '......kxxk....kXXk......', '......kxxk....kXXk......',
-    '.....kxxk......kXXk.....', '.....knnk......kNNk.....', '....knnk........kNNk....', '....knnnk.......kNNNNk..', '....kkkkk.......kkkkkk..'];
-  const SIDE_LEGS_F = [ // 서기, 큰 걸음, 발 모으기
-    [SIDE_HEM, SIDE_LINE, '.........kxxXXk.........', '.........kxxXXk.........', '.........kxxXXk.........', '.........kxxXXk.........',
-      '.........knnNNk.........', '.........knnNNk.........', '.........knnnnnk........', '.........kkkkkkk........'],
-    STRIDE_F,
-    [SIDE_HEM, SIDE_LINE, '.........kxxXXk.........', '........kxxkXXk.........', '.......kxxk.kXXk........', '......knnk..kXXk........',
-      '......knnk..kNNk........', '......kkkk..kNNk........', '............kNNNNk......', '............kkkkkk......'],
-  ];
-  const BODIES = { 남: [FRONT, BACK, SIDE, LEGS, STRIDE, SIDE_LEGS], 여: [FRONT_F, BACK_F, SIDE_F, LEGS_F, STRIDE_F, SIDE_LEGS_F] };
+  const BODIES = { 남: [FRONT, BACK, SIDE], 여: [FRONT_F, BACK_F, SIDE_F] };
   const WEAR = [...OUTFITS.map(o => ({ ...o, sex: '남' })), ...OUTFITS_F.map(o => ({ ...o, sex: '여' }))]; // 0~2 남, 3~5 여
 
-  const HERO_W = 24, HERO_H = 28;
+  const HERO_W = 20, HERO_H = 22;
+  const tights = rows => rows.map(r => r.replace(/p/g, 'x').replace(/P/g, 'X')); // 여자 다리는 타이츠 색
   function hero(outfit) {
     const female = outfit.sex === '여';
     const pal = { ...GEAR, ...(female && GEAR_F), ...outfit };
-    const [FRONT, BACK, SIDE, LEGS, STRIDE, SIDE_LEGS] = BODIES[outfit.sex];
-    const frame = (body, legs) => spr([...body, ...legs], HERO_W, pal);
+    const [FRONT, BACK, SIDE] = BODIES[outfit.sex];
+    const frame = (body, legs) => spr([...body, ...(female ? tights(legs) : legs)], HERO_W, pal);
     const breathe = c => make(HERO_W, HERO_H, g => { // 윗몸만 1px 내려앉는다
-      g.drawImage(c, 0, 0, HERO_W, 20, 0, 1, HERO_W, 20);
-      g.drawImage(c, 0, 21, HERO_W, 7, 0, 21, HERO_W, 7);
+      g.drawImage(c, 0, 0, HERO_W, 18, 0, 1, HERO_W, 18);
+      g.drawImage(c, 0, 19, HERO_W, 3, 0, 19, HERO_W, 3);
     });
-    const swap = rows => rows.map(r => r.replace(/[pPnNxX]/g, ch => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase())));
-    const front = (body, legs) => {
-      const still = frame(body, legs[0]);
-      return { walk: [frame(body, legs[1]), still, frame(body, legs[2]), still], idle: [still, breathe(still)] };
+    const swap = rows => rows.map(r => r.replace(/[pPnN]/g, ch => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase())));
+    const front = body => {
+      const still = frame(body, LEGS[0]);
+      return { walk: [frame(body, LEGS[1]), still, frame(body, LEGS[2]), still], idle: [still, breathe(still)] };
     };
     const still = frame(SIDE, SIDE_LEGS[0]), pass = frame(SIDE, SIDE_LEGS[2]);
-    const side = { walk: [frame(SIDE, STRIDE), pass, frame(SIDE, swap(STRIDE)), pass], idle: [still, breathe(still)] };
-    const shut = FRONT.map((row, i) => { // 눈 깜빡임 (여자는 눈이 두 줄)
-      if (!female) return i === 6 ? row.replace(/e/g, 's') : row;
-      return i === 7 ? row.replace(/e/g, 's') : i === 8 ? row.replace(/w/g, 'e') : row;
-    });
-    return { down: front(FRONT, LEGS), up: front(BACK, LEGS), side, blink: frame(shut, LEGS[0]) };
+    const side = { walk: [frame(SIDE, SIDE_LEGS[1]), pass, frame(SIDE, swap(SIDE_LEGS[1])), pass], idle: [still, breathe(still)] };
+    const shut = FRONT.map((row, i) => (i >= (female ? 7 : 6) && i < (female ? 9 : 8) ? row.replace(/[ew]/g, 's') : row)); // 눈 깜빡임: 아랫줄만 남긴다
+    return { down: front(FRONT), up: front(BACK), side, blink: frame(shut, LEGS[0]) };
   }
   const player = WEAR.map(hero);
 
@@ -702,27 +674,77 @@ const ART = (() => {
   });
   icons.cooked = icons.roast;
 
-  // ── 바닥: 지도 전체를 한 장으로 미리 그린다 ──
-  function terrain(s, snowy) {
-    const SIZE = RE.SIZE;
-    const GRASS = snowy ? ['#b2c5d8', '#c2d3e2', '#d2e0eb', '#e2ecf4'] : ['#2f5b3d', '#376942', '#407646', '#4c8549'];
+  // ── 바닥: 지도가 커서 128px 조각으로 나눠 보이는 곳만 그린다 ──
+  const CHUNK = 128;
+  // 땅별 바닥색 [초원, 숲, 바위산, 늪, 모래땅] 과 눈 덮인 색
+  const SOIL = [
+    ['#2f5b3d', '#376942', '#407646', '#4c8549'],
+    ['#1d3f30', '#234a35', '#2a5539', '#336040'],
+    ['#55585f', '#61646a', '#6d7075', '#7a7d80'],
+    ['#2b3e35', '#34482f', '#3e5233', '#495d39'],
+    ['#a48b5b', '#b39a68', '#c0a875', '#ccb683'],
+  ];
+  const SNOW = ['#b2c5d8', '#c2d3e2', '#d2e0eb', '#e2ecf4'];
+  const FLOWERS = ['#f3edda', '#ffd25e', '#e88bb4', '#8fb8ff'];
+
+  // 땅마다 다른 바닥 장식. kind 는 0~1 난수
+  function deco(px, land, snowy, x, y, kind, n) {
+    const tuft = () => {
+      const hi = snowy ? '#9fb2a8' : land === 1 ? '#4f8a48' : land === 3 ? '#7d8f46' : '#69a352', lo = snowy ? '#7d938f' : land === 3 ? '#26331f' : '#27502f';
+      px(lo, x, y - 2, 1, 3); px(hi, x + 2, y - 4, 1, 5); px(lo, x + 4, y - 2, 1, 3); px(hi, x + 5, y - 3); px(lo, x, y + 1, 5, 1);
+    };
+    const gravel = () => { px(snowy ? '#69738e' : land === 4 ? '#7d6a48' : '#2a4030', x, y + 2, 4, 1); px('#8793aa', x, y, 4, 2); px('#c6d0dc', x, y, 2, 1); };
+    const mushroom = () => { px('#bb3f4c', x, y, 5, 2); px('#bb3f4c', x + 1, y - 1, 3, 1); px('#f3edda', x + 1, y); px('#f3edda', x + 3, y + 1); px('#f3edda', x + 2, y + 2, 1, 2); };
+    const litter = () => { px(kind < 0.93 ? '#a8753a' : '#6e4a31', x, y, 3, 1); px('#c8923f', x + 1, y + 1, 2, 1); };
+    if (snowy) {
+      if (land !== 4 && kind < 0.42) tuft(); else if (kind < 0.6) gravel(); else if (kind > 0.86) px('#ffffff', x, y, 3, 1);
+    } else if (land === 1) { // 숲: 풀과 버섯, 낙엽
+      if (kind < 0.42) tuft(); else if (kind < 0.55) mushroom(); else litter();
+    } else if (land === 2) { // 바위산: 자갈과 갈라진 틈
+      if (kind < 0.45) gravel();
+      else if (kind < 0.72) { px('#3f4147', x, y, 4, 1); px('#3f4147', x + 3, y + 1, 3, 1); px('#8a8d90', x, y + 1, 3, 1); }
+      else if (kind > 0.93) tuft();
+    } else if (land === 3) { // 늪: 갈색 풀, 검은 웅덩이, 연잎
+      if (kind < 0.4) tuft();
+      else if (kind < 0.62) { px('#1b2c2b', x, y, 7, 3); px('#1b2c2b', x + 1, y - 1, 5, 5); px('#3c5a58', x + 1, y, 3, 1); }
+      else if (kind < 0.72) { px('#5f9c4a', x, y, 4, 3); px('#8fbf5a', x, y, 3, 1); px('#1b2c2b', x + 2, y + 1, 2, 1); }
+      else if (kind > 0.9) litter();
+    } else if (land === 4) { // 모래땅: 바람 무늬와 잔돌
+      if (kind < 0.34) { px('#d9c692', x, y, 6, 1); px('#d9c692', x + 5, y - 1, 3, 1); px('#8f7a4e', x, y + 1, 5, 1); }
+      else if (kind < 0.45) gravel();
+      else if (kind > 0.95) { px('#e8dfc6', x, y, 5, 1); px('#e8dfc6', x, y - 1, 1, 3); px('#e8dfc6', x + 4, y - 1, 1, 3); }
+    } else if (kind < 0.56) tuft();
+    else if (kind < 0.69) gravel();
+    else if (kind < 0.83) { // 들꽃
+      const c = FLOWERS[(rnd(n, 4, 50) * 4) | 0];
+      px('#2b5c36', x + 1, y + 2, 1, 2); px(c, x, y + 1, 3, 1); px(c, x + 1, y, 1, 3); px('#ef7d35', x + 1, y + 1);
+    } else if (kind < 0.855) mushroom();
+    else litter();
+  }
+
+  function ground(s, snowy, cx, cy) {
+    const SIZE = RE.SIZE, M = RE.MAP, T = RE.TILE, ox = cx * CHUNK, oy = cy * CHUNK;
     const DIRT = snowy ? ['#8c8d99', '#a2a3ae'] : ['#66503b', '#796045'];
     const sites = [s.cabin, s.bunker].map(r => ({ x: r.x + r.w / 2, y: r.y + r.h * 0.7, r: r.w * 0.85 }));
-    const M = RE.MAP, T = RE.TILE;
     const RIVER = snowy ? ['#7fa9c6', '#93bcd5', '#aacee2', '#e6f4fb'] : ['#1f4766', '#2a5f80', '#397d94', '#a4d8da'];
     const SAND = snowy ? ['#c3cfda', '#d5dee7'] : ['#8d7c55', '#ab9a6c'];
-    const tileAt = (x, y) => s.water[((y / T) | 0) * M + ((x / T) | 0)];
-    const at = (tx, ty) => (s.water[Math.max(0, Math.min(M - 1, ty)) * M + Math.max(0, Math.min(M - 1, tx))] ? 1 : 0);
+    const inTile = v => clamp((v / T) | 0, 0, M - 1);
+    const tileAt = (x, y) => s.water[inTile(y) * M + inTile(x)];
+    const landAt = (x, y) => s.biome[inTile(y) * M + inTile(x)];
+    const at = (tx, ty) => (s.water[clamp(ty, 0, M - 1) * M + clamp(tx, 0, M - 1)] ? 1 : 0);
     const cover = (x, y) => { // 타일 경계를 부드럽게 만든 물의 비율
       const gx = (x + 0.5) / T - 0.5, gy = (y + 0.5) / T - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
       return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
     };
-    const ground = paint(SIZE, SIZE, (x, y) => {
+    const c = paint(CHUNK, CHUNK, (dx, dy) => {
+      const x = ox + dx, y = oy + dy;
       const wob = noise(x, y, 11, 2), b = bayer(x, y) - 0.5;
       const wet = cover(x, y) + (noise(x, y, 6, 81) - 0.5) * 0.28;
       if (wet > 0.5) {
         // 경계를 흔들어 네모난 여울이 되지 않게
-        if (tileAt(x + Math.round((noise(x, y, 7, 85) - 0.5) * 22), y) === RE.FORD) { // 여울: 얕은 물과 디딤돌
+        const shoal = tileAt(x + Math.round((noise(x, y, 7, 85) - 0.5) * 22), y) === RE.FORD;
+        if (shoal && !snowy && landAt(x, y) === 3) return noise(x, y, 9, 86) + b * 0.3 > 0.55 ? '#3f5c4c' : '#355046'; // 늪의 얕은 물은 탁하게
+        if (shoal) { // 여울: 얕은 물과 디딤돌
           const pebble = noise(x, y, 4, 83);
           return pebble > 0.7 ? (noise(x, y - 1, 4, 83) > 0.66 ? '#8793aa' : '#c6d0dc') : RIVER[pebble < 0.3 ? 1 : 2];
         }
@@ -730,66 +752,52 @@ const ART = (() => {
         return deep > 0.9 ? RIVER[0] : deep > 0.72 ? RIVER[1] : deep > 0.57 ? RIVER[2] : RIVER[3];
       }
       if (wet > 0.3) return SAND[noise(x, y, 4, 84) + b * 0.4 > 0.5 ? 1 : 0];
-      let bare = noise(x, y, 56, 7) * 0.74 + noise(x, y, 13, 8) * 0.26; // 흙 드러난 곳
-      for (const c of sites) {
-        const dx = x - c.x, dy = (y - c.y) * 1.25, d2 = dx * dx + dy * dy;
-        if (d2 < c.r * c.r * 2.2) bare = Math.max(bare, 1.28 - (Math.sqrt(d2) / c.r) * 0.5 + (wob - 0.5) * 0.3);
+      const land = landAt(x + (noise(x, y, 9, 11) - 0.5) * 18, y + (noise(x, y, 9, 12) - 0.5) * 18);
+      let bare = land === 2 || land === 4 ? 0 : noise(x, y, 56, 7) * 0.74 + noise(x, y, 13, 8) * 0.26; // 흙 드러난 곳
+      for (const q of sites) {
+        const ax = x - q.x, ay = (y - q.y) * 1.25, d2 = ax * ax + ay * ay;
+        if (d2 < q.r * q.r * 2.2) bare = Math.max(bare, 1.28 - (Math.sqrt(d2) / q.r) * 0.5 + (wob - 0.5) * 0.3);
       }
       if (bare + b * 0.07 > 0.7) return DIRT[noise(x, y, 5, 9) + b * 0.35 > 0.5 ? 1 : 0];
       const t = noise(x, y, 44, 1) * 0.6 + wob * 0.4 + b * 0.09;
       const i = t < 0.38 ? 0 : t < 0.52 ? 1 : t < 0.66 ? 2 : 3;
-      return GRASS[rnd(x, y, 3) < 0.03 ? Math.min(3, i + 1) : i];
+      return (snowy ? SNOW : SOIL[land])[rnd(x, y, 3) < 0.03 ? Math.min(3, i + 1) : i];
     });
 
-    const px = pen(ground.getContext('2d'));
-    const FLOWERS = ['#f3edda', '#ffd25e', '#e88bb4', '#8fb8ff'];
-    for (let n = 0; n < 5600; n++) {
-      const x = (rnd(n, 1, 50) * (SIZE - 8)) | 0, y = (rnd(n, 2, 50) * (SIZE - 8)) | 0, kind = rnd(n, 3, 50);
-      if (cover(x + 3, y) > 0.2) continue;
-      if (kind < 0.56) { // 풀포기
-        const hi = snowy ? '#9fb2a8' : '#69a352', lo = snowy ? '#7d938f' : '#27502f';
-        px(lo, x, y - 2, 1, 3); px(hi, x + 2, y - 4, 1, 5); px(lo, x + 4, y - 2, 1, 3); px(hi, x + 5, y - 3); px(lo, x, y + 1, 5, 1);
-      } else if (kind < 0.69) { // 자갈
-        px(snowy ? '#69738e' : '#2a4030', x, y + 2, 4, 1); px('#8793aa', x, y, 4, 2); px('#c6d0dc', x, y, 2, 1);
-      } else if (snowy) {
-        if (kind > 0.88) px('#ffffff', x, y, 3, 1);
-      } else if (kind < 0.83) { // 들꽃
-        const c = FLOWERS[(rnd(n, 4, 50) * 4) | 0];
-        px('#2b5c36', x + 1, y + 2, 1, 2); px(c, x, y + 1, 3, 1); px(c, x + 1, y, 1, 3); px('#ef7d35', x + 1, y + 1);
-      } else if (kind < 0.855) { // 버섯
-        px('#bb3f4c', x, y, 5, 2); px('#bb3f4c', x + 1, y - 1, 3, 1); px('#f3edda', x + 1, y); px('#f3edda', x + 3, y + 1); px('#f3edda', x + 2, y + 2, 1, 2);
-      } else { // 낙엽·잔가지
-        px(kind < 0.93 ? '#a8753a' : '#6e4a31', x, y, 3, 1); px('#c8923f', x + 1, y + 1, 2, 1);
+    const px = pen(c.getContext('2d'));
+    // 이웃 조각의 장식도 걸쳐 그려야 이음새가 안 보인다 (넘친 부분은 캔버스가 잘라낸다)
+    for (let ny = Math.max(0, cy - 1); ny <= cy + 1; ny++) {
+      for (let nx = Math.max(0, cx - 1); nx <= cx + 1; nx++) {
+        const seed = 50 + nx * 131 + ny * 7919;
+        for (let n = 0; n < 88; n++) {
+          const x = ((nx + rnd(n, 1, seed)) * CHUNK) | 0, y = ((ny + rnd(n, 2, seed)) * CHUNK) | 0;
+          if (x - ox < -8 || y - oy < -6 || x - ox > CHUNK || y - oy > CHUNK + 4 || x > SIZE - 8 || y > SIZE - 8 || cover(x + 3, y) > 0.2) continue;
+          deco(px, landAt(x, y), snowy, x - ox, y - oy, rnd(n, 3, seed), n);
+        }
       }
     }
     // 거점 둘레의 폐허 흔적 (밟고 지나가는 바닥 장식)
-    sites.forEach((c, k) => {
+    sites.forEach((q, k) => {
       for (let n = 0; n < 16; n++) {
-        const a = rnd(n, k, 70) * Math.PI * 2, d = c.r * (0.7 + rnd(n, k, 71) * 0.6);
-        const x = Math.round(c.x + Math.cos(a) * d), y = Math.round(c.y + Math.sin(a) * d * 0.7);
+        const a = rnd(n, k, 70) * Math.PI * 2, d = q.r * (0.7 + rnd(n, k, 71) * 0.6);
+        const x = Math.round(q.x + Math.cos(a) * d) - ox, y = Math.round(q.y + Math.sin(a) * d * 0.7) - oy;
         if (n % 2) { px('#4a382c', x, y + 2, 9, 1); px('#8a6a52', x, y, 9, 2); px('#b08a68', x, y, 9, 1); }
         else { px('#3c3a40', x, y + 3, 5, 1); px('#7a869f', x, y, 5, 3); px('#bcc6d5', x, y, 3, 1); }
       }
     });
-    return ground;
+    return c;
   }
 
-  // ── 안개 무늬 (지도 크기, 한 번만 생성) ──
-  let fogData = null;
-  function fogImage() {
-    if (!fogData) {
-      const FOG = ['#0e1122', '#13182d', '#1a2039', '#232c49'];
-      fogData = paint(RE.SIZE, RE.SIZE, (x, y) => {
-        const t = noise(x, y, 50, 31) * 0.62 + noise(x, y, 16, 32) * 0.38 + (bayer(x, y) - 0.5) * 0.14;
-        return FOG[t < 0.4 ? 0 : t < 0.55 ? 1 : t < 0.7 ? 2 : 3];
-      }).getContext('2d').getImageData(0, 0, RE.SIZE, RE.SIZE);
-    }
-    return fogData;
-  }
+  // ── 안개 무늬 ──
+  const FOG = ['#0e1122', '#13182d', '#1a2039', '#232c49'].map(rgb);
+  const fogColor = (x, y) => {
+    const t = noise(x, y, 50, 31) * 0.62 + noise(x, y, 16, 32) * 0.38 + (bayer(x, y) - 0.5) * 0.14;
+    return FOG[t < 0.4 ? 0 : t < 0.55 ? 1 : t < 0.7 ? 2 : 3];
+  };
 
   return {
     ...icons,
-    rnd, noise, bayer, terrain, fogImage, OUTFITS: WEAR, trees, stumps, rocks, rubble, bushes, debris, cellar, player, swing, wolf, wolfEye, fire, cabin, cabinSnow, bunker,
+    rnd, noise, bayer, CHUNK, ground, fogColor, OUTFITS: WEAR, trees, stumps, rocks, rubble, bushes, debris, cellar, player, swing, wolf, wolfEye, fire, cabin, cabinSnow, bunker,
     kit: { PAL, make, pen, paint, outline, spr, obj, rnd, noise, tone, boulder, leaves, trunk, STONE, FROST },
   };
 })();

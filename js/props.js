@@ -301,7 +301,54 @@ Object.assign(ART, (() => {
     px('#ff5a5a', 5, 8, 2, 1); px('#ff5a5a', 9, 8, 2, 1);
   });
 
+  // ── 땅 개척: 길·깃발·묘목·밭·채석장 ──
+  // 길은 이웃 길 방향(북 1 · 동 2 · 남 4 · 서 8)으로 팔을 뻗는 16가지
+  const roads = Array.from({ length: 16 }, (_, mask) => {
+    const on = (x, y) => {
+      const mx = x >= 3 && x <= 12, my = y >= 3 && y <= 12;
+      return (mx && my) || (mx && y < 3 && !!(mask & 1)) || (my && x > 12 && !!(mask & 2)) || (mx && y > 12 && !!(mask & 4)) || (my && x < 3 && !!(mask & 8));
+    };
+    return paint(16, 16, (x, y) => {
+      if (!on(x, y)) return null;
+      if (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)) return '#5e4630';
+      const v = rnd(x, y, 60);
+      return v < 0.1 ? '#c3ad84' : v < 0.2 ? '#7a5f40' : '#97794f';
+    });
+  });
+  const flag = [0, 1].map(f => art(18, 28, px => {
+    px('#7a869f', 3, 24, 8, 3); px('#bcc6d5', 3, 24, 8, 1);
+    px('#63402c', 6, 3, 2, 22); px('#9d6641', 6, 3, 1, 22);
+    px('#ffd25e', 5, 1, 4, 3);
+    for (let i = 0; i < 8; i++) {
+      const y = 5 + ((i + f * 2) % 4 < 2 ? 0 : 1);
+      px('#d24a52', 8 + i, y, 1, 9 - (i >> 1)); px('#ff7a70', 8 + i, y, 1, 2);
+    }
+    px('#ffd25e', 10, 8, 3, 3);
+  }));
+  const sapling = [
+    art(14, 16, px => { px('#6e4a31', 6, 8, 2, 6); px('#2f7046', 3, 6, 4, 3); px('#6ab251', 3, 6, 3, 1); px('#2f7046', 7, 4, 4, 4); px('#a5d768', 7, 4, 3, 1); px('#452c24', 4, 14, 6, 1); }),
+    art(16, 22, px => { px('#6e4a31', 7, 12, 3, 8); px('#2f7046', 3, 8, 11, 7); px('#55a24e', 4, 5, 9, 6); px('#6ab251', 5, 3, 6, 5); px('#a5d768', 6, 3, 3, 2); px('#452c24', 4, 20, 9, 1); }),
+  ];
+  const farm = [0, 1, 2].map(stage => art(16, 16, px => {
+    px('#63402c', 0, 0, 16, 16); px('#8a5f3c', 1, 1, 14, 14); px('#d9ac72', 0, 0, 16, 1);
+    for (const y of [4, 8, 12]) {
+      px('#4a2e25', 1, y, 14, 2);
+      for (let x = 3; x < 14; x += 4) {
+        if (!stage) px('#cda264', x, y);
+        else if (stage === 1) { px('#6ab251', x, y - 1, 2, 2); px('#a5d768', x, y - 2); }
+        else { px('#2f7046', x - 1, y - 2, 4, 3); px('#6ab251', x, y - 2, 2, 1); px('#e0404f', x, y - 1); px('#ff8a8a', x + 2, y); }
+      }
+    }
+  }, false));
+  const quarry = [0, 1].map(full => art(24, 24, px => {
+    block(px, 2, 14, 20, 9, ROCK); px('#2d3248', 5, 16, 14, 5);
+    px('#63402c', 3, 3, 2, 13); px('#63402c', 19, 3, 2, 13); block(px, 2, 2, 20, 3, WOOD);
+    px('#c9b48a', 11, 5, 1, 7); block(px, 9, 11, 5, 4, WOOD2);
+    if (full) for (const [x, y] of [[4, 13], [8, 16], [15, 13], [16, 17]]) { px('#c6d0dc', x, y, 4, 2); px('#7a869f', x, y + 2, 4, 2); }
+  }));
+
   const build = {
+    road: roads[10], flag: flag[0], sapling: sapling[0], farm: farm[2], quarry: quarry[1],
     campfire: ART.fire[0], fence: rails[10], gate: gate[0][0], torch: torch[0], bench, bridge, furnace: furnace[0], wall: wall[10],
     spikes, tower, bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
   };
@@ -410,5 +457,5 @@ Object.assign(ART, (() => {
       for (let x = 4; x < 19; x += 6) { px('#55a24e', x, y + 1, 4, 3); px('#a5d768', x, y, 1, 2); px('#a5d768', x + 3, y, 1, 2); px(fruit, x + 1, y + 2, 2, 1); }
     }
   });
-  return { garden, treasure, trap, drips, oldtree, ore, branch, pebble, reed, mobs, rails, wall, gate, embers, torch, bench, furnace, spikes, tower, bridge, tank, build, room };
+  return { roads, flag, sapling, farm, quarry, garden, treasure, trap, drips, oldtree, ore, branch, pebble, reed, mobs, rails, wall, gate, embers, torch, bench, furnace, spikes, tower, bridge, tank, build, room };
 })());

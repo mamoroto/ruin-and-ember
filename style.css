@@ -28,7 +28,7 @@ ul { list-style: none; }
 .ico { width: 24px; height: 24px; }
 .mini { display: inline-block; width: 14px; height: 14px; margin-right: 2px; vertical-align: -3px; }
 .thumb { width: 40px; height: 40px; }
-.doll { width: 48px; height: 56px; }
+.doll { width: 40px; height: 44px; }
 /* 나무 테두리 판 */
 .panel { background: var(--panel); border: 3px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge), inset 0 0 0 2px var(--edge), 0 6px 0 rgba(0, 0, 0, .35); }
 /* 나무 버튼: 모든 보조 버튼이 같은 모양 */
@@ -58,8 +58,9 @@ ul { list-style: none; }
 #clock { grid-area: clock; display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 #sky { width: 40px; height: 40px; }
 #clock strong { display: block; font-size: 22px; font-weight: 800; color: var(--gold); text-shadow: 0 2px 0 var(--edge); }
-#phase, #storm { font-size: 12px; font-weight: 700; white-space: nowrap; }
+#phase, #storm, #land { font-size: 12px; font-weight: 700; white-space: nowrap; }
 #storm { color: #a9d4ff; }
+#land { color: #c5e59a; }
 #goal { grid-area: goal; justify-self: center; display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 12px; font-size: 13px; font-weight: 700; line-height: 1.4; word-break: keep-all; background: rgba(26, 19, 23, .88); border: 2px solid var(--wood-lo); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge); }
 #goal b { flex: none; color: var(--gold); font-weight: 800; }
 #hud.building #goal { visibility: hidden; }
@@ -129,6 +130,34 @@ ul { list-style: none; }
 #ping:active { transform: translateY(3px); }
 body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { display: flex; }
 
+/* 채팅: 둘이 할 때만 */
+#chat { position: fixed; z-index: 5; left: 10px; bottom: calc(var(--bottom) + 18px + env(safe-area-inset-bottom)); width: min(340px, calc(100vw - 20px)); display: none; flex-direction: column; gap: 6px; pointer-events: none; }
+body.coop #chat { display: flex; }
+body.touch #chat { bottom: calc(var(--bottom) + 176px + env(safe-area-inset-bottom)); }
+body.touch #chat.open { top: 24%; bottom: auto; }
+#chatLog { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+#chatLog p { max-width: 100%; padding: 4px 8px; font-size: 13px; font-weight: 700; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; background: rgba(26, 19, 23, .85); border: 2px solid var(--edge); border-radius: 3px; }
+#chatLog b { font-weight: 800; color: var(--gold); }
+#chatLog p.old { display: none; }
+#chat.open #chatLog p.old { display: block; }
+#chatForm { display: flex; gap: 4px; pointer-events: auto; }
+#chatText { flex: 1; min-width: 0; padding: 8px 10px; font: 700 16px var(--font); color: var(--ink); background: var(--slot); border: 2px solid var(--wood); border-radius: 2px; user-select: text; -webkit-user-select: text; }
+#chatText:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+#chatForm .secondary { flex: none; width: auto; padding: 8px 12px; font-size: 13px; }
+#chatBtn { position: fixed; right: 14px; bottom: calc(var(--bottom) + 18px + env(safe-area-inset-bottom)); display: none; align-items: center; justify-content: center; width: 52px; height: 52px; font-size: 12px; font-weight: 800; border-radius: 50%; touch-action: manipulation; background: linear-gradient(#5f86c4 0 52%, #4a6ea6 52%); border: 3px solid var(--edge); box-shadow: 0 5px 0 2px rgba(0, 0, 0, .4); text-shadow: 0 1px 0 var(--edge); }
+body.coop #chatBtn { display: flex; }
+body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(safe-area-inset-bottom)); }
+
+/* 저장 칸 */
+.saves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.saves:has([hidden]) { display: none; }
+#slotList { display: grid; gap: 6px; }
+#slotList li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; background: var(--slot); border: 2px solid var(--edge); }
+#slotList strong { display: block; font-size: 15px; font-weight: 800; }
+#slotList small { display: block; margin-top: 3px; font-size: 12px; font-weight: 700; color: var(--dim); }
+#slotList .secondary { width: auto; min-width: 84px; }
+#slotList button:disabled { opacity: .45; }
+
 /* 겹침 화면 */
 .overlay { position: fixed; inset: 0; z-index: 10; display: flex; overflow: auto; padding: 14px; background: rgba(8, 7, 16, .66); scrollbar-color: var(--wood) var(--edge); }
 #ask { z-index: 20; }
@@ -144,11 +173,12 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
 .card .primary:disabled { opacity: .5; }
 .secondary { width: 100%; padding: 11px; font-size: 14px; }
 .starts { display: grid; gap: 10px; }
+.pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .who, #joinRow { grid-column: 1 / -1; display: grid; gap: 8px; }
 .who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .who button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; }
 .who button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
-.who .doll { width: 30px; height: 35px; }
+.who .doll { width: 30px; height: 33px; }
 #joinRow { grid-template-columns: minmax(0, 1fr) auto; }
 #joinRow .secondary { width: auto; min-width: 92px; }
 #code { width: 100%; min-width: 0; padding: 9px 12px; font: 800 18px var(--font); letter-spacing: .18em; text-align: center; text-transform: uppercase; color: var(--ink); background: var(--slot); border: 2px solid var(--wood-lo); border-radius: 2px; box-shadow: inset 0 3px 0 rgba(0, 0, 0, .45); user-select: text; -webkit-user-select: text; }
@@ -236,9 +266,13 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
   #joy, #act { bottom: calc(14px + env(safe-area-inset-bottom)); }
   #dodge { width: 52px; height: 52px; right: 30px; bottom: calc(108px + env(safe-area-inset-bottom)); }
   #ping { width: 46px; height: 46px; right: 90px; bottom: calc(108px + env(safe-area-inset-bottom)); }
+  body.touch #chatBtn { width: 46px; height: 46px; right: 146px; bottom: calc(108px + env(safe-area-inset-bottom)); }
+  body.touch #chat { left: 132px; width: min(340px, calc(100vw - 340px)); min-width: 200px; bottom: calc(var(--bottom) + 66px + env(safe-area-inset-bottom)); }
+  body.touch #chat.open { left: 50%; top: 8px; bottom: auto; width: min(420px, calc(100vw - 20px)); transform: translateX(-50%); }
+  #chat { z-index: 8; }
   #bar-mate { margin-top: 0; }
   #room { margin-top: 2px; padding: 1px 6px; font-size: 11px; }
-  .who .doll { width: 22px; height: 26px; }
+  .who .doll { width: 20px; height: 22px; }
   #coop .card p { margin-bottom: 6px; }
   #coopCode { margin-bottom: 8px; padding: 4px; font-size: 24px; }
   #coop .card { width: min(560px, 100%); }
@@ -275,6 +309,7 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
   #start .card > .starts { grid-row: 3; margin-top: 8px; }
   #start .starts { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
   #start .starts button { padding: 9px 6px; font-size: 14px; }
+  #start .pair { display: contents; }
   #start .who button { padding: 2px 6px; }
   /* 폰에는 키보드 안내가 필요 없다: 그 자리에 버튼이 올라온다 */
   body.touch #start .card > dl { display: none; }

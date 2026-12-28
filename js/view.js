@@ -13,7 +13,10 @@ const View = (() => {
     branch: ['#cda264', '#96703f', '#6ab251'], pebble: ['#dee5ee', '#8793aa', '#aebaca'],
     debris: ['#ffd25e', '#96703f', '#bcc6d5'], build: ['#ffd25e', '#cda264', '#f3edda'], mob: ['#bb3f4c', '#7a869f', '#f3edda'],
   };
-  const LINKS = new Set(['fence', 'wall', 'gate']);
+  const LINKS = new Set(['fence', 'wall', 'gate']), PATHS = new Set(['road', 'bridge']);
+  const FLAT = new Set(['bridge', 'spikes', 'road', 'farm']); // 바닥에 깔려 사람 밑에 그린다
+  const LEFT = new Set(['tree', 'oldtree', 'rock', 'ore']); // 캔 자리에 그루터기·부스러기가 남는다
+  const CH = ART.CHUNK, CT = CH / T, ACROSS = RE.SIZE / CH; // 바닥·안개 조각
   let scale = 3, ox = 0, oy = 0, shake = 0, flash = 0, fade = 0, time = 0, toastLeft = 0, bashAt = 0, parts = [];
   let map = null; // 판마다 새로 만드는 바닥·안개
   let shadeImg = null, lit = null, hover = null;
@@ -74,6 +77,7 @@ const View = (() => {
       if (e.who != null && e.who !== (s.me || 0) && (PRIVATE.has(e.type) || e.where !== s.inside)) continue;
       switch (e.type) {
         case 'toast': toast(e.text); continue;
+        case 'chat': UI.chat(s, e); if (e.by !== (s.me || 0)) SFX.play('ping'); continue;
         case 'panel': UI.open(e.name); continue;
         case 'gain': floatText(e.text, e.x, e.y - 20); break;
         case 'hit':
@@ -130,7 +134,9 @@ const View = (() => {
 
   // ── 안개: 탐험 경계를 점묘로 부드럽게 ──
   function fogTile(tx, ty) {
-    const base = ART.fogImage().data, img = map.fctx.createImageData(T, T);
+    const g = map.fog.get(((ty / CT) | 0) * ACROSS + ((tx / CT) | 0));
+    if (!g) return; // 아직 안 만든 조각은 처음 만들 때 지금 모습으로 칠한다
+    const img = g.createImageData(T, T);
     const at = (x, y) => map.shown[Math.max(0, Math.min(M - 1, y)) * M + Math.max(0, Math.min(M - 1, x))];
     for (let y = 0; y < T; y++) {
       for (let x = 0; x < T; x++) {
@@ -139,14 +145,37 @@ const View = (() => {
         const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
         const seen = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
         const level = 1 - seen + (ART.bayer(wx, wy) - 0.5) * 0.45 + (ART.noise(wx, wy, 7, 33) - 0.5) * 0.25;
-        const i = (y * T + x) * 4, k = (wy * RE.SIZE + wx) * 4;
-        img.data[i] = base[k];
-        img.data[i + 1] = base[k + 1];
-        img.data[i + 2] = base[k + 2];
+        const i = (y * T + x) * 4, color = ART.fogColor(wx, wy);
+        img.data[i] = color[0];
+        img.data[i + 1] = color[1];
+        img.data[i + 2] = color[2];
         img.data[i + 3] = level > 0.64 ? 255 : level > 0.36 ? 150 : 0;
       }
     }
-    map.fctx.putImageData(img, tx * T, ty * T);
+    g.putImageData(img, (tx % CT) * T, (ty % CT) * T);
+  }
+  function fogChunk(cx, cy) {
+    const k = cy * ACROSS + cx;
+    let g = map.fog.get(k);
+    if (!g) {
+      const c = document.createElement('canvas');
+      c.width = c.height = CH;
+      map.fog.set(k, g = c.getContext('2d'));
+      for (let ty = cy * CT; ty < (cy + 1) * CT; ty++) for (let tx = cx * CT; tx < (cx + 1) * CT; tx++) fogTile(tx, ty);
+    }
+    return g.canvas;
+  }
+  function groundChunk(s, snowy, cx, cy) {
+    const k = cy * ACROSS + cx;
+    let c = map.ground[snowy].get(k);
+    if (!c) map.ground[snowy].set(k, c = ART.ground(s, snowy, cx, cy));
+    return c;
+  }
+  // 화면에 걸친 조각 (pad = 둘레를 몇 겹 더)
+  function overView(W, H, pad, fn) {
+    for (let cy = Math.max(0, Math.floor(oy / CH) - pad); cy <= Math.min(ACROSS - 1, Math.floor((oy + H) / CH) + pad); cy++) {
+      for (let cx = Math.max(0, Math.floor(ox / CH) - pad); cx <= Math.min(ACROSS - 1, Math.floor((ox + W) / CH) + pad); cx++) fn(cx, cy);
+    }
   }
   function updateFog(s) {
     const dirty = new Set();
@@ -161,11 +190,7 @@ const View = (() => {
     for (const i of dirty) fogTile(i % M, (i / M) | 0);
   }
   function build(s) {
-    const fog = document.createElement('canvas');
-    fog.width = fog.height = RE.SIZE;
-    const fctx = fog.getContext('2d');
-    fctx.putImageData(ART.fogImage(), 0, 0);
-    map = { state: s, ground: [ART.terrain(s, false), null], fog, fctx, shown: new Uint8Array(M * M) };
+    map = { state: s, ground: [new Map(), new Map()], fog: new Map(), shown: new Uint8Array(M * M) };
     parts = [];
     prints = [];
     ghosts = [];
@@ -245,7 +270,7 @@ const View = (() => {
         ctx.save();
         ctx.translate(Math.round(p.x), Math.round(p.y));
         ctx.rotate(Math.PI / 2);
-        ctx.drawImage(set.blink, -12, -15);
+        ctx.drawImage(set.blink, -10, -11);
         ctx.restore();
       });
     }
@@ -253,10 +278,10 @@ const View = (() => {
     if (p.walk) img = set[dir].walk[((p.walk * 8) | 0) % 4];
     else img = dir === 'down' && time % 3.7 < 0.13 ? set.blink : set[dir].idle[((time * 1.5) | 0) % 2];
     const bob = p.walk && ((p.walk * 8) | 0) % 2 ? 1 : 0;
-    if (!wading) sc.shadow(p.x, p.y + 5, 8, 2);
-    const y = p.y + 6 - bob + (wading ? 3 : 0), turned = dir === 'side' && flip;
+    if (!wading) sc.shadow(p.x, p.y + 5, 7, 2);
+    const y = p.y + 6 - bob + (wading ? 2 : 0), turned = dir === 'side' && flip;
     if (q.dash && !calm) ghosts.push({ img, x: p.x, y, flip: turned, life: 0.2 });
-    sc.add(img, p.x, y, 12, 28, { flip: turned, base: p.y + 5, cut: wading ? 6 : 0 });
+    sc.add(img, p.x, y, 10, 22, { flip: turned, base: p.y + 5, cut: wading ? 4 : 0 });
 
     // 손·도구 휘두르기
     let kind = null, phase = 0;
@@ -266,15 +291,15 @@ const View = (() => {
       phase = k < 0.25 ? 0 : k < 0.5 ? 1 : 2;
     } else if (q.action) {
       const ref = q.action.ref, tool = ref && RE.NODES[ref.type].tool;
-      kind = q.action.kind === 'revive' ? 'hand' : !ref ? 'hammer' : tool || 'hand';
+      kind = q.action.kind === 'revive' || q.action.kind === 'crop' ? 'hand' : !ref ? 'hammer' : tool || 'hand';
       const k = ((q.action.total - q.action.left + 0.25) % 0.35) / 0.35;
       phase = k < 0.25 ? 2 : k < 0.75 ? 0 : 1;
     }
     if (!kind) return;
     const frames = kind === 'hand' || kind === 'hammer' ? ART.swing[kind] : ART.swing[kind][s.tools[kind]];
     const turn = dir === 'side' ? flip : dir === 'up';
-    const hx = p.x + (dir === 'side' ? (turn ? -4 : 4) : dir === 'down' ? 7 : -7);
-    sc.add(frames[phase], hx, p.y - 5, 18, 20, { flip: turn, base: p.y + (dir === 'up' ? 4 : 6) });
+    const hx = p.x + (dir === 'side' ? (turn ? -3 : 3) : dir === 'down' ? 5 : -5);
+    sc.add(frames[phase], hx, p.y - 1, 18, 20, { flip: turn, base: p.y + (dir === 'up' ? 4 : 6) });
   }
 
   // ── 야외 ──
@@ -290,10 +315,15 @@ const View = (() => {
     }
   }
 
+  // 이웃과 이어지는 방향 (북 1 · 동 2 · 남 4 · 서 8)
+  const maskOf = (s, b, types) => {
+    const link = (dx, dy) => types.has(s.grid.get((b.ty + dy) * M + b.tx + dx)?.type);
+    return (link(0, -1) ? 1 : 0) | (link(1, 0) ? 2 : 0) | (link(0, 1) ? 4 : 0) | (link(-1, 0) ? 8 : 0);
+  };
+
   function building(s, c, sc, b) {
     const { x, y } = itemPos(b);
-    const link = (dx, dy) => LINKS.has(s.grid.get((b.ty + dy) * M + b.tx + dx)?.type);
-    const mask = (link(0, -1) ? 1 : 0) | (link(1, 0) ? 2 : 0) | (link(0, 1) ? 4 : 0) | (link(-1, 0) ? 8 : 0);
+    const mask = maskOf(s, b, LINKS);
     const flicker = ((time * 9 + b.tx) | 0);
     switch (b.type) {
       case 'fence': sc.shadow(x, y + 6, 7, 2); return sc.add(ART.rails[mask], x, y + 6, 8, 20);
@@ -311,6 +341,13 @@ const View = (() => {
       case 'bench': sc.shadow(x, y + 6, 11, 3); return sc.add(ART.bench, x, y + 7, 11, 19);
       case 'furnace': sc.shadow(x, y + 6, 11, 3); return sc.add(ART.furnace[flicker % 2], x, y + 7, 11, 27);
       case 'tower': sc.shadow(x, y + 6, 15, 4); return sc.add(ART.tower, x, y + 7, 15, 45);
+      case 'flag': sc.shadow(x, y + 5, 6, 2); return sc.add(ART.flag[((time * 3 + b.tx) | 0) % 2], x, y + 6, 7, 27);
+      case 'sapling': {
+        const img = ART.sapling[b.half ? 1 : 0];
+        sc.shadow(x, y + 5, 5, 1);
+        return sc.add(img, x, y + 7, img.width >> 1, img.height - 1);
+      }
+      case 'quarry': sc.shadow(x, y + 6, 12, 3); return sc.add(ART.quarry[b.stock ? 1 : 0], x, y + 8, 12, 23);
       default:
     }
   }
@@ -322,20 +359,23 @@ const View = (() => {
     ox = Math.round(clamp(p.x - W / 2, RE.SIZE - W) + (Math.random() - 0.5) * jolt * 2);
     oy = Math.round(clamp(p.y - H / 2, RE.SIZE - H) + (Math.random() - 0.5) * jolt * 2);
     const snowy = c.storm ? 1 : 0;
-    if (snowy && !map.ground[1]) map.ground[1] = ART.terrain(s, true);
 
     ctx.fillStyle = '#0e1122';
     ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(-ox, -oy);
-    ctx.drawImage(map.ground[snowy], 0, 0);
+    overView(W, H, 0, (cx, cy) => ctx.drawImage(groundChunk(s, snowy, cx, cy), cx * CH, cy * CH));
+    let spare = 1; // 둘레 조각은 한 프레임에 하나씩 미리 그려 걸을 때 끊기지 않게
+    overView(W, H, 1, (cx, cy) => { if (spare && !map.ground[snowy].has(cy * ACROSS + cx)) { spare = 0; groundChunk(s, snowy, cx, cy); } });
     if (!snowy) water(s, W, H);
     const seen = (x, y) => x > ox - 32 && x < ox + W + 32 && y > oy - 24 && y < oy + H + 64;
 
     for (const b of s.builds) { // 바닥에 깔리는 것
-      if (b.type !== 'bridge' && b.type !== 'spikes') continue;
+      if (!FLAT.has(b.type)) continue;
       const q = itemPos(b);
-      if (seen(q.x, q.y)) ctx.drawImage(b.type === 'bridge' ? ART.bridge : ART.spikes, q.x - 8, q.y - (b.type === 'bridge' ? 8 : 6));
+      if (!seen(q.x, q.y)) continue;
+      const img = b.type === 'road' ? ART.roads[maskOf(s, b, PATHS)] : b.type === 'farm' ? ART.farm[b.stock ? 2 : b.half ? 1 : 0] : b.type === 'bridge' ? ART.bridge : ART.spikes;
+      ctx.drawImage(img, q.x - 8, q.y - (b.type === 'spikes' ? 6 : 8));
     }
 
     for (const q of prints) {
@@ -346,7 +386,11 @@ const View = (() => {
     const sc = scene(), glints = [];
     const acting = s.action && s.action.ref;
     for (const n of s.nodes) {
-      if (!seen(n.x, n.y) || n.gone < 0) continue;
+      if (!seen(n.x, n.y)) continue;
+      if (n.gone < 0) { // 캔 자리: 건물이 서거나 새 자원이 나면 치운다
+        const k = ((n.y / T) | 0) * M + ((n.x / T) | 0);
+        if (!LEFT.has(n.type) || s.grid.has(k) || s.at.get(k) !== n) continue;
+      }
       const v = (n.x * 7 + n.y * 13) >> 4, foot = n.y + 6;
       const hit = acting === n ? Math.round(Math.sin(time * 50)) : 0;
       if (n.type === 'tree' || n.type === 'oldtree') {
@@ -426,7 +470,7 @@ const View = (() => {
     }
     const out = people(s).filter(q => !q.inside);
     for (const q of out) hero(s, q, sc, wades(s, q.player));
-    for (const g of ghosts) sc.add(g.img, g.x, g.y, 12, 28, { flip: g.flip, alpha: g.life * 2.2, base: g.y - 2 });
+    for (const g of ghosts) sc.add(g.img, g.x, g.y, 10, 22, { flip: g.flip, alpha: g.life * 2.2, base: g.y - 2 });
     sc.draw();
 
     for (const { player: w } of out) {
@@ -464,14 +508,14 @@ const View = (() => {
       }
     }
     particles(dt);
-    ctx.drawImage(map.fog, 0, 0);
+    overView(W, H, 0, (cx, cy) => ctx.drawImage(fogChunk(cx, cy), cx * CH, cy * CH));
     ctx.restore();
   }
 
   function line(s) {
     const p = s.player, f = s.fishing, [fx, fy] = s.face;
-    const hand = { x: p.x + (fx || 0.5) * 5, y: p.y - 6 };
-    const tip = { x: p.x + fx * 14 + (fx ? 0 : 7), y: p.y - 18 + (fy > 0 ? 8 : 0) };
+    const hand = { x: p.x + (fx || 0.5) * 5, y: p.y - 1 };
+    const tip = { x: p.x + fx * 14 + (fx ? 0 : 7), y: p.y - 13 + (fy > 0 ? 8 : 0) };
     const bite = f.phase === 'bite';
     const end = { x: f.tx * T + 8, y: f.ty * T + 8 + (bite ? 2 : Math.sin(time * 3)) };
     const dots = (a, b, color, sag) => {
@@ -763,7 +807,8 @@ const View = (() => {
       case 'cast': case 'drink': return [tg.tx * T + 8, tg.ty * T - 4];
       case 'tap': case 'hearth': return [RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), -16];
       case 'crate': return [tg.ref.x, tg.ref.y - 22];
-      case 'revive': return s.mate && [s.mate.player.x, s.mate.player.y - 24];
+      case 'crop': { const q = itemPos(tg.ref); return [q.x, q.y - (tg.ref.type === 'quarry' ? 30 : 14)]; }
+      case 'revive': return s.mate && [s.mate.player.x, s.mate.player.y - 19];
       case 'site': return [s[tg.where].x + s[tg.where].w / 2, s[tg.where].y - (tg.where === 'cabin' ? 16 : 8)];
       default: return null;
     }
@@ -774,7 +819,7 @@ const View = (() => {
     ['.#.#.', '#####', '#####', '.###.', '..#..'].forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') ctx.fillRect(x - 2 + i, y + j, 1, 1); }));
   };
   const progress = (p, a) => { // 작업 진행 막대
-    const x = Math.round(p.x - ox) - 12, y = Math.round(p.y - oy) - 28;
+    const x = Math.round(p.x - ox) - 12, y = Math.round(p.y - oy) - 22;
     ctx.fillStyle = '#1b1318';
     ctx.fillRect(x, y, 24, 5);
     ctx.fillRect(x + 1, y - 1, 22, 7);
@@ -791,24 +836,24 @@ const View = (() => {
     if (m.down) { // 구조 신호와 남은 시간
       const lift = Math.round(Math.sin(time * 8) * 2);
       ctx.fillStyle = '#1b1318';
-      ctx.fillRect(x - 3, y - 31 + lift, 7, 15);
+      ctx.fillRect(x - 3, y - 25 + lift, 7, 15);
       ctx.fillStyle = '#ff6470';
-      ctx.fillRect(x - 1, y - 29 + lift, 3, 7);
-      ctx.fillRect(x - 1, y - 20 + lift, 3, 2);
+      ctx.fillRect(x - 1, y - 23 + lift, 3, 7);
+      ctx.fillRect(x - 1, y - 14 + lift, 3, 2);
       bar(x - 10, y + 12, 20, Math.max(0, m.down) / 45, '#ff6470');
     } else {
       ctx.fillStyle = '#1b1318';
-      ctx.fillRect(x - 4, y - 30, 9, 3);
-      for (let i = 0; i < 3; i++) ctx.fillRect(x - 3 + i, y - 27 + i, 7 - i * 2, 1);
+      ctx.fillRect(x - 4, y - 24, 9, 3);
+      for (let i = 0; i < 3; i++) ctx.fillRect(x - 3 + i, y - 21 + i, 7 - i * 2, 1);
       ctx.fillStyle = '#8fd8ff';
-      for (let i = 0; i < 3; i++) ctx.fillRect(x - 3 + i, y - 29 + i, 7 - i * 2, 1);
+      for (let i = 0; i < 3; i++) ctx.fillRect(x - 3 + i, y - 23 + i, 7 - i * 2, 1);
       if (m.hp < RE.maxHp(s)) bar(x - 8, y + 10, 16, m.hp / RE.maxHp(s), '#ff6470');
       if (m.action) progress(p, m.action);
       const near = Math.hypot(p.x - s.player.x, p.y - s.player.y) < 28;
       if (near && !s.down) { // 온기
         const k = (time * 0.9) % 1;
         ctx.globalAlpha = 1 - k;
-        heart(Math.round((p.x + s.player.x) / 2 - ox), Math.round((p.y + s.player.y) / 2 - oy - 20 - k * 10), '#ff8fb0');
+        heart(Math.round((p.x + s.player.x) / 2 - ox), Math.round((p.y + s.player.y) / 2 - oy - 15 - k * 10), '#ff8fb0');
         ctx.globalAlpha = 1;
       }
     }
@@ -840,7 +885,7 @@ const View = (() => {
       for (let i = 0; i < 4; i++) ctx.fillRect(x - 3 + i, y - 3 + i, 7 - i * 2, 1);
     }
     if (s.fishing && s.fishing.phase === 'bite') { // 입질 말풍선
-      const x = Math.round(p.x - ox), y = Math.round(p.y - oy) - 34;
+      const x = Math.round(p.x - ox), y = Math.round(p.y - oy) - 28;
       ctx.fillStyle = '#1b1318';
       ctx.fillRect(x - 5, y - 2, 11, 15);
       ctx.fillStyle = '#f3edda';
@@ -856,7 +901,7 @@ const View = (() => {
       const k = (time * 1.6) % 1, r = Math.round(5 + k * 9), x = Math.round(call.x - ox), y = Math.round(call.y - oy);
       ctx.fillStyle = call.by === (s.me || 0) ? '#8fd8ff' : '#ffd25e';
       for (let i = 0; i < 24; i++) ctx.fillRect(x + Math.round(Math.cos((i / 24) * 6.283) * r), y + Math.round((Math.sin((i / 24) * 6.283) * r) / 2), 2, 1);
-      heart(x, y - 34 + Math.round(Math.sin(time * 8) * 2), '#ffd25e');
+      heart(x, y - 28 + Math.round(Math.sin(time * 8) * 2), '#ffd25e');
     }
     if (s.inside) return;
     const spots = [['cabin', ART.house], ['bunker', ART.hatch]].filter(([k]) => s.known[k]).map(([k, icon]) => [s[k], icon]);
@@ -867,7 +912,7 @@ const View = (() => {
       if (Math.abs(dx) < W / 2 && Math.abs(dy) < H / 2) continue;
       const d = Math.hypot(dx, dy), reach = Math.min((W * 0.43) / Math.abs(dx), (H * 0.27) / Math.abs(dy)); // 가장자리 쪽, HUD 안쪽
       const x = Math.round(W / 2 + dx * reach), y = Math.round(H / 2 + dy * reach);
-      if (icon.height > 16) ctx.drawImage(icon, 4, 0, 16, 16, x - 8, y - 8, 16, 16); // 사람은 얼굴만
+      if (icon.height > 16) ctx.drawImage(icon, 2, 0, 16, 14, x - 8, y - 7, 16, 14); // 사람은 얼굴만
       else ctx.drawImage(icon, x - 8, y - 8);
       ctx.fillStyle = tint || '#ffd25e';
       ctx.fillRect(Math.round(x + (dx / d) * 11) - 1, Math.round(y + (dy / d) * 11) - 1, 3, 3);

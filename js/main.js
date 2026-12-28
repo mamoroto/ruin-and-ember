@@ -1,11 +1,17 @@
 'use strict';
 // 입력, 게임 루프, 자동 저장, 함께하기
-const SAVE_KEY = 'ruin-ember-save', LOOK_KEY = 'ruin-ember-look';
+// save4 = 넓은 지도. 예전(작은 지도) 기록은 지우지 않고 그대로 둔다
+const SAVE_KEY = 'ruin-ember-save4', LOOK_KEY = 'ruin-ember-look';
 const store = { // 저장이 막힌 환경(시크릿 창 등)에서도 게임은 돌아간다
   get() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } },
   set(v) { try { localStorage.setItem(SAVE_KEY, v); } catch { /* 저장 없이 진행 */ } },
   drop() { try { localStorage.removeItem(SAVE_KEY); } catch { /* 저장 없이 진행 */ } },
 };
+const slot = { // 직접 저장하는 3칸: { at: 저장한 때, data: 게임 }
+  get(i) { try { return JSON.parse(localStorage.getItem(`${SAVE_KEY}-${i}`)); } catch { return null; } },
+  set(i, data) { try { localStorage.setItem(`${SAVE_KEY}-${i}`, JSON.stringify({ at: Date.now(), data })); return true; } catch { return false; } },
+};
+const SLOTS = [1, 2, 3];
 let s = RE.create();
 let playing = false;
 let held = false; // 모바일 행동 버튼을 누르고 있는가
@@ -56,6 +62,44 @@ function begin(game, message) {
   game.outfit = look;
   show(game);
   note(message);
+}
+function slotRow(i) {
+  const kept = slot.get(i);
+  let d = null;
+  try { d = JSON.parse(kept.data); } catch { /* 빈 칸이거나 깨진 기록 */ }
+  if (!d || d.v !== 4) return { title: '비어 있음', sub: '아직 저장한 것이 없다', used: false };
+  const when = new Date(kept.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return { title: `${RE.clock(d.t).day}일째`, sub: `집 ${RE.STAGE_NAME[d.cabin.stage]} · ${when} 저장`, used: true };
+}
+function saveSlots() {
+  if (!playing || s.me || s.over) return;
+  UI.slots(true, SLOTS.map(slotRow), i => {
+    const write = () => {
+      UI.close();
+      note(slot.set(i, RE.save(s)) ? `${i}번 칸에 저장했다` : '저장하지 못했다. 브라우저의 저장 공간을 확인해 주세요');
+    };
+    if (slotRow(i).used) UI.ask(`저장 ${i}번을 지금 상태로 덮어씁니다.`, '덮어쓰기', write);
+    else write();
+  });
+}
+function loadSlots() {
+  if (s.me) return;
+  UI.slots(false, SLOTS.map(slotRow), i => {
+    const read = () => {
+      const kept = slot.get(i), game = kept && RE.load(kept.data);
+      UI.close();
+      if (!game) return note('이 기록은 불러올 수 없다');
+      begin(game, `저장 ${i}번을 불러왔다`);
+      saveNow();
+    };
+    if (playing || !byId('continueBtn').hidden) UI.ask(`저장 ${i}번을 불러옵니다. 칸에 저장하지 않은 지금 진행은 사라집니다.`, '불러오기', read);
+    else read();
+  });
+}
+function openChat() {
+  if (!playing || !s.mate || s.popups.length || UI.panel || UI.asking) return;
+  release();
+  UI.chatOpen(true);
 }
 function fresh() {
   store.drop();
@@ -152,6 +196,8 @@ function copyInvite() {
 
 // ── 키보드 (e.code 를 써서 한글 입력 상태에서도 동작) ──
 addEventListener('keydown', e => {
+  if (e.target === byId('chatText')) { if (e.code === 'Escape') UI.chatOpen(false); return; } // 글자를 치는 중
+  if (!playing && UI.panel && e.code === 'Escape') { if (UI.asking) byId('askNo').click(); else UI.close(); return; }
   if (!byId('coop').hidden) { if (e.code === 'Escape') byId('coop').hidden = true; return; }
   if (!playing || s.over || e.ctrlKey || e.metaKey || e.altKey) return;
   if (s.popups.length) {
@@ -173,6 +219,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyF') cmd('eat');
   else if (e.code === 'KeyR') cmd('repair');
   else if (e.code === 'KeyQ') cmd('ping');
+  else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.mate) openChat();
   else if (UI.mode.build && e.code === 'KeyX') UI.mode.remove = !UI.mode.remove;
   else if (UI.mode.build && e.code === 'Escape') UI.setBuild(false);
   else if (UI.mode.build && /^Digit[1-9]$/.test(e.code)) {
@@ -247,7 +294,10 @@ canvas.addEventListener('pointerdown', e => {
   const mouse = e.pointerType === 'mouse';
   if (UI.mode.build) {
     View.point(e.clientX, e.clientY);
-    buildAt(View.aim(s));
+    const tile = View.aim(s);
+    buildAt(tile);
+    painted = `${tile.tx},${tile.ty}`;
+    trail = { x: e.clientX, y: e.clientY };
     if (!mouse) View.point(null);
     return;
   }
@@ -260,7 +310,24 @@ canvas.addEventListener('pointerdown', e => {
   const to = target ? spot(target) : at;
   cmd('goal', to.x, to.y, RE.pack(s, target));
 });
-canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') View.point(e.clientX, e.clientY); });
+let painted = '', trail = null; // 끌어서 이어 놓을 때 마지막 칸과 마지막 위치
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') View.point(e.clientX, e.clientY);
+  if (!playing || !(e.buttons & 1) || !UI.mode.build || UI.mode.remove || !RE.BUILDS[UI.mode.type].drag) return;
+  const to = { x: e.clientX, y: e.clientY }, from = trail || to;
+  trail = to;
+  // 빨리 끌면 칸을 건너뛰므로 지나간 선을 잘게 나눠 훑는다
+  const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8));
+  for (let i = 1; i <= n; i++) {
+    View.point(from.x + (to.x - from.x) * i / n, from.y + (to.y - from.y) * i / n);
+    const { tx, ty } = View.aim(s), id = `${tx},${ty}`;
+    if (id === painted || RE.placeCheck(s, UI.mode.type, tx, ty)) continue; // 놓을 수 없는 칸은 조용히 지나간다
+    painted = id;
+    cmd('place', UI.mode.type, tx, ty);
+  }
+  if (e.pointerType !== 'mouse') View.point(null);
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { trail = null; });
 canvas.addEventListener('pointerleave', () => View.point(null));
 
 // ── 터치 조이스틱 ──
@@ -320,7 +387,18 @@ byId('code').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(
 onTap('continueBtn', resume);
 onTap('startBtn', () => {
   if (byId('continueBtn').hidden) fresh();
-  else UI.ask('저장된 거점이 사라지고 처음부터 시작합니다.', '새로 시작', fresh);
+  else UI.ask('이어하기 기록이 사라지고 처음부터 시작합니다. 칸에 저장한 기록은 남습니다.', '새로 시작', fresh);
+});
+onTap('loadBtn', loadSlots);
+onTap('saveBtn', saveSlots);
+onTap('slotBtn', loadSlots);
+onTap('chatBtn', () => (byId('chatForm').hidden ? openChat() : UI.chatOpen(false)));
+onTap('chatClose', () => UI.chatOpen(false));
+byId('chatForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = byId('chatText').value;
+  if (text.trim()) cmd('chat', text);
+  UI.chatOpen(false);
 });
 
 UI.init(() => s, { fresh, cmd, coop: openCoop, quit: leaveRoom, outfit: i => { setLook(i); cmd('outfit', i); } });
@@ -340,6 +418,7 @@ if (invited) {
   byId('code').value = invited.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5);
   openCoop();
 }
+byId('loadBtn').hidden = !SLOTS.some(i => slotRow(i).used);
 if (saved) {
   byId('continueBtn').hidden = false;
   byId('startBtn').textContent = '새로 시작';
@@ -407,5 +486,10 @@ requestAnimationFrame(frame);
 // 창이 가려지면 화면 갱신이 멈춘다. 둘이 할 때는 워커 타이머가 이어받아 상대가 멈추지 않게 한다
 try {
   const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' })));
-  ticker.onmessage = () => { if (Net.linked && performance.now() - framed > 200) { step(performance.now()); s.fx.length = 0; } };
+  ticker.onmessage = () => {
+    if (!Net.linked || performance.now() - framed <= 200) return;
+    step(performance.now());
+    for (const e of s.fx) if (e.type === 'chat') UI.chat(s, e); // 창을 가린 동안 온 말은 남긴다
+    s.fx.length = 0;
+  };
 } catch { /* 워커가 막힌 환경에서는 창을 띄워 둔 동안만 */ }
