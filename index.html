@@ -21,7 +21,7 @@
       </div>
       <div id="clock" class="panel">
         <span id="sky" class="ico" role="img"></span>
-        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button></div>
+        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button></div>
       </div>
       <div id="goal"><b>목표</b><span id="goalText"></span></div>
       <div id="toast" role="status" aria-live="polite"></div>
@@ -85,7 +85,7 @@
         <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
         <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
         <dt>회피</dt><dd>Shift · 회피 버튼</dd>
-        <dt>창</dt><dd>C 제작 · B 건설 · I 가방</dd>
+        <dt>창</dt><dd>C 제작 · B 건설 · I 가방 · P 정지</dd>
         <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기 · Enter 채팅</dd>
         <dt>생존</dt><dd>물가에서 E로 물 마시기 · 피가 나면 F로 붕대</dd>
       </dl>
@@ -101,6 +101,14 @@
         </div>
         <button id="coopBtn" class="secondary" type="button">친구와 함께하기</button>
       </div>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <div class="card">
+      <h2 id="pauseTitle">일시정지</h2>
+      <p id="pauseText"></p>
+      <button id="resumeBtn" class="primary" type="button">계속하기</button>
     </div>
   </div>
 
@@ -135,10 +143,11 @@
           <dt>제작법</dt><dd>작업대 곁에서 제작창을 열어 연구</dd>
           <dt>자원</dt><dd>나무·바위·철광·갈대는 캐면 다시 나지 않는다. 가지·조약돌·열매만 다시 난다</dd>
           <dt>개척</dt><dd>새 땅에 깃발(건설 B)을 꽂으면 자원이 새로 생긴다. 그 땅에는 묘목·밭을, 바위산에는 채석장을 놓는다</dd>
-          <dt>땅</dt><dd>초원·숲·바위산·늪·모래땅. 늪과 모래땅은 걸음이 느리다</dd>
+          <dt>땅</dt><dd>초원·숲·바위산·늪·모래땅·고원·설원·폭풍골·화산. 늪·모래땅·설원·폭풍골·화산은 걸음이 느리다</dd>
           <dt>길</dt><dd>돌 1개로 한 칸. 길 위에서는 1.5배 빠르다</dd>
           <dt>저장</dt><dd>자동 저장은 이어하기, 직접 저장은 3칸</dd>
           <dt>채팅</dt><dd>둘이 할 때 Enter나 채팅 버튼</dd>
+          <dt>정지</dt><dd>P, Esc, 화면 위 일시정지 버튼. 둘이 할 때는 둘 다 멈춘다</dd>
           <dt>물</dt><dd>물가에서 E. 강물은 가끔 배탈이 난다. 집 3단계 빗물통과 벙커 정수 펌프는 깨끗하다</dd>
           <dt>상처</dt><dd>괴물에게 물리면 피가 난다. 붕대(풀 4)를 만들어 F</dd>
           <dt>집</dt><dd>2단계 잠·꾸미기, 3단계 빗물통, 4단계 벽난로·텃밭. 습격에 부서질 수 있다</dd>
@@ -178,7 +187,7 @@
 
   <div id="end" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="endTitle">
     <div class="card">
-      <canvas id="endArt" width="64" height="64" aria-hidden="true"></canvas>
+      <canvas id="endArt" width="232" height="224" aria-hidden="true"></canvas>
       <h2 id="endTitle"></h2>
       <p id="endSub"></p>
       <dl class="stats">
@@ -239,7 +248,8 @@
   </div>
 
   <script src="js/sprites.js"></script>
-  <script src="js/props.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/world.js"></script>
   <script src="js/title.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/game.js"></script>

@@ -28,7 +28,8 @@ ul { list-style: none; }
 .ico { width: 24px; height: 24px; }
 .mini { display: inline-block; width: 14px; height: 14px; margin-right: 2px; vertical-align: -3px; }
 .thumb { width: 40px; height: 40px; }
-.doll { width: 40px; height: 44px; }
+.doll { width: 44px; height: 56px; }
+.doll, .thumb, #bar-mate .ico { image-rendering: auto; } /* 큰 그림은 줄여 보일 때 매끄럽게 */
 /* 나무 테두리 판 */
 .panel { background: var(--panel); border: 3px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge), inset 0 0 0 2px var(--edge), 0 6px 0 rgba(0, 0, 0, .35); }
 /* 나무 버튼: 모든 보조 버튼이 같은 모양 */
@@ -49,7 +50,9 @@ ul { list-style: none; }
 #bar-temp { --c: #ea6d35; }
 #bar-hydration { --c: #3f9fd8; }
 #bar-mate { --c: #5fb86a; margin-top: 3px; }
-#room { display: block; margin-top: 4px; padding: 2px 8px; font-size: 12px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; color: #8fd8ff; background: var(--slot); border: 2px solid var(--edge); border-radius: 2px; pointer-events: auto; }
+#pauseBtn { color: var(--ink) !important; }
+body.paused #chat, body.paused #chatBtn { z-index: 11; }
+#room, #pauseBtn { display: block; margin-top: 4px; padding: 2px 8px; font-size: 12px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; color: #8fd8ff; background: var(--slot); border: 2px solid var(--edge); border-radius: 2px; pointer-events: auto; }
 .bar b { min-width: 3ch; text-align: right; }
 .bar.low .track { animation: blink .7s steps(2) infinite; }
 .bar.low b { color: #ff8095; }
@@ -178,7 +181,7 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .who button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px; }
 .who button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
-.who .doll { width: 30px; height: 33px; }
+.who .doll { width: 32px; height: 42px; }
 #joinRow { grid-template-columns: minmax(0, 1fr) auto; }
 #joinRow .secondary { width: auto; min-width: 92px; }
 #code { width: 100%; min-width: 0; padding: 9px 12px; font: 800 18px var(--font); letter-spacing: .18em; text-align: center; text-transform: uppercase; color: var(--ink); background: var(--slot); border: 2px solid var(--wood-lo); border-radius: 2px; box-shadow: inset 0 3px 0 rgba(0, 0, 0, .45); user-select: text; -webkit-user-select: text; }
@@ -191,7 +194,7 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .pair .primary { font-size: 16px; }
 #popArt, #endArt, #titleArt { display: block; margin: 0 auto 10px; image-rendering: pixelated; }
 #popArt { width: 80px; height: 80px; padding: 8px; background: var(--slot); border: 3px solid var(--wood-lo); }
-#endArt { width: 128px; height: 128px; }
+#endArt { width: 160px; height: 155px; image-rendering: auto; }
 #titleArt { width: 100%; aspect-ratio: 9 / 5; border: 3px solid var(--edge); }
 
 /* 제작창·가방 */
@@ -271,8 +274,8 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
   body.touch #chat.open { left: 50%; top: 8px; bottom: auto; width: min(420px, calc(100vw - 20px)); transform: translateX(-50%); }
   #chat { z-index: 8; }
   #bar-mate { margin-top: 0; }
-  #room { margin-top: 2px; padding: 1px 6px; font-size: 11px; }
-  .who .doll { width: 20px; height: 22px; }
+  #room, #pauseBtn { margin-top: 2px; padding: 1px 6px; font-size: 11px; }
+  .who .doll { width: 22px; height: 29px; }
   #coop .card p { margin-bottom: 6px; }
   #coopCode { margin-bottom: 8px; padding: 4px; font-size: 24px; }
   #coop .card { width: min(560px, 100%); }
@@ -315,7 +318,7 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
   body.touch #start .card > dl { display: none; }
   body.touch #start .card > .starts { grid-row: 2 / span 2; }
   #popArt { width: 48px; height: 48px; padding: 4px; }
-  #endArt { width: 64px; height: 64px; }
+  #endArt { width: 96px; height: 93px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .float { animation-duration: .01s; }

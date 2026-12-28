@@ -48,6 +48,13 @@ const UI = (() => {
     put($('goalText'), RE.goalText(s));
     const here = RE.land(s);
     put($('land'), s.inside ? '' : `${here.name} · ${here.owned ? '개척함' : '미개척'}`);
+    document.body.classList.toggle('paused', !!s.paused);
+    if ($('pause').hidden === !!s.paused) { // 멈추거나 풀리는 순간
+      $('pause').hidden = !s.paused;
+      if (s.paused) { close(); $('resumeBtn').focus(); } else $('resumeBtn').blur();
+    }
+    if (s.paused) put($('pauseText'), s.mate ? '둘 다 멈췄습니다.\n누구든 다시 시작할 수 있습니다.' : '시간이 멈췄습니다.');
+    $('pauseBtn').hidden = !!s.over;
     partner(s);
     if (!s.mate && !$('chatForm').hidden) chatOpen(false);
 
@@ -87,7 +94,7 @@ const UI = (() => {
     el.setAttribute('aria-valuenow', Math.ceil(m.hp));
     el.setAttribute('aria-valuemax', max);
     el.classList.toggle('low', m.down !== 0 || m.hp <= 25);
-    const face = bg(ART.player[m.outfit].down.idle[0]), ico = el.querySelector('.ico');
+    const face = bg(ART.faces[m.outfit]), ico = el.querySelector('.ico');
     if (ico.getAttribute('style') !== face) ico.setAttribute('style', face);
   }
 
@@ -131,7 +138,7 @@ const UI = (() => {
       ? owned.map(k => `<span class="chip">${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}</span>`).join('')
       : '<span class="chip">아직 도구가 없다</span>');
     put($('comfort'), `아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
-    html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].down.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
+    html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].front.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
   }
 
   // ── 건설 막대 ──
@@ -298,6 +305,6 @@ const UI = (() => {
     init, hud, open, close, ask, setBuild, mode, slots, chat, chatOpen,
     get panel() { return panel; },
     get asking() { return !$('ask').hidden; },
-    reset() { shownCard = null; close(); setBuild(false); chatOpen(false); $('chatLog').textContent = ''; },
+    reset() { shownCard = null; close(); setBuild(false); chatOpen(false); $('chatLog').textContent = ''; $('pause').hidden = true; document.body.classList.remove('paused'); },
   };
 })();

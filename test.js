@@ -192,6 +192,8 @@ assert.ok(watered > 190, `물 있는 지도 ${watered}/200`);
   s.mobs = [];
   const target = hurt[0], before = target.hp;
   assert.strictEqual(RE.repairSite(s).kind, 'build');
+  const tg = RE.nearby(s); // 가리킬 자리(ref 또는 where)가 없으면 화면이 그리다가 멈춘다
+  assert.deepStrictEqual([tg.kind, !!(tg.ref || s[tg.where])], ['site', true], '수리 대상은 가리킬 자리가 있어야 한다');
   RE.repair(s);
   step(s, 1);
   assert.ok(target.hp > before);
@@ -611,7 +613,7 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
   assert.deepStrictEqual([g.inv.berry, g.inv.grass], [3, 2], '텃밭 수확');
 }
 
-// ── 넓은 지도: 다섯 땅 · 유한한 자원 · 개척 · 길 · 채팅 ──
+// ── 넓은 지도: 여러 땅 · 유한한 자원 · 개척 · 길 · 채팅 ──
 const MID = MAP / 2;
 for (let seed = 0; seed < 100; seed++) {
   const s = RE.create(seed);
@@ -687,6 +689,43 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.strictEqual(guest.builds.find(b => b.type === 'farm').stock, farm.stock);
 }
 
+{ // 캐다 만 만큼은 남고, 마저 캐면 사라진다
+  const s = RE.create(11);
+  tools(s);
+  const tree = s.nodes.find(n => n.type === 'tree');
+  s.player.x = tree.x;
+  s.player.y = tree.y + 10;
+  RE.interact(s, { kind: 'node', ref: tree });
+  step(s, 1);
+  RE.update(s, 0.05, { x: 0, y: 1 }); // 걸으면 손을 뗀다
+  assert.strictEqual(s.action, null);
+  assert.ok(tree.dug > 0.3 && tree.dug < 0.5, '캔 만큼 ' + tree.dug);
+  const kept = RE.load(RE.save(s)).nodes[s.nodes.indexOf(tree)].dug;
+  assert.strictEqual(kept, Math.round(tree.dug * 100) / 100, '저장해도 남는다');
+  RE.interact(s, { kind: 'node', ref: tree });
+  assert.ok(s.action.left < s.action.total * 0.7, '남은 만큼만 더 캔다');
+  step(s, s.action.left + 0.1);
+  assert.ok(tree.gone < 0);
+  assert.strictEqual(tree.dug, 0);
+}
+{ // 일시정지: 시간이 멈추고, 다시 시작과 채팅 말고는 막힌다
+  const s = RE.create(12);
+  assert.ok(RE.command(s, 0, 'pause', true));
+  const t = s.t;
+  step(s, 2);
+  assert.strictEqual(s.t, t);
+  assert.strictEqual(RE.command(s, 0, 'eat'), false);
+  RE.join(s, 4);
+  assert.ok(RE.command(s, 1, 'chat', '잠깐만'));
+  const guest = RE.create(s.seed);
+  RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
+  assert.strictEqual(guest.paused, true);
+  assert.ok(RE.command(s, 1, 'pause', false), '손님도 다시 시작한다');
+  step(s, 1);
+  assert.ok(s.t > t);
+  s.popups.push({});
+  assert.strictEqual(RE.command(s, 0, 'pause', true), false, '알림창이 떠 있으면 멈추지 않는다');
+}
 { // 길은 빠르고 늪은 느리다
   const s = RE.create(33);
   rich(s);
@@ -725,3 +764,13 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
 }
 
 console.log('OK: 모든 규칙 검사 통과');
+
+// 지도 판: 올려둔 버전의 저장(판 표시 없음)은 다섯 땅 지도 그대로, 새 게임은 아홉 땅
+{
+  const old = RE.create(77, 1), d = JSON.parse(RE.save(old));
+  delete d.map;
+  const back = RE.load(JSON.stringify(d));
+  assert.deepStrictEqual([back.map, Math.max(...back.biome), back.biome, back.nodes.length], [1, 4, old.biome, old.nodes.length]);
+  assert.strictEqual(RE.load(RE.save(RE.create(77))).map, 2);
+  console.log('OK: 지도 판 검사 통과');
+}

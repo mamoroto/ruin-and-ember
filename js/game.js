@@ -13,12 +13,17 @@ const RE = (() => {
 
   // 땅: pace = 걷는 빠르기, wild = 처음 흩어진 자원(칸당 확률), fresh = 개척하면 새로 생기는 자원(개수)
   const MEADOW = 0, FOREST = 1, ROCKY = 2, SWAMP = 3, SAND = 4;
+  const OLD_LANDS = 5; // 지도 1판(올려둔 버전의 저장)은 앞의 다섯 땅만 쓴다. 앞 다섯의 wild 를 바꾸면 옛 저장이 어긋난다
   const BIOMES = [
     { name: '초원', pace: 1, wild: { tree: 0.022, rock: 0.008, bush: 0.03, branch: 0.012, pebble: 0.01 }, fresh: { tree: 8, bush: 8, branch: 4 } },
     { name: '숲', pace: 1, wild: { tree: 0.12, oldtree: 0.015, bush: 0.015, branch: 0.022 }, fresh: { tree: 18, oldtree: 5, branch: 4 } },
     { name: '바위산', pace: 1, wild: { rock: 0.085, ore: 0.022, pebble: 0.025, tree: 0.006 }, fresh: { rock: 14, ore: 8, pebble: 4 } },
     { name: '늪', pace: 0.7, wild: { reed: 0.08, bush: 0.02, tree: 0.025, branch: 0.01 }, fresh: { reed: 16, bush: 6, ore: 3 } },
     { name: '모래땅', pace: 0.85, wild: { rock: 0.012, ore: 0.006, pebble: 0.012, branch: 0.006, debris: 0.005 }, fresh: { debris: 5, ore: 6, rock: 5 } },
+    { name: '고원', pace: 1, wild: { rock: 0.04, pebble: 0.02, bush: 0.012, tree: 0.012, ore: 0.006 }, fresh: { rock: 10, tree: 8, ore: 4, pebble: 4 } },
+    { name: '설원', pace: 0.85, wild: { tree: 0.045, rock: 0.015, branch: 0.012, pebble: 0.008 }, fresh: { tree: 12, branch: 6, ore: 4 } },
+    { name: '폭풍골', pace: 0.9, wild: { rock: 0.035, ore: 0.016, tree: 0.02, reed: 0.012 }, fresh: { ore: 10, rock: 8, tree: 6 } },
+    { name: '화산', pace: 0.9, wild: { rock: 0.05, ore: 0.03, debris: 0.006, pebble: 0.012 }, fresh: { ore: 12, rock: 8, debris: 3 } },
   ];
 
   // ── 자료 ──────────────────────────────────────────────
@@ -236,7 +241,7 @@ const RE = (() => {
   const vision = c => 132 - 64 * c.dark - (c.storm ? 12 : 0);
 
   // ── 생성 ──────────────────────────────────────────────
-  function create(seed = Date.now() >>> 0) {
+  function create(seed = Date.now() >>> 0, map = 2) {
     const gen = rng(seed);
     const mid = SIZE / 2;
     const angle = gen() * Math.PI * 2;
@@ -255,7 +260,7 @@ const RE = (() => {
       w: size, h: size,
     });
     const s = {
-      seed: seed >>> 0, rs: (seed ^ 0x9e3779b9) >>> 0, t: 0, hp: 100, food: 100, temp: 100, hydration: 100, bleed: 0,
+      seed: seed >>> 0, map, rs: (seed ^ 0x9e3779b9) >>> 0, t: 0, paused: false, hp: 100, food: 100, temp: 100, hydration: 100, bleed: 0,
       inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])),
       tools: { axe: 0, pick: 0, sword: 0, hammer: 0, rod: 0 },
       learned: {},
@@ -286,7 +291,8 @@ const RE = (() => {
   function makeLand(s, gen, field) {
     const GRID = 5, span = MAP / GRID;
     const seeds = Array.from({ length: GRID * GRID }, (_, i) => ({ x: ((i % GRID) + 0.2 + gen() * 0.6) * span, y: (((i / GRID) | 0) + 0.2 + gen() * 0.6) * span }));
-    const kinds = seeds.map((_, i) => i % BIOMES.length); // 다섯 땅이 고르게 나오도록 섞는다
+    const count = s.map === 1 ? OLD_LANDS : BIOMES.length;
+    const kinds = seeds.map((_, i) => i % count); // 땅 종류가 고르게 나오도록 섞는다
     for (let i = kinds.length - 1; i > 0; i--) { const j = (gen() * (i + 1)) | 0; [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
     const wx = field(8), wy = field(8);
     for (let ty = 0; ty < MAP; ty++) {
@@ -591,7 +597,7 @@ const RE = (() => {
     if (w && s.hydration < (s.tools.rod ? 60 : 95)) return { kind: 'drink', ...w, label: '물 마시기' }; // 목이 마르면 낚시보다 먼저
     if (w && s.tools.rod) return { kind: 'cast', ...w, label: '낚시' };
     const site = repairSite(s);
-    return site ? { kind: 'site', where: site.where, label: site.name } : null;
+    return site ? { kind: 'site', where: site.where, ref: site.ref, label: site.name } : null; // 건축물 수리는 where 대신 ref
   }
 
   function inReach(s, tg) {
@@ -657,7 +663,7 @@ const RE = (() => {
         faceTo(s, n);
         if (d.tool && tier < d.tier) return deny(s, `${TOOLS[d.tool][d.tier]}${d.tier > 1 ? ' 이상' : ''}가 필요하다 (제작 C)`);
         const time = d.tool ? d.time / (1 + 0.5 * (tier - d.tier)) : d.time;
-        s.action = { kind: 'node', ref: n, left: time, total: time, tick: 0.2 };
+        s.action = { kind: 'node', ref: n, left: time * (1 - (n.dug || 0)), total: time, tick: 0.2 }; // 캐다 만 만큼은 남아 있다
       }
     }
   }
@@ -738,6 +744,7 @@ const RE = (() => {
     const theirs = buddy && buddy.action;
     const both = !!theirs && (a.ref ? theirs.ref === a.ref : !!a.site && !!theirs.site && theirs.site.kind === a.site.kind);
     a.left -= dt * (both ? 2 : buddy ? 1.5 : 1) * (weak(s) ? 0.7 : 1); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 두 배
+    if (a.kind === 'node') a.ref.dug = Math.max(a.ref.dug || 0, Math.min(1, 1 - a.left / a.total)); // 손을 떼도 자원에 남는다
     a.tick += dt;
     if (a.tick >= 0.35) {
       a.tick = 0;
@@ -759,6 +766,7 @@ const RE = (() => {
     if (n.gone) return;
     const d = NODES[n.type], tier = d.tool ? s.tools[d.tool] : 0;
     n.gone = d.back < 0 ? -1 : d.back;
+    n.dug = 0;
     if (n.type === 'debris') return discover(s);
     const got = {
       tree: { wood: 2 + tier }, oldtree: { hardwood: tier, wood: 3 }, rock: { stone: 2 + tier },
@@ -1475,7 +1483,7 @@ const RE = (() => {
   }
 
   function update(s, dt, move = { x: 0, y: 0 }, mateMove = { x: 0, y: 0 }) {
-    if (s.over || s.popups.length) return;
+    if (s.over || s.popups.length || s.paused) return;
     s.world = true;
     const was = clock(s.t);
     s.t += dt;
@@ -1573,6 +1581,11 @@ const RE = (() => {
     outfit: (s, i) => { if (outfitOk(i)) s.outfit = i; },
     ping: s => ping(s),
     ok: s => { s.popups.shift(); },
+    pause: (s, on) => { // 둘이면 둘 다 멈추고, 누구든 다시 시작한다
+      if (on === true && (s.over || s.popups.length)) return false;
+      s.paused = on === true;
+      return true;
+    },
     keep: s => keepGoing(s),
     chat: (s, text) => { // 둘이 할 때의 한 줄 말. 보낸 글은 믿지 않고 다듬는다
       if (!s.mate || typeof text !== 'string') return false;
@@ -1581,9 +1594,9 @@ const RE = (() => {
       return !!line;
     },
   };
-  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'keep', 'chat'];
+  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'keep', 'chat', 'pause'], WHILE_PAUSED = ['pause', 'chat'];
   function command(s, who, name, ...args) {
-    if (!Object.hasOwn(COMMANDS, name)) return false;
+    if (!Object.hasOwn(COMMANDS, name) || (s.paused && !WHILE_PAUSED.includes(name))) return false;
     return as(s, who, () => (s.down && !WHILE_DOWN.includes(name) ? false : COMMANDS[name](s, ...args)));
   }
 
@@ -1593,13 +1606,16 @@ const RE = (() => {
     ...pick(q, OWN), goal: null,
     action: q.action && { kind: q.action.kind, left: q.action.left, total: q.action.total, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
   });
-  const SHARED = ['t', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known'];
+  const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known'];
+  // 캐다 만 자원 [번호, 캔 비율]
+  const dugs = s => s.nodes.flatMap((n, i) => (n.dug && !n.gone ? [[i, Math.round(n.dug * 100) / 100]] : []));
   const snapshot = s => ({
     ...pick(s, SHARED), me: person(s, s.mate), mate: person(s, s),
     cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
     builds: s.builds.map(b => ({ type: b.type, tx: b.tx, ty: b.ty, hp: Math.ceil(b.hp), ...('fuel' in b ? { fuel: Math.ceil(b.fuel) } : {}), ...('stock' in b ? { stock: b.stock, half: b.half } : {}) })),
     mobs: s.mobs, extra: s.extra,
     gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.sign(n.gone)]] : [])),
+    dug: dugs(s),
     explored: packBits(s.explored),
   });
 
@@ -1624,6 +1640,10 @@ const RE = (() => {
       const gone = new Map(d.gone);
       s.nodes.forEach((n, i) => { n.gone = gone.get(i) || 0; });
     }
+    if (d.dug) {
+      const dug = new Map(d.dug);
+      s.nodes.forEach((n, i) => { n.dug = dug.get(i) || 0; });
+    }
     if (d.explored) s.explored = unpackBits(d.explored);
     if (d.mobs) {
       const old = new Map(s.mobs.map(m => [m.id, m]));
@@ -1644,7 +1664,7 @@ const RE = (() => {
     s.mobs.forEach(ease);
     if (s.mate) { ease(s.mate.player); s.mate.player.walk = s.mate.player.hw; s.mate.face = s.mate.player.hf; }
     if (p.hx === undefined) return;
-    const moving = !s.down && !s.over && !s.popups.length && (move.x || move.y || s.dash);
+    const moving = !s.down && !s.over && !s.paused && !s.popups.length && (move.x || move.y || s.dash);
     if (moving) {
       const { x, y } = s.dash || move;
       const step = (pace(s, s.dash ? DODGE.speed : 64) * dt) / Math.max(1, Math.hypot(x, y));
@@ -1668,8 +1688,9 @@ const RE = (() => {
 
   function save(s) {
     return JSON.stringify({
-      v: 4, seed: s.seed, ...pick(s, SAVED), ...(s.down ? { hp: 1 } : {}), cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
+      v: 4, seed: s.seed, map: s.map, ...pick(s, SAVED), ...(s.down ? { hp: 1 } : {}), cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
       gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.round(n.gone) || Math.sign(n.gone)]] : [])),
+      dug: dugs(s),
       explored: packBits(s.explored),
     });
   }
@@ -1678,7 +1699,7 @@ const RE = (() => {
     let d;
     try { d = JSON.parse(text); } catch { return null; }
     if (!d || d.v !== 4) return null; // 3 이전은 작은 지도라 이어 갈 수 없다
-    const s = create(d.seed);
+    const s = create(d.seed, d.map === 2 ? 2 : 1);
     const blank = s.inv;
     Object.assign(s, pick(d, SAVED));
     s.inv = { ...blank, ...s.inv }; // 예전 저장에 없는 물건은 0
@@ -1686,6 +1707,7 @@ const RE = (() => {
     Object.assign(s.bunker, d.bunker);
     for (const e of s.extra) addNode(s, e.type, e.tx, e.ty);
     for (const [i, gone] of d.gone) if (s.nodes[i]) s.nodes[i].gone = gone;
+    for (const [i, v] of d.dug || []) if (s.nodes[i]) s.nodes[i].dug = v;
     s.explored = unpackBits(d.explored);
     s.grid = new Map(s.builds.map(b => [key(b.tx, b.ty), b]));
     return s;

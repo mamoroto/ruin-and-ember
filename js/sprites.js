@@ -1,5 +1,5 @@
 'use strict';
-// 모든 그림은 코드로 만든다 (외부 에셋 없음). 광원은 항상 왼쪽 위.
+// 아이콘·발견 카드·안개 무늬. 세상 그림은 world.js, 사람은 art.js (외부 에셋 없음)
 const ART = (() => {
   const PAL = {
     k: '#1b1318', s: '#f4c7a1', S: '#d4956f', h: '#5a322a', H: '#94533a',
@@ -19,7 +19,6 @@ const ART = (() => {
     return c;
   };
   const pen = g => (color, x, y, w = 1, h = 1) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rnd = (x, y, seed = 0) => {
     let v = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041)) | 0;
     v = Math.imul(v ^ (v >>> 13), 1274126177);
@@ -70,23 +69,6 @@ const ART = (() => {
     }
     return c;
   }
-  // 윗면에 눈을 얹은 사본
-  function snowcap(src) {
-    const solid = alphaOf(src);
-    return make(src.width, src.height, g => {
-      g.drawImage(src, 0, 0);
-      const px = pen(g);
-      for (let x = 0; x < src.width; x++) {
-        for (let y = 0; y < src.height; y++) {
-          if (!solid(x, y) || solid(x, y - 1)) continue;
-          const depth = 2 + ((rnd(x, y, 9) * 3) | 0);
-          for (let k = 0; k < depth && solid(x, y + k); k++) px(k < depth - 1 ? '#f4f8fb' : '#b9cddf', x, y + k);
-        }
-      }
-    });
-  }
-  // 월드 물체: [여름, 눈], ax·ay = 발밑 기준점
-  const obj = (img, ax, ay, snow = snowcap(img)) => [{ img, ax, ay }, { img: snow, ax, ay }];
   const spr = (rows, width = 16, over = {}) => make(width, rows.length, g => {
     const px = pen(g);
     rows.forEach((row, y) => [...row].forEach((ch, x) => {
@@ -96,533 +78,7 @@ const ART = (() => {
   });
   const icon = (rows, over) => make(16, 16, g => g.drawImage(spr(rows, 16, over), 0, (16 - rows.length) >> 1));
 
-  // ── 나무 ──
-  const LEAF = ['#142c30', '#1d4638', '#2b6440', '#448a47', '#6ab251', '#a6d668'];
-  const PINE = ['#11232c', '#18373a', '#234f45', '#346b4b', '#508e55', '#7fb568'];
-  const FROST = ['#223c47', '#38585f', '#5b7b83', '#93b0bd', '#cfe0e9', '#ffffff'];
-  const tone = (pal, v) => pal[clamp(Math.floor(v * pal.length), 0, pal.length - 1)];
-
-  // 원들의 합집합에 명암. 뒤에 적은 원이 앞에 온다.
-  const leaves = (circles, pal, seed) => (x, y) => {
-    for (let i = circles.length - 1; i >= 0; i--) {
-      const [cx, cy, r] = circles[i];
-      const dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - cy) / r;
-      if (dx * dx + dy * dy + (rnd(x, y, seed) - 0.5) * 0.3 > 1) continue;
-      return tone(pal, 0.5 - dx * 0.24 - dy * 0.36 + (noise(x, y, 2.6, seed + i) - 0.5) * 0.7);
-    }
-    return null;
-  };
-  const trunk = (x, y, cx, top, bottom, half) => {
-    if (y < top || y > bottom) return null;
-    const flare = Math.max(0, y - bottom + 3);
-    const left = cx - half - flare, right = cx + half + flare;
-    if (x < left || x >= right) return null;
-    if (y < top + 6) return '#3b241f'; // 잎 그늘
-    const t = (x - left) / (right - left);
-    return rnd(x, y >> 2, 4) < 0.18 ? '#4a2e25' : t < 0.34 ? '#a5714a' : t < 0.67 ? '#7c4e31' : '#573527';
-  };
-  const oak = (circles, pal, seed) => {
-    const leaf = leaves(circles, pal, seed);
-    return outline(paint(32, 42, (x, y) => leaf(x, y) || trunk(x, y, 16, 23, 39, 3)));
-  };
-  const TIERS = [[2, 15, 8], [9, 23, 10.5], [16, 31, 13], [23, 37, 14.5]]; // 꼭대기, 밑, 반폭
-  const pine = (pal, seed) => outline(paint(32, 44, (x, y) => {
-    for (let i = 0; i < TIERS.length; i++) {
-      const [top, base, wide] = TIERS[i];
-      if (y < top || y > base) continue;
-      const half = (wide * (y - top + 1)) / (base - top + 1) + (rnd(x >> 1, y >> 1, seed) - 0.5) * 2.4;
-      const dx = x + 0.5 - 16;
-      if (Math.abs(dx) > half) continue;
-      const under = i && y < TIERS[i - 1][1] + 3 ? 0.3 : 0;
-      return tone(pal, 0.6 - (dx / wide) * 0.36 + (noise(x, y, 2.2, seed) - 0.5) * 0.55 - under - (y >= base - 1 ? 0.2 : 0));
-    }
-    return trunk(x, y, 16, 31, 41, 2);
-  }));
-  const OAK_A = [[9, 19, 7.5], [23, 19, 7.5], [16, 11, 9.5], [11, 14, 7], [21, 13, 7], [16, 21, 8.5]];
-  const OAK_B = [[16, 10, 8], [8, 20, 7], [24, 18, 7], [19, 15, 9], [12, 16, 8], [17, 23, 7]];
-  const trees = [
-    obj(oak(OAK_A, LEAF, 3), 16, 40, oak(OAK_A, FROST, 3)),
-    obj(pine(PINE, 11), 16, 42, pine(FROST, 11)),
-    obj(oak(OAK_B, LEAF, 27), 16, 40, oak(OAK_B, FROST, 27)),
-    obj(pine(PINE, 43), 16, 42, pine(FROST, 43)),
-  ];
-  const stumps = obj(outline(paint(16, 14, (x, y) => {
-    const dx = (x + 0.5 - 8) / 6, dy = (y + 0.5 - 5) / 3.2, d = dx * dx + dy * dy;
-    if (d <= 1) return d > 0.72 ? '#6e4a31' : Math.floor(Math.sqrt(d) * 5) % 2 ? '#b98a56' : '#d9ac72';
-    const root = Math.max(0, y - 9);
-    if (y >= 5 && y <= 11 && x >= 2 - root && x < 14 + root) return x < 6 ? '#8b5c3c' : x < 11 ? '#6e4531' : '#4a2e25';
-    return null;
-  })), 8, 12);
-
-  // ── 바위 ──
-  const STONE = ['#2a2f43', '#424b64', '#626e87', '#8793aa', '#aebaca', '#dee5ee'];
-  const boulder = (lumps, moss, seed) => outline(paint(24, 20, (x, y) => {
-    for (let i = lumps.length - 1; i >= 0; i--) {
-      const [cx, cy, rx, ry] = lumps[i];
-      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
-      if (dx * dx + dy * dy > 1 || y > 17) continue;
-      if (moss && dy < -0.2 && noise(x, y, 3, seed + 2) > 0.52) return dy < -0.55 ? '#8fbf5a' : '#4f8a45';
-      if (rnd(x, y, seed + 1) < 0.035) return STONE[1];
-      return tone(STONE, 0.52 - dx * 0.26 - dy * 0.4 + (noise(x, y, 4.5, seed) - 0.5) * 0.75);
-    }
-    return null;
-  }));
-  const rocks = [
-    obj(boulder([[11, 11, 9, 7.5], [17, 14, 5.5, 4.5]], false, 5), 12, 17),
-    obj(boulder([[14, 10, 7, 8], [8, 13, 6, 5]], true, 15), 12, 17),
-    obj(boulder([[12, 12, 9.5, 6], [7, 14, 4, 3.5]], true, 25), 12, 17),
-  ];
-  const rubble = obj(boulder([[6, 16, 3, 1.8], [10, 13.5, 2, 1.4], [13, 16.5, 3.5, 1.7], [17, 14, 1.6, 1.2], [19, 16.5, 2.4, 1.5]], false, 35), 12, 17);
-
-  // ── 덤불: [변형][눈][빈 덤불] ──
-  function bushArt(seed, pal, berries) {
-    const leaf = leaves([[7, 11, 6], [17, 11, 6], [12, 8, 7], [12, 13, 6]], pal, seed);
-    const c = paint(24, 20, (x, y) => (y < 18 ? leaf(x, y) : null));
-    if (berries) {
-      const px = pen(c.getContext('2d'));
-      for (const [x, y] of [[5, 10], [11, 4], [17, 7], [9, 12], [15, 13], [19, 12]]) {
-        px('#6e1a36', x, y, 3, 3);
-        px('#e0404f', x, y, 2, 2);
-        px('#ffc0b0', x, y);
-      }
-    }
-    return outline(c);
-  }
-  const bushes = [7, 17].map(seed => [LEAF, FROST].map(pal => [true, false].map(full => ({ img: bushArt(seed, pal, full), ax: 12, ay: 17 }))));
-
-  // ── 잔해 ──
-  const wreck = draw => obj(outline(make(28, 22, g => draw(pen(g)))), 14, 18);
-  const debris = [
-    wreck(px => { // 부서진 상자
-      px('#6e4a31', 2, 16, 13, 4); px('#cda264', 2, 16, 13, 1);
-      px('#96703f', 10, 6, 14, 13); px('#cda264', 10, 6, 14, 2); px('#6e4a31', 10, 17, 14, 2);
-      px('#6e4a31', 10, 6, 2, 13); px('#6e4a31', 22, 6, 2, 13);
-      for (let i = 0; i < 10; i++) px('#cda264', 12 + i, 15 - Math.round(i * 0.7), 2, 2);
-      for (const [x, y] of [[10, 7], [23, 7], [10, 17], [23, 17]]) px('#dee5ee', x, y);
-      px('#96703f', 4, 12, 3, 5);
-    }),
-    wreck(px => { // 녹슨 드럼통
-      for (let x = 0; x < 13; x++) {
-        const edge = x === 0 || x === 12 ? 1 : 0;
-        px(x < 3 ? '#a85a3c' : x < 8 ? '#86432f' : '#5c2d28', 8 + x, 5 + edge, 1, 14 - edge * 2);
-      }
-      px('#c8784a', 9, 4, 11, 2); px('#3a1e1e', 11, 4, 7, 1);
-      for (const y of [8, 15]) { px('#7a869f', 8, y, 13, 2); px('#bcc6d5', 8, y, 4, 1); }
-      px('#ef7d35', 17, 11, 2, 3); px('#c2432e', 11, 12, 3, 2);
-      px('#6e4a31', 1, 18, 9, 2); px('#96703f', 19, 19, 8, 2);
-    }),
-    wreck(px => { // 수레바퀴
-      for (let a = 0; a < Math.PI * 2; a += 0.12) px('#96703f', Math.round(11 + Math.cos(a) * 8), Math.round(11 + Math.sin(a) * 7), 2, 2);
-      for (let k = 0; k < 6; k++) {
-        for (let i = 1; i < 7; i++) px('#6e4a31', Math.round(11.5 + Math.cos(k * 1.047) * i), Math.round(11.5 + Math.sin(k * 1.047) * i * 0.88));
-      }
-      px('#7a869f', 10, 10, 4, 4); px('#bcc6d5', 10, 10, 2, 1);
-      px('#6e4a31', 16, 17, 11, 3); px('#cda264', 16, 17, 11, 1);
-    }),
-  ];
-
-  // ── 주인공: 머리가 큰 꼬마 생존자 (20×22). 점퍼 · 배낭 · 짧은 목도리, 옷 색은 OUTFITS 로 갈아입는다 ──
-  const OUTFITS = [
-    { name: '남색 점퍼', c: '#4c5f86', C: '#374564', z: '#667aa3', h: '#3b2620', H: '#634332', p: '#5b5750', P: '#43403a' },
-    { name: '갈색 재킷', c: '#8c6449', C: '#684734', z: '#aa7f5f', h: '#241c1c', H: '#40322e', p: '#525d6c', P: '#3c4450' },
-    { name: '회색 점퍼', c: '#7d8291', C: '#5b606f', z: '#9ea3b2', h: '#4a2f22', H: '#74503a', p: '#46484f', P: '#323338' },
-  ];
-  const GEAR = {
-    r: '#b4494b', R: '#82303a', // 목도리
-    e: '#2b1b1a', q: '#f29a8e', a: '#8a6a45', A: '#644a30', d: '#5a3f2a', n: '#6a452c', N: '#43291c',
-  };
-  const FRONT = [
-    '....................', '.........kk.........', '......kkkHHkkk......', '....kkHHHHHHHHkk....',
-    '...kHHHHHhhHHHHHk...', '..kHHHhhHHHHhhHHHk..', '..kHHheeshhseeshHk..', '..kHhswessssweshHk..',
-    '..khsseesssseesshk..', '..ksqqsssSSsssqqsk..', '...kssssssssssssk...', '....kkSSssssSSkk....',
-    '.....krrrrrrrrk.....', '....kzcCrrrRCcCk....', '....kzcCccrrCcCk....', '....kzcCccccCcCk....',
-    '....kssCCCCCCssk....', '.....kkppppPPkk.....',
-  ];
-  const BACK = [
-    '....................', '.........kk.........', '......kkkHHkkk......', '....kkHHHHHHHHkk....',
-    '...kHHHHHHHHHHHHk...', '..kHHHHHHHHHHHHHHk..', '..kHHHHHHHHHHHhhHk..', '..kHHHHHHHHHHhhhHk..',
-    '..kHHHHHHHHHHhhhHk..', '..kshHHHHHHHHhhhsk..', '...khhHHHHHHhhhhk...', '....kkhhhhhhhhkk....',
-    '.....krrrrrrRRk.....', '....kzcAaaaaAcCk....', '....kzcaaaaaAcCk....', '....kzcaddddAcCk....',
-    '....kssaaaaAAssk....', '.....kkppppPPkk.....',
-  ];
-  const SIDE = [
-    '....................', '..........kk........', '.......kkkHHkk......', '.....kkHHHHHHHkk....',
-    '....kHHHHHHhhHHHk...', '...kHHHHHHHHHhhHHk..', '...kHHHHHHhhsseeHk..', '...kHHHHhssssswesk..',
-    '...kHHhSsssssseesk..', '...khhsssssssSqqsk..', '....kkssssssssssk...', '......kkSssssSkk....',
-    '......krrrrrrk......', '....kaakzccrrRk.....', '....kaaAzccCcck.....', '....kaAAzcCCcck.....',
-    '....kkkkCCsscCk.....', '.......kppppPk......',
-  ];
-  const LEGS = [ // 서기, 왼발 들기, 오른발 들기
-    ['......kppkkPPk......', '......kppkkPPk......', '.....knnnkkNNNk.....', '.....kkkkkkkkkk.....'],
-    ['......kppkkPPk......', '.....knnnkkPPk......', '.....kkkkkkNNNk.....', '..........kkkkk.....'],
-    ['......kppkkPPk......', '......kppkkNNNk.....', '.....knnnkkkkkk.....', '.....kkkkk..........'],
-  ];
-  const SIDE_LEGS = [ // 서기, 큰 걸음, 발 모으기
-    ['.......kppPPk.......', '.......kppPPk.......', '.......knnNNk.......', '.......kkkkkkk......'],
-    ['......kppppPPk......', '.....kppk..kPPk.....', '.....knnk..kNNNk....', '.....kkkk..kkkkk....'],
-    ['.......kppPPk.......', '......knnkPPk.......', '......kkkkNNk.......', '.........kkkk.......'],
-  ];
-  // 여자: 리본으로 높게 묶은 포니테일 · 짧은 코트 · 치마 · 타이츠. 옷 색은 OUTFITS_F 로 갈아입는다
-  const OUTFITS_F = [
-    { name: '코랄 코트', c: '#dd6f6c', C: '#b04c55', z: '#f49a8c', h: '#4a2a26', H: '#7a4636', j: '#bd7f57', p: '#474d74', P: '#33385a', x: '#6a4a58', X: '#503845', u: '#ffd25e', U: '#cc922a' },
-    { name: '크림 니트', c: '#e6d8ba', C: '#bba786', z: '#fbf3df', h: '#2b1d22', H: '#56363a', j: '#93615a', p: '#94496d', P: '#6c3252', x: '#463b4a', X: '#342c38', u: '#e0606c', U: '#a93e4e' },
-    { name: '민트 점퍼', c: '#6fbca7', C: '#478b7d', z: '#9fe0ca', h: '#74431f', H: '#b06c32', j: '#e8ae62', p: '#5877a8', P: '#40588a', x: '#524c5c', X: '#3d3846', u: '#f58ea0', U: '#c05c74' },
-  ];
-  const GEAR_F = { m: '#c94f5e', n: '#8c5737', N: '#633c27' };
-  const FRONT_F = [
-    '..............kk....', '.............kuuk...', '......kkkkkkkUuuHk..', '....kkHHjjHHHHUHHHk.',
-    '...kHHjjHHHHHHHkHHk.', '..kHHHHhHHHHhHHHkHk.', '..kHHhsshhsshshHkHk.', '..kHheeesssseeehkHk.',
-    '..kHhswessssweshkHk.', '..kHhseesssseeshkhk.', '..kHqqsssmmsssqqkk..', '...kHkSssssssSkk....',
-    '.....kkcwwwwckk.....', '....kzcCwuuwCcCk....', '....kzcCccccCcCk....', '....kssddyyddssk....',
-    '.....kpppppPPPk.....', '....kppppppPPPPk....',
-  ];
-  const BACK_F = [
-    '........kkkk........', '.......kuuuuk.......', '.....kkkUUUUkkk.....', '....kHHHHuuHHHHk....',
-    '...kHHHkHHHHkHHHk...', '..kHHHHkHjjHkHHHHk..', '..kHHHkHHjjHHkHHHk..', '..kHHHkHHHHHHkHHHk..',
-    '..kHHHkHHHHHhkHHHk..', '..khHHkHHHHhhkHHhk..', '..kshhhkHHhhkhhhsk..', '...kkkhhkhhkhhkkk...',
-    '.....kccckkccCk.....', '....kzcCckkcCcCk....', '....kzcCccccCcCk....', '....kssddddddssk....',
-    '.....kpppppPPPk.....', '....kppppppPPPPk....',
-  ];
-  const SIDE_F = [
-    '....................', '.....kkk............', '....kHHkukkkkk......', '...kHHHkuUHHHHkk....',
-    '..kHHHkkHHHjjHHHk...', '..kHHk.kHHHHHhhHHk..', '..kHhk.kHHhhsshsHk..', '..kHhk.kHhssseeesk..',
-    '..khk..kHhssswessk..', '..khk..khSssseessk..', '...k...kkssssqqssk..', '........kksssssmk...',
-    '.......kkcwwsckk....', '......kzccCwwck.....', '......kzcCcccck.....', '......kddsscddk.....',
-    '......kpppppPPk.....', '.....kppppppPPPk....',
-  ];
-  const BODIES = { 남: [FRONT, BACK, SIDE], 여: [FRONT_F, BACK_F, SIDE_F] };
-  const WEAR = [...OUTFITS.map(o => ({ ...o, sex: '남' })), ...OUTFITS_F.map(o => ({ ...o, sex: '여' }))]; // 0~2 남, 3~5 여
-
-  const HERO_W = 20, HERO_H = 22;
-  const tights = rows => rows.map(r => r.replace(/p/g, 'x').replace(/P/g, 'X')); // 여자 다리는 타이츠 색
-  function hero(outfit) {
-    const female = outfit.sex === '여';
-    const pal = { ...GEAR, ...(female && GEAR_F), ...outfit };
-    const [FRONT, BACK, SIDE] = BODIES[outfit.sex];
-    const frame = (body, legs) => spr([...body, ...(female ? tights(legs) : legs)], HERO_W, pal);
-    const breathe = c => make(HERO_W, HERO_H, g => { // 윗몸만 1px 내려앉는다
-      g.drawImage(c, 0, 0, HERO_W, 18, 0, 1, HERO_W, 18);
-      g.drawImage(c, 0, 19, HERO_W, 3, 0, 19, HERO_W, 3);
-    });
-    const swap = rows => rows.map(r => r.replace(/[pPnN]/g, ch => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase())));
-    const front = body => {
-      const still = frame(body, LEGS[0]);
-      return { walk: [frame(body, LEGS[1]), still, frame(body, LEGS[2]), still], idle: [still, breathe(still)] };
-    };
-    const still = frame(SIDE, SIDE_LEGS[0]), pass = frame(SIDE, SIDE_LEGS[2]);
-    const side = { walk: [frame(SIDE, SIDE_LEGS[1]), pass, frame(SIDE, swap(SIDE_LEGS[1])), pass], idle: [still, breathe(still)] };
-    const shut = FRONT.map((row, i) => (i >= (female ? 7 : 6) && i < (female ? 9 : 8) ? row.replace(/[ew]/g, 's') : row)); // 눈 깜빡임: 아랫줄만 남긴다
-    return { down: front(FRONT), up: front(BACK), side, blink: frame(shut, LEGS[0]) };
-  }
-  const player = WEAR.map(hero);
-
-  // ── 휘두르는 손·도구 3프레임 (회전축 18,20 / 오른쪽 향) ──
   const METAL = [null, ['#b4bdcf', '#69728c'], ['#eef4ff', '#8793aa'], ['#c8f4ff', '#3fa0d8']];
-  const toolFrame = (angle, kind, tier) => outline(make(36, 36, g => {
-    const px = pen(g), dx = Math.cos(angle), dy = Math.sin(angle);
-    const at = (color, i, j) => px(color, Math.round(18 + dx * i - dy * j), Math.round(20 + dy * i + dx * j), 2, 2);
-    if (kind === 'hand') return at(PAL.s, 6, 0);
-    const [hi, lo] = METAL[tier];
-    const grip = tier === 3 ? '#3b4a6b' : tier === 2 ? '#7a4a2e' : '#96703f';
-    if (kind === 'sword' && tier > 1) {
-      for (let i = 3; i <= 5; i++) at(grip, i, 0);
-      for (let i = 7; i <= 15; i++) { at(lo, i, 1); at(hi, i, 0); }
-      at(hi, 16, 0);
-      for (let j = -3; j <= 3; j++) at('#ffd25e', 6, j);
-      return;
-    }
-    const length = kind === 'sword' ? 13 : 11;
-    for (let i = 2; i <= length; i++) at(i < 6 ? grip : '#cda264', i, 0);
-    if (kind === 'sword') { // 돌창
-      for (let i = 13; i <= 16; i++) for (let j = i < 15 ? -1 : 0; j <= (i < 15 ? 1 : 0); j++) at(j > 0 ? lo : hi, i, j);
-      return;
-    }
-    if (kind === 'pick') {
-      for (let j = -6; j <= 6; j++) at(j < 0 ? hi : lo, 11 - ((j * j) >> 3), j);
-      return;
-    }
-    for (let i = 8; i <= 11; i++) for (let j = kind === 'hammer' ? -3 : 1; j <= 4; j++) at(j > 2 ? hi : lo, i, j);
-  }));
-  const ARC = [-2.1, -0.9, 0.45];
-  const arcs = (kind, tier = 1) => ARC.map(a => toolFrame(a, kind, tier));
-  const swing = { hand: arcs('hand'), hammer: arcs('hammer', 2) };
-  for (const kind of ['axe', 'pick', 'sword']) swing[kind] = [null, arcs(kind, 1), arcs(kind, 2), arcs(kind, 3)];
-
-  // ── 늑대 (24×15) ──
-  const BEAST = [
-    '.................k...k..', '................kdk.kdk.', '................kddkddk.', '...............kddddddk.',
-    'kk............kddddrkdkk', 'kak..........kdddddddddk', 'kdak..kkkkkkkddddwwwkkk.', '.kdakkDDDDDDddddwwk.....',
-    '..kddDDDDDDddddddk......', '...kddddddddddddak......', '....kdddddddddaak.......', '....kddaaaaaaddk........',
-  ];
-  const wolf = [
-    spr([...BEAST, '...kddk.kdk..kdkkdk.....', '...kdk..kdk...kdkkdk....', '...kkk..kkk...kkk.kkk...'], 24),
-    spr([...BEAST, '....kdk.kddk.kdk.kdk....', '....kdk..kdk.kdk.kdk....', '....kkk..kkk.kkk.kkk....'], 24),
-  ];
-  const wolfEye = { x: 19, y: 4 };
-
-  // ── 모닥불 8프레임 (20×24) ──
-  const fire = Array.from({ length: 8 }, (_, f) => make(20, 24, g => {
-    const px = pen(g);
-    for (let k = 0; k < 9; k++) { // 돌 테두리
-      const x = Math.round(9 + Math.cos(k * 0.698) * 8), y = Math.round(18.5 + Math.sin(k * 0.698) * 3.5);
-      px(PAL.k, x - 1, y - 1, 4, 4);
-      px('#7a869f', x, y, 2, 2);
-      px('#bcc6d5', x, y);
-    }
-    for (let i = 0; i < 11; i++) { // 엇갈린 장작
-      px('#6e4a31', 5 + i, 15 + Math.round(i * 0.35), 2, 2);
-      px('#452c24', 5 + i, 19 - Math.round(i * 0.35), 2, 2);
-    }
-    g.drawImage(paint(20, 24, (x, y) => {
-      const h = (18 - y) / 15;
-      if (h < 0 || h > 1) return null;
-      const half = 5.6 * (1 - h ** 1.5) * (0.7 + noise(x * 1.3, y + f * 7, 3, 41) * 0.65);
-      const d = Math.abs(x + 0.5 - (10 + Math.sin(f * 0.8 + h * 5) * h * 2.4)) / half;
-      if (d > 1) return h > 0.65 && Math.abs(x - 10) < 4 && rnd(x, y + f * 31, 43) < 0.04 ? '#ffd25e' : null;
-      return d < 0.35 && h < 0.4 ? '#fff3b0' : d < 0.65 && h < 0.65 ? '#ffd25e' : d < 0.85 ? '#ef7d35' : '#c2432e';
-    }), 0, 0);
-  }));
-
-  // ── 오두막 64×64, 단계 1~4 ──
-  const WOOD_OLD = ['#8d6c55', '#6b4b3b', '#432e28'];
-  const WOOD = ['#c98d57', '#9d6641', '#63402c'];
-  const WOOD_DARK = ['#9d7d67', '#765847', '#47342d'];
-  function cabinArt(stage) {
-    return outline(make(64, 64, g => {
-      const px = pen(g);
-      const logs = (x, y, w, h, pal) => {
-        for (let i = 0; i < h; i++) {
-          for (let k = 0; k < w; k++) {
-            const band = (y + i) % 5;
-            const grain = band > 0 && band < 4 && rnd((x + k) >> 2, y + i, 5) < 0.14;
-            px(band === 0 ? pal[0] : band === 4 || grain ? pal[2] : pal[1], x + k, y + i);
-          }
-        }
-      };
-      const logEnds = (x, y, h, pal) => {
-        for (let i = y; i + 4 <= y + h; i += 5) {
-          px(PAL.k, x, i, 5, 5);
-          px(pal[1], x + 1, i + 1, 3, 3);
-          px(pal[0], x + 2, i + 2);
-        }
-      };
-      const ragged = (x, bottom, w, min, max, pal, seed) => { // 부서진 벽
-        for (let k = 0; k < w; k++) {
-          const h = Math.round(min + rnd((x + k) >> 1, seed, 6) * (max - min));
-          logs(x + k, bottom - h, 1, h, pal);
-          px(pal[0], x + k, bottom - h);
-        }
-      };
-      const masonry = (x, y, w, h) => {
-        px('#2d3248', x, y, w, h);
-        for (let row = 0; row * 5 < h; row++) {
-          for (let i = -(row % 2) * 4; i < w; i += 8) {
-            const left = Math.max(0, i), width = Math.min(w, i + 7) - left;
-            if (width <= 0) continue;
-            px(rnd(i, row, 8) < 0.5 ? '#7a869f' : '#69738e', x + left, y + row * 5, width, Math.min(4, h - row * 5));
-            px('#bcc6d5', x + left, y + row * 5, width, 1);
-          }
-        }
-      };
-      // 사다리꼴 지붕. pal = [밝음, 중간, 어두움, 틈]
-      const roof = (top, bottom, half0, half1, pal, thatch) => {
-        for (let y = top; y <= bottom; y++) {
-          const half = Math.round(half0 + ((half1 - half0) * (y - top)) / (bottom - top));
-          for (let x = 32 - half; x < 32 + half; x++) {
-            const row = Math.floor((y - top) / 4), line = (y - top) % 4;
-            let color;
-            if (thatch) color = pal[Math.min(3, ((rnd(x, (y + (x & 1) * 2) >> 2, 12) * 3) | 0) + ((y - top) % 7 === 6 ? 1 : 0))];
-            else if (line === 3 || (x + row * 3) % 6 === 0) color = pal[3];
-            else color = line === 0 ? pal[0] : x > 32 + half * 0.2 ? pal[2] : pal[1];
-            px(color, x, y);
-          }
-          px(pal[3], 32 - half, y);
-          px(pal[3], 31 + half, y);
-        }
-        px(pal[0], 32 - half0, top, half0 * 2, 2);
-        if (thatch) for (let x = 32 - half1; x < 32 + half1; x++) px(pal[1], x, bottom + 1, 1, 1 + ((rnd(x, 3, 13) * 3) | 0));
-        else px(pal[3], 32 - half1, bottom + 1, half1 * 2, 2);
-      };
-
-      if (stage === 1) {
-        px('#4b3629', 12, 38, 40, 22); // 드러난 마루
-        for (let x = 12; x < 52; x += 5) px('#36261f', x, 38, 1, 22);
-        for (let y = 38; y < 60; y++) {
-          for (let x = 12; x < 52; x++) {
-            const n = noise(x, y, 5, 61);
-            if (n > 0.66) px(n > 0.75 ? '#4f8a45' : '#3a6b3c', x, y);
-            else if (n < 0.22) px('#241a18', x, y);
-          }
-        }
-        ragged(12, 41, 14, 6, 17, WOOD_OLD, 1);
-        ragged(30, 41, 12, 3, 13, WOOD_OLD, 2);
-        masonry(43, 22, 10, 22); // 무너진 굴뚝
-        for (let k = 0; k < 10; k++) g.clearRect(43 + k, 22, 1, (rnd(k >> 1, 2, 16) * 9) | 0);
-        ragged(8, 61, 6, 10, 28, WOOD_OLD, 3);
-        logEnds(5, 45, 16, WOOD_OLD);
-        ragged(51, 61, 6, 5, 18, WOOD_OLD, 4);
-        ragged(16, 62, 13, 2, 8, WOOD_OLD, 5);
-        for (let i = 0; i < 30; i++) { // 쓰러진 들보
-          const y = 38 + Math.round(i * 0.5);
-          px(PAL.k, 18 + i, y, 2, 6);
-          px('#96703f', 18 + i, y + 1, 2, 2);
-          px('#6e4a31', 18 + i, y + 3, 2, 2);
-        }
-        for (const [x, y] of [[34, 56], [39, 58], [20, 50], [45, 46], [30, 44], [56, 58]]) {
-          px(PAL.k, x - 1, y - 1, 6, 5);
-          px('#7a869f', x, y, 4, 3);
-          px('#bcc6d5', x, y, 3, 1);
-        }
-        px('#cda264', 39, 51, 10, 2);
-        px('#6e4a31', 39, 53, 10, 1);
-        return;
-      }
-
-      if (stage === 2) {
-        px('#33251f', 12, 36, 40, 24);
-        logs(12, 36, 40, 11, WOOD_OLD);
-        ragged(8, 61, 8, 19, 25, WOOD_OLD, 7);
-        logEnds(5, 41, 20, WOOD_OLD);
-        ragged(48, 61, 8, 17, 24, WOOD_OLD, 8);
-        logEnds(54, 41, 20, WOOD_OLD);
-        ragged(16, 61, 9, 6, 12, WOOD, 9); // 새로 쌓는 앞벽
-        for (const x of [25, 39]) {
-          px(PAL.k, x - 1, 34, 5, 28);
-          px('#96703f', x, 34, 3, 27);
-          px('#cda264', x, 34, 1, 27);
-        }
-        roof(14, 36, 12, 27, ['#cdbb62', '#a2964a', '#7b7338', '#585431'], true);
-        for (let y = 23; y < 30; y++) px('#2a1f1a', 18 + ((rnd(y, 1, 14) * 3) | 0), y, 6, 1); // 구멍
-        px(PAL.k, 35, 19, 14, 11); // 덧댄 천
-        px('#8a9bb0', 36, 20, 12, 9);
-        px('#aebaca', 36, 20, 12, 2);
-        px('#69738e', 36, 27, 12, 2);
-        for (let x = 37; x < 48; x += 3) { px(PAL.k, x, 21); px(PAL.k, x, 27); }
-        return;
-      }
-
-      const fort = stage === 4, wall = fort ? WOOD_DARK : WOOD;
-      logs(12, 34, 40, fort ? 19 : 27, wall);
-      logEnds(8, 35, fort ? 19 : 26, wall);
-      logEnds(51, 35, fort ? 19 : 26, wall);
-      if (fort) {
-        masonry(8, 52, 48, 10);
-        px('#4c556f', 12, 38, 40, 3);
-        px('#7a869f', 12, 38, 40, 1);
-        for (let x = 14; x < 51; x += 6) px('#dee5ee', x, 39);
-      }
-      masonry(42, fort ? 2 : 8, 9, 22); // 굴뚝
-      px('#4c556f', 41, fort ? 1 : 7, 11, 3);
-      if (fort) {
-        roof(10, 34, 14, 29, ['#8194c6', '#55679f', '#404f80', '#29345a'], false);
-        for (let x = 18; x < 46; x++) px('#f4f8fb', x, 9, 1, 2 + ((rnd(x, 2, 15) * 3) | 0));
-        px(PAL.k, 20, 0, 2, 10); // 깃발
-        px('#bb3f4c', 22, 1, 9, 5);
-        px('#e46c64', 22, 1, 9, 2);
-      } else roof(12, 34, 12, 28, ['#d9a564', '#ad7543', '#8b5a36', '#5c3a29'], false);
-
-      // 문
-      px(PAL.k, 25, 41, 14, 20);
-      px(fort ? '#69738e' : '#a5714a', 26, 42, 12, 18);
-      for (let x = 29; x < 38; x += 4) px(fort ? '#4c556f' : '#7c4e31', x, 42, 1, 18);
-      px(fort ? '#bcc6d5' : '#452c24', 26, 45, 12, 2);
-      px(fort ? '#bcc6d5' : '#452c24', 26, 54, 12, 2);
-      px('#ffd25e', 34, 50, 2, 2);
-      px('#7a869f', 24, 60, 16, 2);
-      // 불 켜진 창
-      for (const x of [13, 39]) {
-        px(PAL.k, x, 41, 12, 12);
-        px('#96703f', x + 1, 42, 10, 10);
-        px('#ffb347', x + 2, 43, 8, 8);
-        px('#ffe08a', x + 2, 43, 8, 5);
-        px('#fff3b0', x + 3, 44, 3, 2);
-        px('#6e4a31', x + 5, 43, 2, 8);
-        px('#6e4a31', x + 2, 46, 8, 2);
-        px('#cda264', x, 52, 12, 2);
-      }
-      if (fort) {
-        px(PAL.k, 56, 38, 7, 10); // 랜턴
-        px('#69738e', 57, 39, 5, 2);
-        px('#ffd25e', 57, 41, 5, 5);
-        px('#fff3b0', 58, 42, 2, 3);
-        for (const [x, y] of [[50, 57], [56, 57], [53, 52]]) { // 장작더미
-          px(PAL.k, x, y, 7, 6);
-          px('#9d6641', x + 1, y + 1, 5, 4);
-          px('#cda264', x + 2, y + 2, 3, 2);
-        }
-      }
-    }));
-  }
-  const cabin = [null, ...[1, 2, 3, 4].map(cabinArt)];
-  const cabinSnow = [null, ...cabin.slice(1).map(snowcap)];
-
-  // ── 숨겨진 지하 해치 (오두막 3단계부터 옆 바닥에) ──
-  const cellar = obj(outline(make(22, 18, g => {
-    const px = pen(g);
-    px('#4c556f', 1, 5, 20, 12);
-    px('#7a869f', 1, 5, 20, 11);
-    px('#bcc6d5', 1, 5, 20, 1);
-    px('#100c12', 4, 8, 14, 7);
-    px('#ef7d35', 5, 14, 12, 1);
-    px('#ffd25e', 8, 13, 6, 1);
-    px('#96703f', 8, 8, 1, 7);
-    px('#96703f', 13, 8, 1, 7);
-    for (const y of [9, 12]) px('#cda264', 9, y, 4, 1);
-    px('#96703f', 4, 1, 14, 5); // 젖혀 둔 뚜껑
-    px('#cda264', 4, 1, 14, 1);
-    px('#6e4a31', 4, 5, 14, 1);
-    for (const x of [8, 13]) px('#6e4a31', x, 2, 1, 3);
-    px('#dee5ee', 10, 3, 2, 1);
-  })), 11, 15);
-
-  // ── 벙커 해치 40×40: [열림][눈] ──
-  function bunkerArt(open) {
-    return outline(make(40, 40, g => {
-      const px = pen(g);
-      const disc = (color, cx, cy, rx, ry) => {
-        for (let dy = -ry; dy <= ry; dy++) {
-          const half = Math.round(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)));
-          px(color, cx - half, cy + dy, half * 2 + 1, 1);
-        }
-      };
-      px('#69738e', 2, 10, 36, 26); // 콘크리트 기단
-      px('#8793aa', 3, 9, 34, 25);
-      px('#aebaca', 3, 9, 34, 2);
-      for (let i = 0; i < 40; i++) px('#737f99', 4 + ((rnd(i, 1, 20) * 31) | 0), 12 + ((rnd(i, 2, 20) * 20) | 0), 2, 1);
-      for (let x = 2; x < 38; x++) for (let y = 34; y < 37; y++) px(((x + y) >> 2) % 2 ? '#ffd25e' : '#2d3248', x, y); // 경고 띠
-      for (let i = 0; i < 8; i++) { px('#4c556f', 4 + i, 14 + (i >> 1)); px('#4c556f', 30 + (i >> 1), 24 + i); }
-      disc(PAL.k, 20, 21, 15, 11);
-      disc('#4c556f', 20, 21, 14, 10);
-      disc('#7a869f', 20, 20, 13, 9);
-      disc(PAL.k, 20, 21, 11, 8);
-      if (open) {
-        disc('#0b0910', 20, 21, 10, 7);
-        for (let y = 17; y <= 27; y += 3) px('#ffd25e', 16, y, 9, 1);
-        px('#96703f', 16, 15, 1, 13);
-        px('#96703f', 24, 15, 1, 13);
-        disc(PAL.k, 20, 7, 12, 7);
-        disc('#7c4e31', 20, 7, 11, 6);
-        disc('#a85a3c', 20, 6, 9, 4);
-        disc('#4c556f', 20, 7, 4, 2);
-      } else {
-        disc('#86432f', 20, 21, 10, 7);
-        disc('#a85a3c', 20, 20, 9, 6);
-        for (let i = 0; i < 16; i++) px(rnd(i, 3, 21) < 0.5 ? '#ef7d35' : '#5c2d28', 13 + ((rnd(i, 4, 21) * 13) | 0), 16 + ((rnd(i, 5, 21) * 9) | 0), 2, 1);
-        for (let a = 0; a < 6.3; a += 0.15) px(PAL.k, Math.round(19.5 + Math.cos(a) * 6), Math.round(19.5 + Math.sin(a) * 4.4), 2, 2);
-        px('#bcc6d5', 14, 20, 13, 2);
-        px('#bcc6d5', 19, 16, 2, 10);
-        px('#dee5ee', 19, 19, 2, 2);
-      }
-      for (const [x, y] of [[7, 21], [31, 21], [20, 30]]) { px('#dee5ee', x, y, 2, 1); px(PAL.k, x, y + 1, 2, 1); }
-      for (let i = 0; i < 30; i++) { // 이끼
-        const left = i < 16;
-        const x = left ? 3 + ((rnd(i, 6, 22) * 7) | 0) : 29 + ((rnd(i, 7, 22) * 7) | 0);
-        const y = left ? 28 + ((rnd(i, 8, 22) * 6) | 0) : 9 + ((rnd(i, 9, 22) * 5) | 0);
-        px(rnd(i, 1, 23) < 0.5 ? '#4f8a45' : '#8fbf5a', x, y, 2, 1);
-      }
-    }));
-  }
-  const bunker = [obj(bunkerArt(false), 20, 30), obj(bunkerArt(true), 20, 30)];
 
   // ── 아이콘 16×16 (HUD·카드) ──
   const icons = {
@@ -674,120 +130,6 @@ const ART = (() => {
   });
   icons.cooked = icons.roast;
 
-  // ── 바닥: 지도가 커서 128px 조각으로 나눠 보이는 곳만 그린다 ──
-  const CHUNK = 128;
-  // 땅별 바닥색 [초원, 숲, 바위산, 늪, 모래땅] 과 눈 덮인 색
-  const SOIL = [
-    ['#2f5b3d', '#376942', '#407646', '#4c8549'],
-    ['#1d3f30', '#234a35', '#2a5539', '#336040'],
-    ['#55585f', '#61646a', '#6d7075', '#7a7d80'],
-    ['#2b3e35', '#34482f', '#3e5233', '#495d39'],
-    ['#a48b5b', '#b39a68', '#c0a875', '#ccb683'],
-  ];
-  const SNOW = ['#b2c5d8', '#c2d3e2', '#d2e0eb', '#e2ecf4'];
-  const FLOWERS = ['#f3edda', '#ffd25e', '#e88bb4', '#8fb8ff'];
-
-  // 땅마다 다른 바닥 장식. kind 는 0~1 난수
-  function deco(px, land, snowy, x, y, kind, n) {
-    const tuft = () => {
-      const hi = snowy ? '#9fb2a8' : land === 1 ? '#4f8a48' : land === 3 ? '#7d8f46' : '#69a352', lo = snowy ? '#7d938f' : land === 3 ? '#26331f' : '#27502f';
-      px(lo, x, y - 2, 1, 3); px(hi, x + 2, y - 4, 1, 5); px(lo, x + 4, y - 2, 1, 3); px(hi, x + 5, y - 3); px(lo, x, y + 1, 5, 1);
-    };
-    const gravel = () => { px(snowy ? '#69738e' : land === 4 ? '#7d6a48' : '#2a4030', x, y + 2, 4, 1); px('#8793aa', x, y, 4, 2); px('#c6d0dc', x, y, 2, 1); };
-    const mushroom = () => { px('#bb3f4c', x, y, 5, 2); px('#bb3f4c', x + 1, y - 1, 3, 1); px('#f3edda', x + 1, y); px('#f3edda', x + 3, y + 1); px('#f3edda', x + 2, y + 2, 1, 2); };
-    const litter = () => { px(kind < 0.93 ? '#a8753a' : '#6e4a31', x, y, 3, 1); px('#c8923f', x + 1, y + 1, 2, 1); };
-    if (snowy) {
-      if (land !== 4 && kind < 0.42) tuft(); else if (kind < 0.6) gravel(); else if (kind > 0.86) px('#ffffff', x, y, 3, 1);
-    } else if (land === 1) { // 숲: 풀과 버섯, 낙엽
-      if (kind < 0.42) tuft(); else if (kind < 0.55) mushroom(); else litter();
-    } else if (land === 2) { // 바위산: 자갈과 갈라진 틈
-      if (kind < 0.45) gravel();
-      else if (kind < 0.72) { px('#3f4147', x, y, 4, 1); px('#3f4147', x + 3, y + 1, 3, 1); px('#8a8d90', x, y + 1, 3, 1); }
-      else if (kind > 0.93) tuft();
-    } else if (land === 3) { // 늪: 갈색 풀, 검은 웅덩이, 연잎
-      if (kind < 0.4) tuft();
-      else if (kind < 0.62) { px('#1b2c2b', x, y, 7, 3); px('#1b2c2b', x + 1, y - 1, 5, 5); px('#3c5a58', x + 1, y, 3, 1); }
-      else if (kind < 0.72) { px('#5f9c4a', x, y, 4, 3); px('#8fbf5a', x, y, 3, 1); px('#1b2c2b', x + 2, y + 1, 2, 1); }
-      else if (kind > 0.9) litter();
-    } else if (land === 4) { // 모래땅: 바람 무늬와 잔돌
-      if (kind < 0.34) { px('#d9c692', x, y, 6, 1); px('#d9c692', x + 5, y - 1, 3, 1); px('#8f7a4e', x, y + 1, 5, 1); }
-      else if (kind < 0.45) gravel();
-      else if (kind > 0.95) { px('#e8dfc6', x, y, 5, 1); px('#e8dfc6', x, y - 1, 1, 3); px('#e8dfc6', x + 4, y - 1, 1, 3); }
-    } else if (kind < 0.56) tuft();
-    else if (kind < 0.69) gravel();
-    else if (kind < 0.83) { // 들꽃
-      const c = FLOWERS[(rnd(n, 4, 50) * 4) | 0];
-      px('#2b5c36', x + 1, y + 2, 1, 2); px(c, x, y + 1, 3, 1); px(c, x + 1, y, 1, 3); px('#ef7d35', x + 1, y + 1);
-    } else if (kind < 0.855) mushroom();
-    else litter();
-  }
-
-  function ground(s, snowy, cx, cy) {
-    const SIZE = RE.SIZE, M = RE.MAP, T = RE.TILE, ox = cx * CHUNK, oy = cy * CHUNK;
-    const DIRT = snowy ? ['#8c8d99', '#a2a3ae'] : ['#66503b', '#796045'];
-    const sites = [s.cabin, s.bunker].map(r => ({ x: r.x + r.w / 2, y: r.y + r.h * 0.7, r: r.w * 0.85 }));
-    const RIVER = snowy ? ['#7fa9c6', '#93bcd5', '#aacee2', '#e6f4fb'] : ['#1f4766', '#2a5f80', '#397d94', '#a4d8da'];
-    const SAND = snowy ? ['#c3cfda', '#d5dee7'] : ['#8d7c55', '#ab9a6c'];
-    const inTile = v => clamp((v / T) | 0, 0, M - 1);
-    const tileAt = (x, y) => s.water[inTile(y) * M + inTile(x)];
-    const landAt = (x, y) => s.biome[inTile(y) * M + inTile(x)];
-    const at = (tx, ty) => (s.water[clamp(ty, 0, M - 1) * M + clamp(tx, 0, M - 1)] ? 1 : 0);
-    const cover = (x, y) => { // 타일 경계를 부드럽게 만든 물의 비율
-      const gx = (x + 0.5) / T - 0.5, gy = (y + 0.5) / T - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
-      return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
-    };
-    const c = paint(CHUNK, CHUNK, (dx, dy) => {
-      const x = ox + dx, y = oy + dy;
-      const wob = noise(x, y, 11, 2), b = bayer(x, y) - 0.5;
-      const wet = cover(x, y) + (noise(x, y, 6, 81) - 0.5) * 0.28;
-      if (wet > 0.5) {
-        // 경계를 흔들어 네모난 여울이 되지 않게
-        const shoal = tileAt(x + Math.round((noise(x, y, 7, 85) - 0.5) * 22), y) === RE.FORD;
-        if (shoal && !snowy && landAt(x, y) === 3) return noise(x, y, 9, 86) + b * 0.3 > 0.55 ? '#3f5c4c' : '#355046'; // 늪의 얕은 물은 탁하게
-        if (shoal) { // 여울: 얕은 물과 디딤돌
-          const pebble = noise(x, y, 4, 83);
-          return pebble > 0.7 ? (noise(x, y - 1, 4, 83) > 0.66 ? '#8793aa' : '#c6d0dc') : RIVER[pebble < 0.3 ? 1 : 2];
-        }
-        const deep = wet + (noise(x, y, 18, 82) - 0.5) * 0.3 + b * 0.06;
-        return deep > 0.9 ? RIVER[0] : deep > 0.72 ? RIVER[1] : deep > 0.57 ? RIVER[2] : RIVER[3];
-      }
-      if (wet > 0.3) return SAND[noise(x, y, 4, 84) + b * 0.4 > 0.5 ? 1 : 0];
-      const land = landAt(x + (noise(x, y, 9, 11) - 0.5) * 18, y + (noise(x, y, 9, 12) - 0.5) * 18);
-      let bare = land === 2 || land === 4 ? 0 : noise(x, y, 56, 7) * 0.74 + noise(x, y, 13, 8) * 0.26; // 흙 드러난 곳
-      for (const q of sites) {
-        const ax = x - q.x, ay = (y - q.y) * 1.25, d2 = ax * ax + ay * ay;
-        if (d2 < q.r * q.r * 2.2) bare = Math.max(bare, 1.28 - (Math.sqrt(d2) / q.r) * 0.5 + (wob - 0.5) * 0.3);
-      }
-      if (bare + b * 0.07 > 0.7) return DIRT[noise(x, y, 5, 9) + b * 0.35 > 0.5 ? 1 : 0];
-      const t = noise(x, y, 44, 1) * 0.6 + wob * 0.4 + b * 0.09;
-      const i = t < 0.38 ? 0 : t < 0.52 ? 1 : t < 0.66 ? 2 : 3;
-      return (snowy ? SNOW : SOIL[land])[rnd(x, y, 3) < 0.03 ? Math.min(3, i + 1) : i];
-    });
-
-    const px = pen(c.getContext('2d'));
-    // 이웃 조각의 장식도 걸쳐 그려야 이음새가 안 보인다 (넘친 부분은 캔버스가 잘라낸다)
-    for (let ny = Math.max(0, cy - 1); ny <= cy + 1; ny++) {
-      for (let nx = Math.max(0, cx - 1); nx <= cx + 1; nx++) {
-        const seed = 50 + nx * 131 + ny * 7919;
-        for (let n = 0; n < 88; n++) {
-          const x = ((nx + rnd(n, 1, seed)) * CHUNK) | 0, y = ((ny + rnd(n, 2, seed)) * CHUNK) | 0;
-          if (x - ox < -8 || y - oy < -6 || x - ox > CHUNK || y - oy > CHUNK + 4 || x > SIZE - 8 || y > SIZE - 8 || cover(x + 3, y) > 0.2) continue;
-          deco(px, landAt(x, y), snowy, x - ox, y - oy, rnd(n, 3, seed), n);
-        }
-      }
-    }
-    // 거점 둘레의 폐허 흔적 (밟고 지나가는 바닥 장식)
-    sites.forEach((q, k) => {
-      for (let n = 0; n < 16; n++) {
-        const a = rnd(n, k, 70) * Math.PI * 2, d = q.r * (0.7 + rnd(n, k, 71) * 0.6);
-        const x = Math.round(q.x + Math.cos(a) * d) - ox, y = Math.round(q.y + Math.sin(a) * d * 0.7) - oy;
-        if (n % 2) { px('#4a382c', x, y + 2, 9, 1); px('#8a6a52', x, y, 9, 2); px('#b08a68', x, y, 9, 1); }
-        else { px('#3c3a40', x, y + 3, 5, 1); px('#7a869f', x, y, 5, 3); px('#bcc6d5', x, y, 3, 1); }
-      }
-    });
-    return c;
-  }
-
   // ── 안개 무늬 ──
   const FOG = ['#0e1122', '#13182d', '#1a2039', '#232c49'].map(rgb);
   const fogColor = (x, y) => {
@@ -795,9 +137,47 @@ const ART = (() => {
     return FOG[t < 0.4 ? 0 : t < 0.55 ? 1 : t < 0.7 ? 2 : 3];
   };
 
+  // ── 발견 카드에 쓰는 덩어리 ──
+  const art = (w, h, draw) => outline(make(w, h, g => draw(pen(g), g)));
+  const block = (px, x, y, w, h, [hi, mid, lo]) => { // 윗면이 밝은 덩어리
+    px(mid, x, y, w, h);
+    px(hi, x, y, w, 1);
+    px(lo, x, y + h - 1, w, 1);
+  };
+  const WOOD = ['#d9ac72', '#9d6641', '#63402c'], WOOD2 = ['#b98a56', '#7c4e31', '#4a2e25'];
+
+  // 벌린 쇠덫: 위아래 턱의 톱니가 마주 보고, 양옆 경첩과 가운데 발판
+  const jaws = (w, h, rx, ry, thick, depths) => paint(w, h, (x, y) => {
+    const cx = w / 2, cy = h / 2, dx = (x + 0.5 - cx) / rx, far = Math.abs(y + 0.5 - cy);
+    if (Math.abs(x + 0.5 - cx) > rx - thick && Math.abs(x + 0.5 - cx) <= rx + 1 && far <= thick) return far < 1 ? '#bcc6d5' : '#4c556f';
+    if (Math.abs(dx) <= 1) {
+      const edge = ry * Math.sqrt(1 - dx * dx);
+      if (far <= edge && far > edge - thick) return far > edge - 1 ? '#c6d0dc' : '#69738e';
+      if (far <= edge - thick && far > edge - thick - depths[x % depths.length]) return '#ffffff';
+    }
+    const plate = Math.hypot((x + 0.5 - cx) / (rx * 0.34), (y + 0.5 - cy) / (ry * 0.24));
+    return plate <= 1 ? (plate < 0.55 ? '#e0404f' : '#96703f') : null;
+  });
+  // ── 발견 카드 (32×32) ──
+  const treasure = art(32, 32, px => {
+    block(px, 5, 3, 22, 2, WOOD); block(px, 4, 5, 24, 8, WOOD2); // 열린 뚜껑 안쪽
+    px('#2a1a16', 6, 7, 20, 7);
+    px('#ffd25e', 4, 12, 24, 2);
+    for (const [x, y, w] of [[7, 14, 18], [9, 12, 13], [12, 10, 8]]) { px('#ffd25e', x, y, w, 3); px('#fff3b0', x + 1, y, w - 4, 1); px('#ef7d35', x, y + 2, w, 1); }
+    px('#e0404f', 10, 13, 3, 3); px('#ff8a8a', 10, 13, 1, 1); px('#5fc8e8', 20, 12, 3, 3); px('#dff5fb', 20, 12, 1, 1);
+    block(px, 3, 17, 26, 12, WOOD);
+    for (const y of [20, 24]) px('#63402c', 3, y, 26, 1);
+    px('#ffd25e', 3, 16, 26, 2); px('#ef7d35', 3, 18, 26, 1); px('#ffd25e', 3, 27, 26, 2);
+    for (const x of [7, 22]) { px('#ffd25e', x, 17, 3, 12); px('#fff3b0', x, 17, 1, 12); }
+    px('#ffd25e', 13, 18, 6, 7); px('#fff3b0', 13, 18, 6, 1); px('#1b1318', 15, 20, 2, 2); px('#1b1318', 15, 22, 2, 2);
+    for (const [x, y] of [[3, 8], [28, 6], [24, 1]]) { px('#fff3b0', x, y - 1, 1, 3); px('#fff3b0', x - 1, y, 3, 1); } // 반짝임
+  });
+  const trap = outline(jaws(32, 32, 14, 13, 3, [2, 4, 6, 4]));
+  const chain = pen(trap.getContext('2d'));
+  for (let i = 0; i < 4; i++) chain(i % 2 ? '#7a869f' : '#bcc6d5', 24 + i * 2, 24 + i * 2, 2, 2);
+
   return {
-    ...icons,
-    rnd, noise, bayer, CHUNK, ground, fogColor, OUTFITS: WEAR, trees, stumps, rocks, rubble, bushes, debris, cellar, player, swing, wolf, wolfEye, fire, cabin, cabinSnow, bunker,
-    kit: { PAL, make, pen, paint, outline, spr, obj, rnd, noise, tone, boulder, leaves, trunk, STONE, FROST },
+    ...icons, treasure, trap, rnd, noise, bayer, fogColor,
+    OUTFITS: [{ name: '남색 점퍼' }, { name: '갈색 재킷' }, { name: '회색 점퍼' }, { name: '코랄 코트' }, { name: '크림 니트' }, { name: '민트 점퍼' }], // HD.LOOKS 와 같은 차례
   };
 })();

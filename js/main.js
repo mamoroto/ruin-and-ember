@@ -101,6 +101,11 @@ function openChat() {
   release();
   UI.chatOpen(true);
 }
+function setPause(on) { // 둘이면 둘 다 멈춘다
+  if (!playing || s.over || (on && s.popups.length)) return;
+  release();
+  cmd('pause', on);
+}
 function fresh() {
   store.drop();
   const game = RE.create();
@@ -115,10 +120,12 @@ function resume() {
   else fresh();
 }
 
+// 화면에서 누른 방향을 땅 위 방향으로 바꾼다 (시점이 비스듬하다)
 function input() {
   let x = stick.x, y = stick.y;
   for (const code of keys) { x += MOVE[code][0]; y += MOVE[code][1]; }
-  return { x, y };
+  const wx = (y + x / 2) / 2, wy = (y - x / 2) / 2, k = Math.hypot(x, y) / (Math.hypot(wx, wy) || 1);
+  return { x: wx * k, y: wy * k };
 }
 
 function buildAt({ tx, ty }) {
@@ -209,6 +216,13 @@ addEventListener('keydown', e => {
     if (e.code === 'Escape' || same) { if (UI.asking) byId('askNo').click(); else UI.close(); e.preventDefault(); }
     return;
   }
+  if (s.paused) { // 멈춘 동안에는 다시 시작과 채팅만
+    if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) setPause(false);
+    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.mate && e.target.tagName !== 'BUTTON') openChat();
+    else return;
+    e.preventDefault();
+    return;
+  }
   if (e.target.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return; // 키보드로 버튼 누르기는 그대로
   if (MOVE[e.code]) keys.add(e.code);
   else if (e.code === 'KeyE' || e.code === 'Space') doIt();
@@ -222,6 +236,7 @@ addEventListener('keydown', e => {
   else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.mate) openChat();
   else if (UI.mode.build && e.code === 'KeyX') UI.mode.remove = !UI.mode.remove;
   else if (UI.mode.build && e.code === 'Escape') UI.setBuild(false);
+  else if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) setPause(true);
   else if (UI.mode.build && /^Digit[1-9]$/.test(e.code)) {
     const b = byId('bbList').children[Number(e.code.slice(5)) - 1];
     if (b) b.click();
@@ -233,39 +248,40 @@ addEventListener('blur', release);
 
 // ── 클릭·탭: 대상까지 걸어가서 행동 ──
 const T = RE.TILE;
-// 칸에 놓인 물건은 그림이 위로 솟아 있으니 위쪽을 넉넉히 눌리게 한다
-const onTile = (i, x, y) => Math.abs(i.tx * T + 8 - x) < 10 && y > i.ty * T - 10 && y < i.ty * T + 17;
-
+// 눌린 곳과 화면에서 겹치는 것을 고른다. 그림이 위로 솟아 있어 위쪽을 넉넉히 본다
 function pick(x, y) {
+  const sx = (x - y) * 2, sy = x + y;
+  const hit = (wx, wy, half, up, down = 14) => Math.abs(sx - (wx - wy) * 2) < half && sy > wx + wy - up && sy < wx + wy + down;
+  const onTile = (i, half, up) => hit(i.tx * T + 8, i.ty * T + 8, half, up, 16);
   const m = s.mate;
-  if (m && m.down && m.inside === s.inside && Math.abs(m.player.x - x) < 16 && Math.abs(m.player.y - y) < 12) return { kind: 'revive' };
+  if (m && m.down && m.inside === s.inside && hit(m.player.x, m.player.y, 36, 36)) return { kind: 'revive' };
   if (s.inside) {
-    const item = s[s.inside].items.find(i => ['bed', 'bench', 'furnace', 'stove'].includes(i.type) && onTile(i, x, y));
+    const item = s[s.inside].items.find(i => ['bed', 'bench', 'furnace', 'stove'].includes(i.type) && onTile(i, 32, 48));
     if (item) return { kind: item.type === 'bed' ? 'bed' : 'station', ref: item };
-    const door = RE.doorIn(s);
     // 벽에 붙은 설비 (빗물통·벽난로·정수 펌프)
-    const fixed = y < 8 && RE.fixtures(s).find(f => Math.abs(x - RE.fixtureX(s, f)) < 13);
+    const fixed = RE.fixtures(s).find(f => hit(RE.fixtureX(s, f), 6, 30, 90));
     if (fixed) return { kind: fixed === 'hearth' ? 'hearth' : 'tap' };
-    return Math.abs(x - door.x) < 12 && y > door.y - 6 ? { kind: 'exit' } : null;
+    const door = RE.doorIn(s);
+    return hit(door.x, door.y, 32, 36, 24) ? { kind: 'exit' } : null;
   }
   const drop = s.crate;
-  if (drop && drop.fall <= 0 && Math.abs(drop.x - x) < 11 && y > drop.y - 18 && y < drop.y + 9) return { kind: 'crate', ref: drop };
-  const mob = s.mobs.find(m => Math.abs(m.x - x) < ART.mobs[m.type].shadow + 3 && y < m.y + 8 && y > m.y - ART.mobs[m.type].top);
+  if (drop && drop.fall <= 0 && hit(drop.x, drop.y, 32, 46)) return { kind: 'crate', ref: drop };
+  const mob = s.mobs.find(q => hit(q.x, q.y, ART.mobs[q.type].shadow + 6, ART.mobs[q.type].top));
   if (mob) return { kind: 'mob', ref: mob };
   for (const where of ['cabin', 'bunker']) {
-    const r = s[where], above = where === 'cabin' ? 12 : 0;
-    if (s.known[where] && x >= r.x - 4 && x <= r.x + r.w + 4 && y >= r.y - above && y <= r.y + r.h) {
-      return { kind: RE.canEnter(s, where) ? 'enter' : 'site', where };
-    }
+    if (!s.known[where]) continue;
+    const r = s[where], cx = (r.x + r.w / 2 - r.y - r.h / 2) * 2, cy = r.x + r.w / 2 + r.y + r.h / 2, dx = Math.abs(sx - cx);
+    const on = where === 'cabin' ? dx < 96 && sy < cy + 48 - dx / 2 && sy > cy - 130 + dx / 2 : dx / 76 + Math.abs(sy - cy) / 40 < 1;
+    if (on) return { kind: RE.canEnter(s, where) ? 'enter' : 'site', where };
   }
-  const post = s.builds.find(b => ['bench', 'furnace', 'campfire'].includes(b.type) && onTile(b, x, y));
+  const post = s.builds.find(b => ['bench', 'furnace', 'campfire'].includes(b.type) && onTile(b, 28, 44));
   if (post) return { kind: post.type === 'campfire' && post.fuel < 60 && s.inv.wood >= 2 ? 'fuel' : 'station', ref: post };
   const explored = (px, py) => s.explored[((py / T) | 0) * RE.MAP + ((px / T) | 0)];
   // 키 큰 나무는 잎까지 눌린다. 겹치면 앞(아래)쪽 물체를 고른다.
+  const size = { oldtree: [44, 134], tree: [32, 112], rock: [26, 40], ore: [26, 40], bush: [24, 34], debris: [30, 34], reed: [18, 52] };
   const node = s.nodes
-    .filter(n => !n.gone && Math.abs(n.x - x) < (n.type === 'oldtree' ? 18 : 11) && y < n.y + 9
-      && y > n.y - (n.type === 'oldtree' ? 46 : n.type === 'tree' ? 30 : 12) && explored(n.x, n.y))
-    .sort((a, b) => b.y - a.y)[0];
+    .filter(n => !n.gone && hit(n.x, n.y, ...(size[n.type] || [20, 22]), 12) && explored(n.x, n.y))
+    .sort((a, b) => b.x + b.y - a.x - a.y)[0];
   if (node) return { kind: 'node', ref: node };
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
   if (s.water[ty * RE.MAP + tx] === RE.WATER && !s.grid.has(ty * RE.MAP + tx) && explored(x, y)) {
@@ -394,6 +410,8 @@ onTap('saveBtn', saveSlots);
 onTap('slotBtn', loadSlots);
 onTap('chatBtn', () => (byId('chatForm').hidden ? openChat() : UI.chatOpen(false)));
 onTap('chatClose', () => UI.chatOpen(false));
+onTap('pauseBtn', () => setPause(true));
+onTap('resumeBtn', () => setPause(false));
 byId('chatForm').addEventListener('submit', e => {
   e.preventDefault();
   const text = byId('chatText').value;
@@ -410,7 +428,7 @@ const saved = RE.load(store.get());
 }
 for (const b of document.querySelectorAll('[data-sex]')) {
   const sex = Number(b.dataset.sex);
-  b.firstElementChild.style.backgroundImage = `url(${ART.player[sex * 3].down.idle[0].toDataURL()})`;
+  b.firstElementChild.style.backgroundImage = `url(${ART.player[sex * 3].front.idle[0].toDataURL()})`;
   b.addEventListener('click', () => setLook(sex * 3 + (look % 3)));
 }
 const invited = new URLSearchParams(location.search).get('room');
@@ -469,6 +487,7 @@ function step(now) {
 }
 let framed = 0; // 마지막으로 화면을 그린 때
 function frame(now) {
+  requestAnimationFrame(frame); // 먼저 예약한다: 오류 한 번으로 화면이 영영 멈추지 않게
   framed = performance.now();
   const dt = step(now);
   document.body.classList.toggle('coop', playing && !!s.mate);
@@ -480,9 +499,17 @@ function frame(now) {
     if (act.textContent !== text) act.textContent = text;
   }
   View.render(s, dt, playing, look >= 3);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// 오류는 화면에 알리고 마지막 것을 남겨 둔다 (원인을 찾을 수 있게)
+let reported = '';
+addEventListener('error', e => {
+  const text = `${e.message} (${String(e.filename).split('/').pop()}:${e.lineno})`;
+  if (text === reported) return;
+  reported = text;
+  try { localStorage.setItem('ruin-ember-error', `${new Date().toISOString()} ${text}`); } catch { /* 저장 없이 진행 */ }
+  note(`오류가 났습니다: ${text}`);
+});
 // 창이 가려지면 화면 갱신이 멈춘다. 둘이 할 때는 워커 타이머가 이어받아 상대가 멈추지 않게 한다
 try {
   const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' })));
