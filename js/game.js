@@ -14,7 +14,7 @@ const RE = (() => {
   const ITEMS = {
     wood: '목재', stone: '돌', grass: '풀', iron: '철 조각', berry: '열매', fish: '생선',
     hide: '가죽', hardwood: '단단한 목재', rope: '밧줄', ingot: '철괴', steel: '강철괴',
-    page: '설계도 조각', cooked: '열매구이', grilled: '생선구이', stew: '생선 스튜',
+    page: '설계도 조각', cooked: '열매구이', grilled: '생선구이', stew: '생선 스튜', bandage: '붕대',
   };
   const TOOLS = {
     axe: ['', '돌도끼', '철도끼', '강철도끼'],
@@ -38,6 +38,7 @@ const RE = (() => {
     pick3: { tool: ['pick', 3], cost: { steel: 2, hardwood: 3 }, station: 'bench', study: { steel: 1 }, pages: 3 },
     sword3: { tool: ['sword', 3], cost: { steel: 3, hardwood: 2, hide: 2 }, station: 'bench', study: { steel: 1 }, pages: 3 },
     rope: { name: '밧줄', cat: 'mat', cost: { grass: 3 }, give: 'rope' },
+    bandage: { name: '붕대', cat: 'mat', cost: { grass: 4 }, give: 'bandage' },
     ingot: { name: '철괴', cat: 'mat', cost: { iron: 2, wood: 1 }, give: 'ingot', station: 'furnace' },
     steel: { name: '강철괴', cat: 'mat', cost: { ingot: 2, hardwood: 1 }, give: 'steel', station: 'furnace', study: { ingot: 3 } },
     cooked: { name: '열매구이', cat: 'food', cost: { berry: 3 }, give: 'cooked', station: 'fire' },
@@ -56,7 +57,7 @@ const RE = (() => {
     bridge: { name: '다리', cost: { wood: 4, rope: 1 }, hp: 90, out: true, water: true },
     furnace: { name: '화로', cost: { stone: 12, wood: 4 }, hp: 120, out: true, in: true, solid: true, study: { stone: 6 } },
     wall: { name: '돌담', cost: { stone: 4, wood: 1 }, hp: 180, out: true, solid: true, study: { stone: 8 } },
-    spikes: { name: '가시 함정', cost: { wood: 3, iron: 1 }, hp: 30, out: true, study: { wood: 6, iron: 2 } },
+    spikes: { name: '가시 덫', cost: { wood: 3, iron: 1 }, hp: 30, out: true, study: { wood: 6, iron: 2 } },
     tower: { name: '감시탑', cost: { wood: 10, stone: 6, ingot: 2, rope: 3 }, hp: 140, out: true, solid: true, study: { ingot: 2, hardwood: 2 } },
     bed: { name: '침대', cost: { wood: 6, grass: 6 }, in: true, solid: true, cozy: 3 },
     table: { name: '탁자', cost: { wood: 4 }, in: true, solid: true, cozy: 1 },
@@ -64,7 +65,7 @@ const RE = (() => {
     rug: { name: '러그', cost: { grass: 6, rope: 1 }, in: true, floor: true, cozy: 2 },
     lamp: { name: '등불', cost: { iron: 1, wood: 1 }, in: true, solid: true, cozy: 1 },
     plant: { name: '화분', cost: { stone: 2, grass: 2, berry: 1 }, in: true, solid: true, cozy: 2 },
-    chest: { name: '수납 상자', cost: { wood: 6, iron: 1 }, in: true, solid: true, cozy: 1 },
+    chest: { name: '보물 상자', cost: { wood: 6, iron: 1 }, in: true, solid: true, cozy: 1 },
     stove: { name: '난로', cost: { stone: 8, iron: 2 }, in: true, solid: true, cozy: 3, study: { stone: 4 } },
     shelf: { name: '책장', cost: { wood: 8 }, in: true, solid: true, cozy: 2, study: { wood: 6 } },
     tank: { name: '어항', cost: { stone: 3, fish: 2 }, in: true, solid: true, cozy: 4, study: { fish: 4 } },
@@ -90,13 +91,15 @@ const RE = (() => {
   // 날짜별 습격: [늑대, 망자, 돌거인, 군주]
   const RAIDS = [[1, 0, 0, 0], [2, 1, 0, 0], [2, 3, 0, 0], [2, 3, 1, 0], [3, 4, 1, 0], [3, 5, 2, 0], [3, 6, 2, 1]];
   const CABIN = [
-    { name: '임시 지붕', cost: { wood: 15, grass: 10 } },
-    { name: '벽·문 복구', cost: { wood: 24, stone: 18, rope: 3 } },
-    { name: '강화 거점', cost: { wood: 20, stone: 24, ingot: 4 } },
+    { name: '임시 지붕', cost: { wood: 15, grass: 10 }, perk: '잠자기·꾸미기' },
+    { name: '벽·문 복구', cost: { wood: 24, stone: 18, rope: 3 }, perk: '빗물통' },
+    { name: '강화 거점', cost: { wood: 20, stone: 24, ingot: 4 }, perk: '벽난로·텃밭' },
   ];
   const STAGE_NAME = ['', '망가짐', ...CABIN.map(c => c.name)];
   const HOUSE_HP = [0, 0, 160, 300, 520];
   const SHELTER = [1, 1, 0.65, 0.35, 0.1];
+  // 집 안에 있어도 지붕이 허술하면 비와 폭풍이 샌다 (단계별 비율). 벙커는 새지 않는다
+  const LEAK = [1, 1, 0.5, 0.15, 0];
   const BUNKER_COST = { iron: 6, ingot: 4, wood: 16 };
   const ROOMS = { cabin: [[8, 6], [11, 8], [14, 10]], bunker: [[7, 5], [10, 7], [13, 9]] };
   const EXPAND = {
@@ -140,7 +143,7 @@ const RE = (() => {
   // ── 두 사람 ───────────────────────────────────────────
   // 규칙은 "지금 움직이는 사람" 하나만 본다. 다른 사람의 몫은 s.mate 에 두고 차례마다 맞바꾼다.
   const OWN = ['player', 'hp', 'food', 'temp', 'face', 'inside', 'out', 'action', 'goal', 'fishing',
-    'atkCd', 'swing', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'down'];
+    'atkCd', 'swing', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'down', 'hydration', 'bleed'];
   function as(s, who, fn) {
     if (who && !s.mate) return;
     const turn = s.turn, world = s.world;
@@ -160,7 +163,7 @@ const RE = (() => {
   function join(s, outfit) {
     const at = spot(s);
     s.mate = {
-      player: { x: at.x + 12, y: at.y, walk: 0 }, hp: maxHp(s), food: 100, temp: 100, face: [0, 1], inside: null, out: null,
+      player: { x: at.x + 12, y: at.y, walk: 0 }, hp: maxHp(s), food: 100, temp: 100, hydration: 100, bleed: 0, face: [0, 1], inside: null, out: null,
       action: null, goal: null, fishing: null, atkCd: 0, swing: 0, dash: null, dodgeCd: 0, safe: 3, combo: 0, comboT: 0,
       outfit: outfitOk(outfit) ? outfit : 3, down: 0,
     };
@@ -171,7 +174,7 @@ const RE = (() => {
   }
   function standUp(s) { // s 가 곁의 동료를 일으킨다
     const m = s.mate;
-    Object.assign(m, { down: 0, hp: Math.round(maxHp(s) * 0.4), temp: Math.max(m.temp, 40), food: Math.max(m.food, 20), safe: 2.5 });
+    Object.assign(m, { down: 0, hp: Math.round(maxHp(s) * 0.4), temp: Math.max(m.temp, 40), food: Math.max(m.food, 20), hydration: Math.max(m.hydration, 20), bleed: 0, safe: 2.5 });
     s.stats.revives = (s.stats.revives || 0) + 1;
     emit(s, 'revive', { x: m.player.x, y: m.player.y });
     tell(s, '동료가 다시 일어섰다');
@@ -213,7 +216,7 @@ const RE = (() => {
       w: size, h: size,
     });
     const s = {
-      seed: seed >>> 0, rs: (seed ^ 0x9e3779b9) >>> 0, t: 0, hp: 100, food: 100, temp: 100,
+      seed: seed >>> 0, rs: (seed ^ 0x9e3779b9) >>> 0, t: 0, hp: 100, food: 100, temp: 100, hydration: 100, bleed: 0,
       inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])),
       tools: { axe: 0, pick: 0, sword: 0, hammer: 0, rod: 0 },
       learned: {},
@@ -354,6 +357,12 @@ const RE = (() => {
   const outside = s => (s.inside ? s.out : s.player);
   const doorOut = (s, where) => ({ x: s[where].x + s[where].w / 2, y: s[where].y + s[where].h + 7 });
   const doorIn = s => { const [w, h] = roomSize(s); return { x: (w >> 1) * TILE + 8, y: h * TILE - 8 }; };
+  // 거점에 딸린 설비: 벽에 붙어 있어 가구 자리를 차지하지 않는다
+  const fixtures = (s, where = s.inside) => (where === 'bunker' ? ['pump']
+    : [...(s.cabin.stage >= 3 ? ['barrel'] : []), ...(s.cabin.stage >= 4 ? ['hearth'] : [])]);
+  const fixtureX = (s, kind) => (kind === 'hearth' ? roomSize(s)[0] * (TILE / 2) : 8);
+  const fixtureAt = s => (s.inside && s.player.y < 18 ? fixtures(s).find(f => Math.abs(s.player.x - fixtureX(s, f)) < 13) : undefined);
+  const weak = s => s.food < 20 || s.hydration < 20 || s.temp < 20; // 기운이 없으면 느려진다
   const canEnter = (s, where) => (where === 'cabin' ? s.cabin.stage >= 2 : s.bunker.open);
 
   function comfort(s) {
@@ -371,7 +380,7 @@ const RE = (() => {
   const litFire = s => !s.inside && buildsNear(s, 'campfire', 44).some(b => b.fuel > 0);
   function station(s, name) {
     const type = name === 'fire' ? 'campfire' : name;
-    if (s.inside) return s[s.inside].items.some(i => i.type === (name === 'fire' ? 'stove' : name));
+    if (s.inside) return s[s.inside].items.some(i => i.type === (name === 'fire' ? 'stove' : name)) || (name === 'fire' && fixtures(s).includes('hearth'));
     if (name === 'fire') return litFire(s);
     return buildsNear(s, type, 48).length > 0;
   }
@@ -422,6 +431,8 @@ const RE = (() => {
     if (s.mate && s.mate.down > 0 && beside(s, 22)) return { kind: 'revive', label: '살리기' };
     if (s.inside) {
       if (dist(p, doorIn(s)) < 13) return { kind: 'exit', label: '밖으로 나가기' };
+      const fixed = fixtureAt(s);
+      if (fixed) return fixed === 'hearth' ? { kind: 'hearth', label: '요리하기' } : { kind: 'tap', label: '물 마시기' };
       const item = closest(s[s.inside].items.filter(i => ['bed', 'bench', 'furnace', 'stove'].includes(i.type)), p, 23, itemPos);
       if (!item) return null;
       return item.type === 'bed' ? { kind: 'bed', ref: item, label: '잠자기' } : { kind: 'station', ref: item, label: '제작' };
@@ -432,17 +443,16 @@ const RE = (() => {
     for (const where of ['cabin', 'bunker']) {
       if (canEnter(s, where) && dist(p, doorOut(s, where)) < 15) return { kind: 'enter', where, label: where === 'cabin' ? '집에 들어가기' : '벙커에 들어가기' };
     }
-    if (s.crate && s.crate.fall <= 0 && dist(p, s.crate) < 22) return { kind: 'crate', ref: s.crate, label: '보급 열기' };
+    if (s.crate && s.crate.fall <= 0 && dist(p, s.crate) < 22) return { kind: 'crate', ref: s.crate, label: '상자 열기' };
     const fire = closest(buildsNear(s, 'campfire', 24), p, 24, itemPos);
     if (fire && fire.fuel < 60 && s.inv.wood >= 2) return { kind: 'fuel', ref: fire, label: '장작 넣기' };
     const node = closest(s.nodes.filter(n => !n.gone), p, 22);
     if (node) return { kind: 'node', ref: node, label: NODES[node.type].label };
     const post = closest(s.builds.filter(b => b.type === 'bench' || b.type === 'furnace' || b.type === 'campfire'), p, 25, itemPos);
     if (post) return { kind: 'station', ref: post, label: '제작' };
-    if (s.tools.rod) {
-      const w = waterBeside(s);
-      if (w) return { kind: 'cast', ...w, label: '낚시' };
-    }
+    const w = waterBeside(s);
+    if (w && s.hydration < (s.tools.rod ? 60 : 95)) return { kind: 'drink', ...w, label: '물 마시기' }; // 목이 마르면 낚시보다 먼저
+    if (w && s.tools.rod) return { kind: 'cast', ...w, label: '낚시' };
     const site = repairSite(s);
     return site ? { kind: 'site', where: site.where, label: site.name } : null;
   }
@@ -457,7 +467,8 @@ const RE = (() => {
       case 'enter': return dist(p, doorOut(s, tg.where)) < 14;
       case 'exit': return dist(p, doorIn(s)) < 12;
       case 'bed': case 'station': return dist(p, itemPos(tg.ref)) < 23;
-      case 'cast': return dist(p, cell(tg.tx, tg.ty)) < 28;
+      case 'cast': case 'drink': return dist(p, cell(tg.tx, tg.ty)) < 28;
+      case 'tap': case 'hearth': return !!fixtureAt(s);
       case 'site': { const where = tg.where; return rectDist(p, s[where]) < 14; }
       default: return true;
     }
@@ -483,7 +494,9 @@ const RE = (() => {
       case 'enter': return enter(s, tg.where);
       case 'exit': return leave(s);
       case 'bed': return sleep(s);
-      case 'station': return emit(s, 'panel', { name: 'craft' });
+      case 'station': case 'hearth': return emit(s, 'panel', { name: 'craft' });
+      case 'tap': if (fixtureAt(s)) drink(s, true); return;
+      case 'drink': if (s.water[key(tg.tx, tg.ty)] === WATER) { faceTo(s, cell(tg.tx, tg.ty)); s.goal = null; drink(s, false); } return;
       case 'cast': return cast(s, tg.tx, tg.ty);
       case 'site': return repair(s);
       case 'fuel':
@@ -516,7 +529,7 @@ const RE = (() => {
     const hurt = s.tools.hammer && closest(s.builds.filter(b => b.hp < BUILDS[b.type].hp && b.type !== 'torch'), p, 26, itemPos);
     if (hurt) return { kind: 'build', ref: hurt, name: `${BUILDS[hurt.type].name} 수리`, cost: hurt.type === 'wall' || hurt.type === 'furnace' ? { stone: 1 } : { wood: 1 } };
     const next = CABIN[s.cabin.stage - 1];
-    if (nearHouse && next) return { kind: 'cabin', where: 'cabin', name: `${s.cabin.stage + 1}단계 · ${next.name}`, cost: next.cost };
+    if (nearHouse && next) return { kind: 'cabin', where: 'cabin', name: `${s.cabin.stage + 1}단계 ${next.name} (${next.perk})`, cost: next.cost };
     return null;
   }
 
@@ -552,7 +565,7 @@ const RE = (() => {
       r.open = true;
       popup(s, {
         art: 'hatch', title: '벙커 해치 개방',
-        body: '녹슨 해치가 열렸다.\n들어가면 폭풍도 습격도 닿지 않는다.\n안을 넓히고 꾸밀 수 있다.',
+        body: '녹슨 해치가 열렸다.\n폭풍도 습격도 닿지 않고, 비도 새지 않는다.\n벽의 정수 펌프에서 깨끗한 물을 마신다.',
       });
       return;
     }
@@ -560,9 +573,14 @@ const RE = (() => {
     r.hp = HOUSE_HP[r.stage];
     tell(s, `오두막 ${r.stage}단계 · ${STAGE_NAME[r.stage]} 완성`);
     if (r.stage === 2) {
-      popup(s, { art: 'house', title: '내 집이 생겼다', body: '이제 문 앞에서 E를 누르면 들어갈 수 있다.\n안에서 건설(B)로 가구를 놓고 집을 넓혀 보자.' });
-    } else if (r.stage === 3) hiddenHatch(s);
-    else discover(s);
+      popup(s, { art: 'house', title: '내 집이 생겼다', body: '문 앞에서 E를 누르면 들어간다.\n임시 지붕은 비와 폭풍이 샌다.\n3단계는 빗물통, 4단계는 벽난로와 텃밭이 생긴다.' });
+    } else if (r.stage === 3) {
+      tell(s, '집 안 벽에 빗물통이 생겼다. 지붕도 덜 샌다');
+      hiddenHatch(s);
+    } else {
+      tell(s, '벽난로와 텃밭이 생겼다. 이제 지붕이 새지 않는다');
+      discover(s);
+    }
   }
 
   function work(s, dt) {
@@ -573,7 +591,7 @@ const RE = (() => {
     const buddy = !reviving && s.mate && !s.mate.down && beside(s, HELP);
     const theirs = buddy && buddy.action;
     const both = !!theirs && (a.ref ? theirs.ref === a.ref : !!theirs.site && theirs.site.kind === a.site.kind);
-    a.left -= dt * (both ? 2 : buddy ? 1.5 : 1); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 두 배
+    a.left -= dt * (both ? 2 : buddy ? 1.5 : 1) * (weak(s) ? 0.7 : 1); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 두 배
     a.tick += dt;
     if (a.tick >= 0.35) {
       a.tick = 0;
@@ -612,16 +630,17 @@ const RE = (() => {
     if (kind === 'safe') {
       const loot = { ...[{ iron: 4 }, { ingot: 2 }, { iron: 2, stone: 4 }][(rand(s) * 3) | 0], page: 1 };
       gain(s, loot);
-      popup(s, { art: 'safe', title: '금고 발견', body: `녹슨 금고를 비틀어 열었다.\n획득: ${costText(loot)}` });
+      popup(s, { art: 'treasure', title: '보물 상자 발견', body: `녹슨 자물쇠를 비틀어 열었다.\n획득: ${costText(loot)}` });
     } else if (kind === 'trap') {
       s.hp = Math.max(1, s.hp - 15);
       gain(s, { iron: 3 });
       emit(s, 'hurt');
-      popup(s, { art: 'trap', title: '낡은 함정', body: '발밑에서 덫이 튀어 올랐다!\n체력 -15 · 철 조각 3 획득' });
+      s.bleed = 20;
+      popup(s, { art: 'trap', title: '낡은 덫', body: '발밑에서 덫이 입을 다물었다!\n체력 -15 · 피가 난다 · 철 조각 3 획득' });
     } else if (kind === 'crate') {
-      const loot = { cooked: 2, rope: 2 };
+      const loot = { cooked: 2, rope: 2, bandage: 2 };
       gain(s, loot);
-      popup(s, { art: 'safe', title: '보급 상자', body: `누군가 남긴 상자다.\n획득: ${costText(loot)}` });
+      popup(s, { art: 'treasure', title: '보물 상자', body: `누군가 남긴 상자다.\n획득: ${costText(loot)}` });
     } else {
       const loot = { berry: 3, ...(rand(s) < 0.6 ? { page: 1 } : {}) };
       gain(s, loot);
@@ -691,7 +710,14 @@ const RE = (() => {
 
   function eat(s) {
     if (s.over || s.popups.length) return;
-    const hungry = s.food < 92 || s.hp < maxHp(s) - 12 || s.temp < 85;
+    if (s.bleed > 0 && s.inv.bandage > 0) {
+      s.inv.bandage--;
+      s.bleed = 0;
+      s.hp = clamp(s.hp + 6, 0, maxHp(s));
+      emit(s, 'heal', { x: s.player.x, y: s.player.y });
+      return toast(s, '붕대를 감아 피를 멈췄다');
+    }
+    const hungry = s.food < 92 || s.hp < maxHp(s) - 12 || s.temp < 85 || (s.inv.stew > 0 && s.hydration < 85);
     const meals = [['stew', 70, 35, 30], ['grilled', 42, 16, 10], ['cooked', 30, 8, 8]];
     const meal = meals.find(([k]) => s.inv[k] > 0);
     if (meal && hungry) {
@@ -700,14 +726,28 @@ const RE = (() => {
       s.food = clamp(s.food + food);
       s.hp = clamp(s.hp + hp, 0, maxHp(s));
       s.temp = clamp(s.temp + temp);
+      if (k === 'stew') s.hydration = clamp(s.hydration + 30);
       emit(s, 'eat');
       toast(s, `${ITEMS[k]} 먹었다`.replace('스튜 먹', '스튜를 먹').replace('구이 먹', '구이를 먹'));
     } else if (!meal && s.inv.berry && s.food < 95) {
       s.inv.berry--;
       s.food = clamp(s.food + 8);
+      s.hydration = clamp(s.hydration + 6);
       emit(s, 'eat');
       toast(s, '열매를 먹었다');
-    } else toast(s, meal || s.inv.berry ? '아직 배부르다' : '먹을 것이 없다');
+    } else toast(s, s.bleed > 0 ? '붕대가 없다. 제작(C)에서 풀 4개로 만든다' : meal || s.inv.berry ? '아직 배부르다' : '먹을 것이 없다');
+  }
+
+  function drink(s, clean) {
+    if (s.hydration >= 95) return toast(s, '목이 마르지 않다');
+    s.hydration = clamp(s.hydration + (clean ? 60 : 40));
+    emit(s, 'eat');
+    if (!clean && rand(s) < 0.2) {
+      s.hp = Math.max(1, s.hp - 8);
+      emit(s, 'hurt');
+      return toast(s, '강물을 마시고 배탈이 났다. 집의 빗물통이 안전하다');
+    }
+    toast(s, clean ? '깨끗한 물을 마셨다' : '강물을 마셨다');
   }
 
   // ── 낚시 ──────────────────────────────────────────────
@@ -852,6 +892,8 @@ const RE = (() => {
     s.player.y -= 8;
     s.face = [0, -1];
     emit(s, 'enter');
+    const sky = clock(s.t);
+    if (where === 'cabin' && s.cabin.stage === 2 && (sky.rain || sky.storm)) toast(s, '지붕이 샌다. 3단계로 고치면 덜 샌다');
   }
 
   function leave(s) {
@@ -870,11 +912,13 @@ const RE = (() => {
     if (c.storm) return toast(s, '폭풍 소리에 잠들 수 없다');
     if (s.mobs.length || s.raid.length) return toast(s, '밖에 무언가 있다. 물리치기 전에는 잘 수 없다');
     if (s.mate && (s.mate.down || s.mate.inside !== s.inside)) return toast(s, '동료도 같은 곳 안에 있어야 잠들 수 있다');
-    if (s.mate) Object.assign(s.mate, { hp: maxHp(s), temp: 100, food: clamp(s.mate.food - 15), action: null });
+    if (s.mate) Object.assign(s.mate, { hp: maxHp(s), temp: 100, food: clamp(s.mate.food - 15), hydration: clamp(s.mate.hydration - 15), bleed: 0, action: null });
     s.t = c.day * CYCLE;
     s.hp = maxHp(s);
     s.temp = 100;
     s.food = clamp(s.food - 15);
+    s.hydration = clamp(s.hydration - 15);
+    s.bleed = 0;
     emit(s, 'sleep');
     dawn(s, clock(s.t));
   }
@@ -976,6 +1020,10 @@ const RE = (() => {
             q.hp = clamp(q.hp - d.dmg, 0, maxHp(s));
             q.fishing = null;
             emit(s, 'hurt', { who });
+            if (rand(s) < 0.35) {
+              if (!(q.bleed > 0)) emit(s, 'toast', { text: '피가 난다! 붕대를 감자 (F)', who });
+              q.bleed = 20;
+            }
           }
         }
         continue;
@@ -1047,7 +1095,8 @@ const RE = (() => {
     if (stuck || free(p.x + dx, p.y)) p.x += dx;
     if (stuck || free(p.x, p.y + dy)) p.y += dy;
   }
-  const pace = (s, speed) => (!s.inside && s.water[tileKey(s.player)] === FORD && !s.grid.has(tileKey(s.player)) ? speed * 0.625 : speed);
+  const pace = (s, speed) => (weak(s) ? 0.75 : 1)
+    * (!s.inside && s.water[tileKey(s.player)] === FORD && !s.grid.has(tileKey(s.player)) ? speed * 0.625 : speed);
   const facing = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) * 0.8 ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
 
   function walk(s, dt, move) {
@@ -1086,22 +1135,28 @@ const RE = (() => {
     const home = !!s.inside, max = maxHp(s);
     const nearHouse = !home && s.cabin.stage >= 2 && rectDist(s.player, s.cabin) < 26;
     const worn = s.cabin.hp < HOUSE_HP[s.cabin.stage] * 0.4 ? 0.25 : 0;
-    const shelter = home ? 0 : nearHouse ? Math.min(1, SHELTER[s.cabin.stage] + worn) : 1;
+    const shelter = s.inside === 'cabin' ? LEAK[s.cabin.stage] : home ? 0 : nearHouse ? Math.min(1, SHELTER[s.cabin.stage] + worn) : 1;
     let cold = c.storm ? 2.6 : c.night ? 0.7 : 0;
     if (c.rain) cold += 0.4;
     let heat = 0;
     if (litFire(s)) heat = c.storm && shelter === 1 ? 1.6 : 5; // 폭풍 속 노천 불은 약해진다
-    if (home) heat = station(s, 'fire') ? 6 : 3;
+    if (home) heat = station(s, 'fire') ? 6 : s.inside === 'bunker' ? 2 : [0, 0, 1.5, 3, 3][s.cabin.stage];
     if (nearHouse && s.cabin.stage === 4) heat = 5;
     if (!c.night && !c.rain) heat = Math.max(heat, 0.8);
     if (s.mate && !s.mate.down && beside(s, HUDDLE)) heat += 2.5; // 붙어 있으면 서로의 온기
     s.temp = clamp(s.temp + (heat - cold * shelter) * dt);
     s.food = clamp(s.food - 0.2 * dt);
+    const dry = s.hydration;
+    s.hydration = clamp(s.hydration - 0.25 * dt);
+    if (dry >= 25 && s.hydration < 25) toast(s, '목이 마르다. 물가나 빗물통에서 마시자');
     let hp = 0;
+    if (s.hydration <= 0) hp -= 1.5;
+    if (s.bleed > 0) { s.bleed = Math.max(0, s.bleed - dt); hp -= 0.6; }
     if (s.temp <= 0) hp -= 4; else if (s.temp < 25) hp -= 0.5;
     if (s.food <= 0) hp -= 1.2;
     if (c.storm) hp -= 1.7 * shelter;
-    if (s.temp > 50 && s.food > 40) hp += home ? 1.2 : 0.4;
+    const soaked = c.storm && s.inside === 'cabin' && shelter > 0.3; // 폭풍이 새는 집에서는 낫지 않는다
+    if (s.temp > 50 && s.food > 40 && s.hydration > 30 && !s.bleed && !soaked) hp += home ? 1.2 : 0.4;
     s.hp = clamp(s.hp + hp * dt, 0, max);
   }
 
@@ -1133,6 +1188,10 @@ const RE = (() => {
       n++;
     }
     toast(s, c.day % WIN_DAY === 0 ? '폭풍의 날이 밝았다. 해가 지면 몰려온다.' : `${c.day}일째 아침이 밝았다`);
+    if (s.cabin.stage >= 4) {
+      gain(s, { berry: 3, grass: 2 });
+      tell(s, '텃밭에서 열매와 풀을 거뒀다');
+    }
     emit(s, 'dawn');
   }
 
@@ -1184,7 +1243,7 @@ const RE = (() => {
     s.crate = null;
     const together = !!s.mate && !s.mate.down && !s.mate.inside && dist(s.mate.player, c) < 48;
     const loot = {
-      iron: 2 + ((rand(s) * 3) | 0), rope: 1 + ((rand(s) * 2) | 0),
+      iron: 2 + ((rand(s) * 3) | 0), rope: 1 + ((rand(s) * 2) | 0), bandage: 1,
       ...(rand(s) < 0.5 ? { cooked: 2 } : { stew: 1 }),
       ...(rand(s) < 0.35 ? { page: 1 } : {}),
       ...(clock(s.t).day >= 4 && rand(s) < 0.5 ? { ingot: 2 } : {}),
@@ -1193,8 +1252,8 @@ const RE = (() => {
     s.stats.crates = (s.stats.crates || 0) + 1; // 이전 저장에는 없는 값
     emit(s, 'open', { x: c.x, y: c.y });
     gain(s, loot);
-    const how = together ? '둘이 함께 비틀어 열어 두 배를 건졌다.' : s.mate ? '낙하산 상자를 비틀어 열었다.\n동료가 곁에 있었다면 두 배였다.' : '낙하산 상자를 비틀어 열었다.';
-    popup(s, { art: 'crate', title: '하늘에서 온 보급', body: `${how}\n획득: ${costText(loot)}` });
+    const how = together ? '둘이 함께 뚜껑을 열어 두 배를 건졌다.' : s.mate ? '낙하산에 실린 상자를 열었다.\n동료가 곁에 있었다면 두 배였다.' : '낙하산에 실린 상자를 열었다.';
+    popup(s, { art: 'treasure', title: '하늘에서 온 보물 상자', body: `${how}\n획득: ${costText(loot)}` });
   }
 
   // ── 목표 안내 ─────────────────────────────────────────
@@ -1310,6 +1369,7 @@ const RE = (() => {
     const { kind, where, tx, ty } = d;
     if (kind === 'exit') return s.inside ? { kind } : null;
     if (kind === 'revive') return { kind };
+    if (kind === 'tap' || kind === 'hearth') return s.inside ? { kind } : null;
     if (kind === 'bed' || kind === 'station' || kind === 'fuel') {
       const ref = s.inside ? at(s[s.inside].items, d.i) : s.grid.get(key(whole(tx), whole(ty)));
       const fits = ref && (kind === 'bed' ? ref.type === 'bed' : kind === 'fuel' ? ref.type === 'campfire' : true);
@@ -1321,7 +1381,7 @@ const RE = (() => {
       return ref ? { kind, ref } : null;
     }
     if (kind === 'enter' || kind === 'site') return where === 'cabin' || where === 'bunker' ? { kind, where } : null;
-    return kind === 'cast' && Number.isInteger(tx) && Number.isInteger(ty) ? { kind, tx, ty } : null;
+    return (kind === 'cast' || kind === 'drink') && Number.isInteger(tx) && Number.isInteger(ty) ? { kind, tx, ty } : null;
   }
 
   const COMMANDS = {
@@ -1431,7 +1491,7 @@ const RE = (() => {
   }
 
   // ── 저장 ──────────────────────────────────────────────
-  const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
+  const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
     'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'crate', 'crateDay'];
   const HOME = ['stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
@@ -1449,7 +1509,9 @@ const RE = (() => {
     try { d = JSON.parse(text); } catch { return null; }
     if (!d || d.v !== 3) return null;
     const s = create(d.seed);
+    const blank = s.inv;
     Object.assign(s, pick(d, SAVED));
+    s.inv = { ...blank, ...s.inv }; // 예전 저장에 없는 물건은 0
     Object.assign(s.cabin, d.cabin);
     Object.assign(s.bunker, d.bunker);
     for (const e of s.extra) addNode(s, e.type, e.tx, e.ty);
@@ -1463,7 +1525,7 @@ const RE = (() => {
     TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL,
     ITEMS, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP,
     clock, vision, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
-    place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave,
+    place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
     comfort, maxHp, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,
     join, part, command, pack, snapshot, apply, follow,
   };

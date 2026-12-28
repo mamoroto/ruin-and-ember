@@ -379,6 +379,7 @@ const View = (() => {
     const r = s.cabin, b = s.bunker;
     const hidden = p.y < r.y + 4 && p.y > r.y - 24 && Math.abs(p.x - r.x - 24) < 30;
     sc.shadow(r.x + 27, r.y + 46, 30, 6);
+    if (r.stage === 4) sc.add(ART.garden, r.x - 22, r.y + 46, 12, 17);
     sc.add((snowy ? ART.cabinSnow : ART.cabin)[r.stage], r.x + 24, r.y + 48, 32, 62, { alpha: hidden ? 0.55 : 1, base: r.y + 46 });
     const lid = ART.bunker[b.open ? 1 : 0][snowy];
     sc.add(lid.img, b.x + 16, b.y + 26, lid.ax, lid.ay, { base: b.y + 12 });
@@ -510,7 +511,8 @@ const View = (() => {
   function indoor(s, c, dt) {
     const W = canvas.width, H = canvas.height, p = s.player, home = s[s.inside];
     const [w, h] = RE.roomSize(s);
-    const room = ART.room(w, h, home.floor, home.wallc);
+    const tier = s.inside === 'cabin' ? home.stage : 0;
+    const room = ART.room(w, h, home.floor, home.wallc, tier);
     const top = Math.min(H * 0.25, ($('goal').getBoundingClientRect().bottom + 6) / scale), low = Math.min(H * 0.4, ($('bottom').offsetHeight + 12) / scale);
     ox = Math.round(frameAxis(p.x, -8, room.width - 8, 0, W));
     oy = Math.round(frameAxis(p.y, -32, room.height - 32, top, H - low));
@@ -536,6 +538,26 @@ const View = (() => {
 
     const sc = scene();
     const flicker = (time * 8) | 0;
+    if (tier === 4) { // 벽난로 불
+      const m = w * 8;
+      for (let i = 0; i < 6; i++) {
+        const tall = 4 + ((ART.rnd(i, flicker, 61) * 6) | 0);
+        ctx.fillStyle = i % 2 ? '#ef7d35' : '#ffd25e';
+        ctx.fillRect(m - 6 + i * 2, -2 - tall, 2, tall);
+      }
+      ctx.fillStyle = '#fff3b0';
+      ctx.fillRect(m - 3, -4, 6, 2);
+      glow(m, -4, 34 + (flicker % 2) * 3, 'rgba(255,150,60,0.28)');
+    }
+    if (tier === 2 && (c.rain || c.storm)) { // 새는 지붕에서 떨어지는 물
+      ctx.fillStyle = '#9fd0f0';
+      ART.drips(w, h).forEach(([x, y], i) => {
+        for (let k = 0; k < 2; k++) {
+          const t = (time * (c.storm ? 1.6 : 1) + i * 0.37 + k * 0.5) % 1;
+          ctx.fillRect(x, Math.round(-24 + (y + 24) * t * t), 1, 3);
+        }
+      });
+    }
     for (const i of home.items) {
       const q = itemPos(i);
       if (i.type === 'rug') { ctx.drawImage(ART.build.rug, q.x - 8, q.y - 8); continue; }
@@ -738,7 +760,8 @@ const View = (() => {
       case 'enter': { const d = RE.doorOut(s, tg.where); return [d.x, d.y - 22]; }
       case 'exit': { const d = RE.doorIn(s); return [d.x, d.y - 24]; }
       case 'station': case 'bed': case 'fuel': { const q = itemPos(tg.ref); return [q.x, q.y - 26]; }
-      case 'cast': return [tg.tx * T + 8, tg.ty * T - 4];
+      case 'cast': case 'drink': return [tg.tx * T + 8, tg.ty * T - 4];
+      case 'tap': case 'hearth': return [RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), -16];
       case 'crate': return [tg.ref.x, tg.ref.y - 22];
       case 'revive': return s.mate && [s.mate.player.x, s.mate.player.y - 24];
       case 'site': return [s[tg.where].x + s[tg.where].w / 2, s[tg.where].y - (tg.where === 'cabin' ? 16 : 8)];

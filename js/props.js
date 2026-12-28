@@ -1,21 +1,23 @@
 'use strict';
-// 하늘에서 떨어지는 보급 상자
-ART.crate = (() => {
-  const { make, pen, outline } = ART.kit;
-  return outline(make(16, 16, g => {
-    const px = pen(g);
-    px('#96703f', 2, 4, 12, 10);
-    px('#cda264', 2, 4, 12, 2);
-    px('#6e4a31', 2, 12, 12, 2);
-    px('#6e4a31', 2, 6, 2, 6);
-    px('#6e4a31', 12, 6, 2, 6);
-    px('#7a869f', 2, 8, 12, 2);
-    px('#bcc6d5', 2, 8, 5, 1);
-    px('#f3edda', 6, 6, 4, 6);
-    px('#d8343f', 7, 6, 2, 6);
-    px('#d8343f', 6, 8, 4, 2);
-  }));
-})();
+// 보물 상자: 하늘에서 떨어지는 보급과 집 안 가구가 같이 쓴다 (둥근 뚜껑·금 띠·자물쇠)
+ART.crate = ART.kit.spr([
+  '................',
+  '...kkkkkkkkkk...',
+  '..kTyyTTTTyyTk..',
+  '.kTtyyttttyytTk.',
+  '.kttyyttttyyttk.',
+  '.kttyyttttyyttk.',
+  'kyyyyyyyyyyyyyyk',
+  'koooookYYkoooook',
+  'kttyytkYYktyyttk',
+  'kttyyttkkttyyttk',
+  'kttyyttttttyyttk',
+  'knnyynnnnnnyynnk',
+  'kyyyyyyyyyyyyyyk',
+  '.kkkkkkkkkkkkkk.',
+  '................',
+  '................',
+]);
 // 건축물·가구·새 자원·괴물·실내 그림. sprites.js 의 도구(ART.kit)를 그대로 쓴다.
 Object.assign(ART, (() => {
   const { PAL, make, pen, paint, outline, spr, obj, rnd, noise, tone, boulder, leaves, trunk, STONE, FROST } = ART.kit;
@@ -204,12 +206,19 @@ Object.assign(ART, (() => {
     px('#1b1318', 6, 17, 10, 9); px('#1b1318', 7, 16, 8, 1);
     px('#c2432e', 7, 19, 8, 7); px('#ef7d35', 8, 21 - f, 6, 5 + f); px('#ffd25e', 9, 23 - f, 4, 3 + f); px('#fff3b0', 10, 24, 2, 2);
   }));
-  const spikes = art(16, 14, px => {
-    px('#4a2e25', 1, 10, 14, 3);
-    for (const [x, top] of [[1, 4], [4, 2], [7, 5], [10, 1], [13, 4]]) {
-      px('#9d6641', x, top + 3, 2, 10 - top); px('#cda264', x, top + 1, 1, 3); px('#dee5ee', x, top, 1, 1);
+  // 벌린 쇠덫: 위아래 턱의 톱니가 마주 보고, 양옆 경첩과 가운데 발판
+  const jaws = (w, h, rx, ry, thick, depths) => paint(w, h, (x, y) => {
+    const cx = w / 2, cy = h / 2, dx = (x + 0.5 - cx) / rx, far = Math.abs(y + 0.5 - cy);
+    if (Math.abs(x + 0.5 - cx) > rx - thick && Math.abs(x + 0.5 - cx) <= rx + 1 && far <= thick) return far < 1 ? '#bcc6d5' : '#4c556f';
+    if (Math.abs(dx) <= 1) {
+      const edge = ry * Math.sqrt(1 - dx * dx);
+      if (far <= edge && far > edge - thick) return far > edge - 1 ? '#c6d0dc' : '#69738e';
+      if (far <= edge - thick && far > edge - thick - depths[x % depths.length]) return '#ffffff';
     }
+    const plate = Math.hypot((x + 0.5 - cx) / (rx * 0.34), (y + 0.5 - cy) / (ry * 0.24));
+    return plate <= 1 ? (plate < 0.55 ? '#e0404f' : '#96703f') : null;
   });
+  const spikes = outline(jaws(16, 14, 7, 6.4, 2, [2, 0]));
   const tower = art(30, 46, px => {
     for (let y = 20; y < 45; y++) { px('#63402c', 3 + ((45 - y) >> 3), y, 3, 1); px('#63402c', 24 - ((45 - y) >> 3), y, 3, 1); }
     for (let i = 0; i < 18; i++) { px('#4a2e25', 6 + i, 25 + i, 2, 2); px('#4a2e25', 22 - i, 25 + i, 2, 2); }
@@ -258,10 +267,7 @@ Object.assign(ART, (() => {
     for (const [x, y, w, h] of [[2, 6, 5, 5], [7, 5, 5, 6], [4, 1, 6, 6], [5, 8, 5, 4]]) { px('#2f7046', x, y, w, h); px('#6ab251', x, y, w - 2, 2); }
     px('#e0404f', 4, 4, 2, 2); px('#e0404f', 9, 8, 2, 2);
   });
-  const chest = art(16, 16, px => {
-    block(px, 1, 4, 14, 5, WOOD); block(px, 1, 9, 14, 6, WOOD2);
-    px('#7a869f', 3, 4, 2, 11); px('#7a869f', 11, 4, 2, 11); px('#ffd25e', 7, 8, 2, 3);
-  });
+  const chest = ART.crate;
   const stove = art(16, 26, px => {
     px('#4c556f', 6, 0, 4, 10); px('#7a869f', 6, 0, 1, 10);
     block(px, 2, 9, 12, 13, ['#7a869f', '#4c556f', '#2d3248']); block(px, 1, 8, 14, 2, ROCK);
@@ -300,6 +306,24 @@ Object.assign(ART, (() => {
     spikes, tower, bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
   };
 
+  // ── 발견 카드 (32×32) ──
+  const treasure = art(32, 32, px => {
+    block(px, 5, 3, 22, 2, WOOD); block(px, 4, 5, 24, 8, WOOD2); // 열린 뚜껑 안쪽
+    px('#2a1a16', 6, 7, 20, 7);
+    px('#ffd25e', 4, 12, 24, 2);
+    for (const [x, y, w] of [[7, 14, 18], [9, 12, 13], [12, 10, 8]]) { px('#ffd25e', x, y, w, 3); px('#fff3b0', x + 1, y, w - 4, 1); px('#ef7d35', x, y + 2, w, 1); }
+    px('#e0404f', 10, 13, 3, 3); px('#ff8a8a', 10, 13, 1, 1); px('#5fc8e8', 20, 12, 3, 3); px('#dff5fb', 20, 12, 1, 1);
+    block(px, 3, 17, 26, 12, WOOD);
+    for (const y of [20, 24]) px('#63402c', 3, y, 26, 1);
+    px('#ffd25e', 3, 16, 26, 2); px('#ef7d35', 3, 18, 26, 1); px('#ffd25e', 3, 27, 26, 2);
+    for (const x of [7, 22]) { px('#ffd25e', x, 17, 3, 12); px('#fff3b0', x, 17, 1, 12); }
+    px('#ffd25e', 13, 18, 6, 7); px('#fff3b0', 13, 18, 6, 1); px('#1b1318', 15, 20, 2, 2); px('#1b1318', 15, 22, 2, 2);
+    for (const [x, y] of [[3, 8], [28, 6], [24, 1]]) { px('#fff3b0', x, y - 1, 1, 3); px('#fff3b0', x - 1, y, 3, 1); } // 반짝임
+  });
+  const trap = outline(jaws(32, 32, 14, 13, 3, [2, 4, 6, 4]));
+  const chain = pen(trap.getContext('2d'));
+  for (let i = 0; i < 4; i++) chain(i % 2 ? '#7a869f' : '#bcc6d5', 24 + i * 2, 24 + i * 2, 2, 2);
+
   // ── 실내: 바닥·벽 3종 ──
   const FLOORS = [
     (x, y) => { const row = (y / 8) | 0, joint = (x + row * 13) % 32 === 0; return y % 8 === 7 || joint ? '#5e3f2c' : ['#a9764a', '#b58052', '#9f6e45'][(row + (((x + row * 13) / 32) | 0)) % 3]; },
@@ -312,9 +336,51 @@ Object.assign(ART, (() => {
     (x, y) => (y > 20 ? (x % 6 === 0 || y === 21 ? '#4a2e25' : '#7c4e31') : y === 20 ? '#d9ac72' : x % 8 < 4 ? '#4f6a94' : '#587aa6'),
   ];
   const rooms = new Map();
+  // 새는 지붕 아래 물방울이 떨어지는 자리 (바닥 좌표)
+  const drips = (w, h) => [[(w * 16 * 0.2) | 0, 20], [(w * 16 * 0.74) | 0, (h * 16 * 0.55) | 0]];
+  // tier: 집 단계 2~4, 벙커는 0. 좌표는 방 그림 기준 (바닥 왼쪽 위가 8, 32)
+  function decorate(px, w, h, tier, W) {
+    const windows = [26, W - 46];
+    if (tier === 2) { // 임시 지붕: 덧댄 판자, 벽 틈, 거미줄, 바닥의 물웅덩이
+      for (const x of [W - 24, 9]) for (let i = 0; i < 14; i++) px(i % 7 === 0 ? '#bcc6d5' : '#b98a56', x + i, x > 20 ? 6 + i : 28 - i, 2, 3);
+      const gap = (W >> 1) - 7;
+      px('#1b1318', gap, 3, 12, 4); px('#1b1318', gap + 3, 7, 6, 3); px('#55679f', gap + 2, 3, 8, 3);
+      for (let i = 0; i < 9; i++) { px('#c6d0dc', 8 + i, 3 + i); px('#c6d0dc', 8, 3 + i); px('#c6d0dc', 8 + i, 11 - i); }
+      for (const [x, y] of drips(w, h)) { px('#4c6a8c', x + 8 - 6, y + 32 - 1, 12, 3); px('#4c6a8c', x + 8 - 4, y + 32 - 2, 8, 5); px('#9fd0f0', x + 8 - 3, y + 32 - 1, 4, 1); }
+      return;
+    }
+    if (tier === 0) { // 벙커: 배관, 경고 줄무늬, 정수 펌프
+      px('#2d3248', 8, 3, W - 16, 4); px('#7a869f', 8, 4, W - 16, 1);
+      for (let x = 20; x < W - 16; x += 28) px('#4c556f', x, 2, 4, 6);
+      for (let x = 8; x < W - 8; x += 8) px('#ffd25e', x, 29, 4, 2);
+      px('#2d3248', 11, 6, 4, 20); px('#7a869f', 12, 6, 1, 20); px('#bcc6d5', 11, 16, 10, 3); px('#bcc6d5', 19, 19, 2, 3);
+      px('#e0404f', 11, 11, 6, 2); px('#1b1318', 9, 26, 15, 8); px('#69738e', 10, 27, 13, 6); px('#5fc8e8', 11, 27, 11, 2); px('#9fd0f0', 20, 23, 1, 2);
+      return;
+    }
+    // 3단계부터: 천장 들보, 창가 커튼, 빗물통
+    px('#4a2e25', 8, 3, W - 16, 3); px('#cda264', 8, 6, W - 16, 1);
+    for (const x of windows) {
+      px('#96703f', x - 4, 6, 28, 2);
+      for (const cx of [x - 3, x + 17]) { px('#8f2c47', cx, 8, 6, 18); px('#d24a52', cx + 1, 8, 2, 16); px('#ffd25e', cx, 18, 6, 2); }
+    }
+    px('#1b1318', 9, 12, 15, 22); px('#9d6641', 10, 13, 13, 20); px('#d9ac72', 10, 13, 3, 20);
+    for (const y of [17, 28]) { px('#7a869f', 10, y, 13, 2); px('#bcc6d5', 10, y, 5, 1); }
+    px('#5fc8e8', 11, 14, 11, 2); px('#bcc6d5', 22, 23, 4, 2); px('#9fd0f0', 24, 25, 2, 3);
+    if (tier < 4) return;
+    // 4단계: 돌 벽난로, 액자, 등불, 현관 깔개
+    const m = W >> 1;
+    px('#1b1318', m - 15, 1, 30, 33); px('#7a869f', m - 14, 2, 28, 31);
+    for (let y = 2; y < 33; y += 5) { px('#4c556f', m - 14, y, 28, 1); for (let x = m - 14 + (y % 10 ? 3 : 7); x < m + 12; x += 9) px('#4c556f', x, y, 1, 5); }
+    px('#c6d0dc', m - 14, 2, 28, 1); px('#63402c', m - 17, 13, 34, 4); px('#d9ac72', m - 17, 13, 34, 1);
+    px('#120a0a', m - 9, 19, 18, 14); px('#120a0a', m - 7, 18, 14, 1); px('#4a2e25', m - 7, 30, 14, 3);
+    px('#ffd25e', m - 11, 8, 3, 5); px('#e0404f', m + 6, 8, 5, 5); px('#f3edda', m - 3, 6, 6, 7); px('#55a24e', m - 2, 9, 4, 3);
+    for (const x of windows) for (const lx of [x - 8, x + 25]) if (lx > 26 && Math.abs(lx - m) > 18) { px('#96703f', lx + 1, 6, 1, 4); px('#1b1318', lx - 1, 10, 5, 7); px('#ffd25e', lx, 11, 3, 5); px('#fff3b0', lx + 1, 12, 1, 3); }
+    const door = (w >> 1) * 16 + 8;
+    px('#8f2c47', door - 4, h * 16 + 22, 24, 9); px('#ffd25e', door - 2, h * 16 + 24, 20, 5); px('#8f2c47', door, h * 16 + 25, 16, 3);
+  }
   // 벽 32px + 바닥 h칸 + 아래 테두리 8px. 바닥 왼쪽 위는 (8, 32)
-  function room(w, h, floor, wallc) {
-    const id = `${w}.${h}.${floor}.${wallc}`;
+  function room(w, h, floor, wallc, tier) {
+    const id = `${w}.${h}.${floor}.${wallc}.${tier}`;
     if (rooms.has(id)) return rooms.get(id);
     const W = w * 16 + 16, H = h * 16 + 40, door = (w >> 1) * 16 + 8;
     const c = paint(W, H, (x, y) => {
@@ -329,6 +395,7 @@ Object.assign(ART, (() => {
       px('#1b1318', x, 7, 20, 18); px('#cda264', x + 1, 8, 18, 16); px('#1b1318', x + 3, 10, 14, 12);
       px('#96703f', x, 25, 20, 2);
     }
+    decorate(px, w, h, tier, W);
     px('#d9ac72', door - 2, H - 10, 20, 2); px('#96703f', door, H - 8, 2, 8); px('#96703f', door + 14, H - 8, 2, 8);
     rooms.set(id, c);
     return c;
@@ -336,5 +403,12 @@ Object.assign(ART, (() => {
   const dim = {};
   const shadeOf = hex => dim[hex] || (dim[hex] = '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.68).toString(16).padStart(2, '0')).join(''));
 
-  return { oldtree, ore, branch, pebble, reed, mobs, rails, wall, gate, embers, torch, bench, furnace, spikes, tower, bridge, tank, build, room };
+  const garden = art(24, 18, px => { // 나무틀을 두른 텃밭
+    px('#9d6641', 1, 2, 22, 15); px('#d9ac72', 1, 2, 22, 1); px('#6e4a31', 3, 4, 18, 11);
+    for (const [y, fruit] of [[4, '#e0404f'], [10, '#ffd25e']]) {
+      px('#452c24', 4, y + 4, 16, 1);
+      for (let x = 4; x < 19; x += 6) { px('#55a24e', x, y + 1, 4, 3); px('#a5d768', x, y, 1, 2); px('#a5d768', x + 3, y, 1, 2); px(fruit, x + 1, y + 2, 2, 1); }
+    }
+  });
+  return { garden, treasure, trap, drips, oldtree, ore, branch, pebble, reed, mobs, rails, wall, gate, embers, torch, bench, furnace, spikes, tower, bridge, tank, build, room };
 })());

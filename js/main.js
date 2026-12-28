@@ -196,6 +196,9 @@ function pick(x, y) {
     const item = s[s.inside].items.find(i => ['bed', 'bench', 'furnace', 'stove'].includes(i.type) && onTile(i, x, y));
     if (item) return { kind: item.type === 'bed' ? 'bed' : 'station', ref: item };
     const door = RE.doorIn(s);
+    // 벽에 붙은 설비 (빗물통·벽난로·정수 펌프)
+    const fixed = y < 8 && RE.fixtures(s).find(f => Math.abs(x - RE.fixtureX(s, f)) < 13);
+    if (fixed) return { kind: fixed === 'hearth' ? 'hearth' : 'tap' };
     return Math.abs(x - door.x) < 12 && y > door.y - 6 ? { kind: 'exit' } : null;
   }
   const drop = s.crate;
@@ -218,7 +221,10 @@ function pick(x, y) {
     .sort((a, b) => b.y - a.y)[0];
   if (node) return { kind: 'node', ref: node };
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
-  if (s.tools.rod && s.water[ty * RE.MAP + tx] === RE.WATER && !s.grid.has(ty * RE.MAP + tx) && explored(x, y)) return { kind: 'cast', tx, ty };
+  if (s.water[ty * RE.MAP + tx] === RE.WATER && !s.grid.has(ty * RE.MAP + tx) && explored(x, y)) {
+    if (s.hydration < (s.tools.rod ? 60 : 95)) return { kind: 'drink', tx, ty };
+    if (s.tools.rod) return { kind: 'cast', tx, ty };
+  }
   return null;
 }
 
@@ -228,7 +234,8 @@ function spot(tg) {
     case 'enter': return RE.doorOut(s, tg.where);
     case 'exit': return RE.doorIn(s);
     case 'site': return { x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 };
-    case 'cast': return cell(tg.tx, tg.ty);
+    case 'cast': case 'drink': return cell(tg.tx, tg.ty);
+    case 'tap': case 'hearth': return { x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 };
     case 'revive': return s.mate.player;
     default: return tg.ref.tx === undefined ? tg.ref : cell(tg.ref.tx, tg.ref.ty);
   }
@@ -348,7 +355,7 @@ new ResizeObserver(() => {
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
-const ACT_LABEL = { enter: '들어가기', exit: '나가기', fuel: '장작', station: '제작', crate: '열기' };
+const ACT_LABEL = { enter: '들어가기', exit: '나가기', fuel: '장작', station: '제작', crate: '열기', drink: '마시기', tap: '마시기', hearth: '요리' };
 function actLabel() {
   if (UI.mode.build) return UI.mode.remove ? '치우기' : '놓기';
   const tg = RE.nearby(s);
@@ -357,7 +364,7 @@ function actLabel() {
 
 let last = performance.now();
 function step(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // 시간이 거꾸로 가지 않게
   last = now;
   if (playing && s.me) { // 손님: 조작을 보내고, 받은 모습을 따라간다
     const move = input();

@@ -269,45 +269,77 @@ const ART = (() => {
     ['.......kppppPPPk........', '........kpppPPk.........', '........kpppPPk.........', '.......kpppPPPk.........', '.......kpppkPPk.........',
       '......knnnkkPPk.........', '......knnnk.kNNk........', '......kkkkk.kNNk........', '...........kNNNNk.......', '...........kkkkkk.......'],
   ];
-  // 여자: 어깨까지 오는 머리·묶음머리·좁은 어깨. 다리와 걸음은 함께 쓴다
+  // 여자: 리본으로 높게 묶은 포니테일 · 짧은 코트 · 치마 · 타이츠. 옷 색은 OUTFITS_F 로 갈아입는다
+  const OUTFITS_F = [
+    { name: '코랄 코트', c: '#dd6f6c', C: '#b04c55', z: '#f49a8c', h: '#4a2a26', H: '#7a4636', j: '#bd7f57', p: '#474d74', P: '#33385a', x: '#6a4a58', X: '#503845', u: '#ffd25e', U: '#cc922a' },
+    { name: '크림 니트', c: '#e6d8ba', C: '#bba786', z: '#fbf3df', h: '#2b1d22', H: '#56363a', j: '#93615a', p: '#94496d', P: '#6c3252', x: '#463b4a', X: '#342c38', u: '#e0606c', U: '#a93e4e' },
+    { name: '민트 점퍼', c: '#6fbca7', C: '#478b7d', z: '#9fe0ca', h: '#74431f', H: '#b06c32', j: '#e8ae62', p: '#5877a8', P: '#40588a', x: '#524c5c', X: '#3d3846', u: '#f58ea0', U: '#c05c74' },
+  ];
+  const GEAR_F = { q: '#f29a8e', m: '#c94f5e', n: '#8c5737', N: '#633c27' };
   const FRONT_F = [
-    '........................', '........kkkkkkkk........', '.......kHHHHHHHHk.......', '......kHHHHHHHHrrk......',
-    '.....kHHHhhhhhHHHHk.....', '.....kHHhsssssshHHk.....', '.....kHHsesssseshHk.....', '.....kHhsesssseshHk.....',
-    '.....kHksssSSsskhHk.....', '.....kHkrrrrrRRkhHk.....', '.....kHcrrrrrRrccHk.....', '....kzckzdcrrcdckcCk....',
-    '....kzckzdccCcdckcCk....', '....kzckzdccCcdckcCk....', '....kzckkzccCcCkkcCk....', '....ksskkCCCCCCkkssk....',
-    '....kkkkpppppPPPkkkk....', '.......kpppppPPPk.......',
+    '........................', '........kkkkkkkk........', '......kkHHjjHHHHkuk.....', '.....kHHjjHHHHHHuuHk....',
+    '.....kHHHHHhhHHHHkHHk...', '.....kHHhhssssHHhkHHk...', '.....kHhsssssssshkHHk...', '.....kHhseesseeshkHHk...',
+    '.....kHhsewsswesHhkHk...', '.....kHhqsSmmSsqhkHhk...', '.....kHhkksssskkhkHhk...', '......kczwwsswwcCkHk....',
+    '....kzckczcwwccCkcCk....', '....kzckczccyccCkcCk....', '....kzckkddyyddkkcCk....', '....ksskppppppppkssk....',
+    '.....kkpppppppppPkk.....', '......kppppppppPPk......',
   ];
   const BACK_F = [
-    '........................', '........kkkkkkkk........', '.......kHHHHHHHHk.......', '......kHHHHrrHHHHk......',
-    '.....kHHHHHHHHHHHHk.....', '.....kHHHHHHHHHhhHk.....', '.....kHHhHHHHHhhhHk.....', '.....khhhHHHHHHhhhk.....',
-    '......kskHHHHHhksk......', '.......krkHHHHhkRk......', '.....kccrrkHHkrRcCk.....', '....kzckkkkHHkkkkcCk....',
-    '....kzckkaaHHaakkcCk....', '....kzckkaaakAAkkcCk....', '....kzckkddddddkkcCk....', '....ksskkaaaaAAkkssk....',
-    '....kkkkkkkkkkkkkkkk....', '.......kpppppPPPk.......',
+    '........................', '........kkkkkkkk........', '......kkHHHHHHHHkk......', '.....kHHHHHuuHHHHHk.....',
+    '.....kHHHHuUUuHHHHk.....', '.....kHHHkHHHHkHHHk.....', '.....kHHkHHjjHHkHHk.....', '.....khhkHHjjHHkhhk.....',
+    '......kskHHHHHHksk......', '.......kkHHHHHhkk.......', '.....kccckHHHhkcCCk.....', '....kzckckHHhkcCkcCk....',
+    '....kzckaakHhkAAkcCk....', '....kzckaaakkAAAkcCk....', '....kzckkddddddkkcCk....', '....ksskppppppppkssk....',
+    '.....kkpppppppppPkk.....', '......kppppppppPPk......',
   ];
-  const SIDE_F = SIDE.map((row, i) => ({ // 뒤로 묶은 머리만 다르다
-    3: '....kkkrHHHHHHHHk.......', 4: '...kHHkrHHHHHhhhk.......', 5: '..kHHhkkHHhssssssk......',
-    6: '..kHhkkHHhssssessk......', 7: '..khhkkhhhSsssessSk.....', 8: '...kk..khSssssssk.......',
-  })[i] || row);
-  const BODIES = { 남: [FRONT, BACK, SIDE], 여: [FRONT_F, BACK_F, SIDE_F] };
-  const WEAR = Object.keys(BODIES).flatMap(sex => OUTFITS.map(o => ({ ...o, sex }))); // 0~2 남, 3~5 여
+  const SIDE_F = [
+    '........................', '.........kkkkkk.........', '.......kkHHHHHHk........', '....kkkkuHjjHHHHk.......',
+    '...kHHHkuHHHHhhhk.......', '..kHHHkkHHHhssssk.......', '..kHHk.kHHhsssssk.......', '..kHhk.kHhsssseesk......',
+    '..khhk.khhssssewsk......', '...khk..khSssqsmk.......', '....kk...kssssk.........', '........kcwwsck.........',
+    '.....kaakczccwck........', '.....kaAkzcCcccck.......', '.....kkkkzccsscck.......', '........kpppppppk.......',
+    '.......kppppppppPk......', '.......kppppppPPPk......',
+  ];
+  const HEM = '.....kpppppppppPPPk.....', HEMLINE = '.....kkkkkkkkkkkkkk.....';
+  const LEGS_F = [ // 서기, 왼발 들기, 오른발 들기
+    [HEM, HEMLINE, '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........',
+      '........knnkkNNk........', '........knnkkNNk........', '.......knnnkkNNNk.......', '.......kkkkkkkkkk.......'],
+    [HEM, HEMLINE, '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........', '........knnkkXXk........',
+      '.......knnnkkNNk........', '.......kkkkkkNNk........', '............kNNNk.......', '............kkkkk.......'],
+    [HEM, HEMLINE, '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkXXk........', '........kxxkkNNk........',
+      '........knnkkNNNk.......', '........knnkkkkkk.......', '.......knnnk............', '.......kkkkk............'],
+  ];
+  const SIDE_HEM = '......kpppppppPPPPk.....', SIDE_LINE = '......kkkkkkkkkkkkk.....';
+  const STRIDE_F = [SIDE_HEM, '.....kkkkkkkkkkkkkkk....', '.......kxxk..kXXk.......', '......kxxk....kXXk......', '......kxxk....kXXk......',
+    '.....kxxk......kXXk.....', '.....knnk......kNNk.....', '....knnk........kNNk....', '....knnnk.......kNNNNk..', '....kkkkk.......kkkkkk..'];
+  const SIDE_LEGS_F = [ // 서기, 큰 걸음, 발 모으기
+    [SIDE_HEM, SIDE_LINE, '.........kxxXXk.........', '.........kxxXXk.........', '.........kxxXXk.........', '.........kxxXXk.........',
+      '.........knnNNk.........', '.........knnNNk.........', '.........knnnnnk........', '.........kkkkkkk........'],
+    STRIDE_F,
+    [SIDE_HEM, SIDE_LINE, '.........kxxXXk.........', '........kxxkXXk.........', '.......kxxk.kXXk........', '......knnk..kXXk........',
+      '......knnk..kNNk........', '......kkkk..kNNk........', '............kNNNNk......', '............kkkkkk......'],
+  ];
+  const BODIES = { 남: [FRONT, BACK, SIDE, LEGS, STRIDE, SIDE_LEGS], 여: [FRONT_F, BACK_F, SIDE_F, LEGS_F, STRIDE_F, SIDE_LEGS_F] };
+  const WEAR = [...OUTFITS.map(o => ({ ...o, sex: '남' })), ...OUTFITS_F.map(o => ({ ...o, sex: '여' }))]; // 0~2 남, 3~5 여
 
   const HERO_W = 24, HERO_H = 28;
   function hero(outfit) {
-    const pal = { ...GEAR, ...outfit };
-    const [FRONT, BACK, SIDE] = BODIES[outfit.sex];
+    const female = outfit.sex === '여';
+    const pal = { ...GEAR, ...(female && GEAR_F), ...outfit };
+    const [FRONT, BACK, SIDE, LEGS, STRIDE, SIDE_LEGS] = BODIES[outfit.sex];
     const frame = (body, legs) => spr([...body, ...legs], HERO_W, pal);
     const breathe = c => make(HERO_W, HERO_H, g => { // 윗몸만 1px 내려앉는다
       g.drawImage(c, 0, 0, HERO_W, 20, 0, 1, HERO_W, 20);
       g.drawImage(c, 0, 21, HERO_W, 7, 0, 21, HERO_W, 7);
     });
-    const swap = rows => rows.map(r => r.replace(/[pPnN]/g, ch => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase())));
+    const swap = rows => rows.map(r => r.replace(/[pPnNxX]/g, ch => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase())));
     const front = (body, legs) => {
       const still = frame(body, legs[0]);
       return { walk: [frame(body, legs[1]), still, frame(body, legs[2]), still], idle: [still, breathe(still)] };
     };
     const still = frame(SIDE, SIDE_LEGS[0]), pass = frame(SIDE, SIDE_LEGS[2]);
     const side = { walk: [frame(SIDE, STRIDE), pass, frame(SIDE, swap(STRIDE)), pass], idle: [still, breathe(still)] };
-    const shut = FRONT.map((row, i) => (i === 6 ? row.replace(/e/g, 's') : row)); // 눈 깜빡임
+    const shut = FRONT.map((row, i) => { // 눈 깜빡임 (여자는 눈이 두 줄)
+      if (!female) return i === 6 ? row.replace(/e/g, 's') : row;
+      return i === 7 ? row.replace(/e/g, 's') : i === 8 ? row.replace(/w/g, 'e') : row;
+    });
     return { down: front(FRONT, LEGS), up: front(BACK, LEGS), side, blink: frame(shut, LEGS[0]) };
   }
   const player = WEAR.map(hero);
@@ -624,6 +656,7 @@ const ART = (() => {
   const icons = {
     heart: icon(['..kkkk....kkkk..', '.kqqrrk..krrrrk.', 'kqwwrrrkkrrrrrRk', 'kqwrrrrrrrrrrrRk', 'kqrrrrrrrrrrrrRk', 'kqrrrrrrrrrrrRRk', '.krrrrrrrrrrrRk.', '..krrrrrrrrrRk..', '...krrrrrrrRk...', '....krrrrrRk....', '.....krrrRk.....', '......krRk......', '.......kk.......']),
     hunger: icon(['.......kkkkk....', '.....kkTTTTtk...', '....kTTwTTtttk..', '....kTwTTtttttk.', '....kTTTtttttnk.', '....kTTttttttnk.', '.....kttttttnk..', '....kkktttnnk...', '...kwwkkkkkk....', '..kwwk..........', 'kkwwk...........', 'kwwWk...........', '.kkWk...........', '...k............']),
+    drop: icon(['.......kk.......', '......kaak......', '......kaak......', '.....kaaaak.....', '....kaaaaaak....', '....kawaaaak....', '...kawaaaaabk...', '...kawaaaaabk...', '...kaaaaaaabk...', '....kaaaaabk....', '.....kbbbbk.....', '......kkkk......'], { a: '#5fc8e8', b: '#3f7fb0' }),
     temp: icon(['......kkk.......', '.....kwwwk......', '.....kwqwk..yy..', '.....kwqwk......', '.....kwrwk..yy..', '.....kwrwk......', '.....kwrwk..yy..', '.....kwrwk......', '....kwqrrwk.....', '...kwqqrrrwk....', '...kwqrrrrwk....', '...kwrrrrRwk....', '....kwrrRwk.....', '.....kwwwk......', '......kkk.......']),
     wood: icon(['.....kkkkkkk....', '....kTTkTTTtk...', '...kTnnTkttttk..', '...kTnnTknnnnk..', '..kkkTTkkkkkkk..', '.kTTkkkkTTkTTtk.', 'kTnnTktkTnnTtttk', 'kTnnTktkTnnTnnnk', '.kTTkkk.kTTkkkk.']),
     stone: icon(['......kkkk......', '....kkawwak.....', '...kawwaaadk....', '..kawaaaaaddkk..', '..kaaaaakaadadk.', '.kaaaaakaaaaaddk', '.kaaakaaaaadddDk', 'kaaaaaaaaddddDDk', 'kdaaddddddddDDek', '.kDDDDDDDDDDeek.', '..kkkkkkkkkkkk..']),
@@ -634,8 +667,7 @@ const ART = (() => {
     roast: icon(['.............kk.', '............kTk.', '.........kkkTk..', '........kyorkk..', '.......kyooOk...', '.....kk.koOOk...', '....kyorkkkk....', '...kyooOk.......', '..k.koOOk.......', '..kTkkkk........', '.kTk............', 'kTk.............', 'kk..............']),
     sun: icon(['.......yy.......', '..y....yy....y..', '...y........y...', '......yyyy......', '....yYYYyyyo....', '...yYYYyyyyyo...', 'yy.yYYyyyyyyo.yy', 'yy.yYyyyyyyyo.yy', '...yyyyyyyyoo...', '...yyyyyyyooo...', '....yyyyyooo....', '......oooo......', '...y........y...', '..y....yy....y..', '.......yy.......']),
     moon: icon(['......kkkk......', '....kkwwwk......', '...kwwwak.......', '..kwwwak........', '..kwwak.........', '.kwwwak.........', '.kwdwak.........', '.kwwwaak........', '.kwwwwaak....kk.', '..kwwdwaakkkkak.', '..kwwwwwaaaaaak.', '...kkwwwwwaaak..', '.....kkkkkkkk...']),
-    safe: icon(['.kkkkkkkkkkkkkk.', '.kaaaaaaaaaaaDk.', '.kaddddddddddDk.', '.kadeeeeeeeedDk.', '.kadedddddddyDk.', '.kadedkyykddyDk.', '.kadedywwydddDk.', '.kadedywkydddDk.', '.kadedkyykddyDk.', '.kadedddddddyDk.', '.kaddddddddddDk.', '.kDDDDDDDDDDDDk.', '.kkkkkkkkkkkkkk.', '..kk........kk..']),
-    trap: icon(['..w..w..w..w....', '.kak.kak.kak.kk.', '.kaakaaakaaakak.', '.kdaaaaaaaaaadk.', '..kddddddddddk..', '.ek..koook...ke.', '..e..koOOk..e...', '..kddddddddddk..', '.kdaaaaaaaaaadk.', '.kaakaaakaaakak.', '.kak.kak.kak.kk.', '..k...k...k.....']),
+    bandage: icon(['.....kkkkkk.....', '...kkwwwwwwkk...', '..kwwwwwwwwwwk..', '..kwwkkkkkkwwk..', '..kwkWWWWWWkwk..', '..kwwkkkkkkwwk..', '..kwwwwrrwwwwk..', '..kWwwrrrrwwWk..', '..kWWwwrrwwWWk..', '...kkWWWWWWkkwk.', '.....kkkkkkkwwk.', '............kk..']),
     note: icon(['...kkkkkkkkk....', '..kwwwwwwwwwk...', '..kwnnnnnnwwk...', '..kwwwwwwwwwk...', '..kwnnnnnwwwk...', '..kwwwwwwwwwk...', '..kwnnnnnnnwk...', '..kwwwwwwwwwk...', '..kwnnnnwwwwk...', '..kwwwwwwkrrk...', '..kwwwwwkrqrk...', '..kWWWWWkrrrk...', '...kkkkkkkkk....']),
     house: icon(['.......kk.......', '.....kkyykk.....', '...kkyyyyyykk...', '.kkyyyyyyyyyykk.', 'kyykkkkkkkkkkyyk', '.kkTTTTTTTTTTkk.', '..kTyyTkkTyyTk..', '..kTyyTknTyyTk..', '..kTTTTknTTTTk..', '..kkkkkkkkkkkk..']),
     hatch: icon(['.....kkkkkk.....', '...kkaaaaaakk...', '..kaddooooddak..', '.kadooorrooodak.', '.kaorrrkkrrrodk.', '.kaorkkkkkkrodk.', '.kaorrrkkrrrodk.', '.kadooorrooodak.', '..kaddooooddak..', '...kkaaaaaakk...', '.....kkkkkk.....']),

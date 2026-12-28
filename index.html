@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>폐허의 불씨 — RUIN &amp; EMBER</title>
+  <title>삶은계란으로 바위치기</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -15,6 +15,7 @@
       <div id="stats" class="panel">
         <div class="bar" id="bar-hp" role="meter" aria-label="체력" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="heart"></span><span class="name">체력</span><span class="track"><i></i></span><b></b></div>
         <div class="bar" id="bar-food" role="meter" aria-label="허기" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="hunger"></span><span class="name">허기</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar" id="bar-hydration" role="meter" aria-label="수분" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="drop"></span><span class="name">수분</span><span class="track"><i></i></span><b></b></div>
         <div class="bar" id="bar-temp" role="meter" aria-label="체온" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="temp"></span><span class="name">체온</span><span class="track"><i></i></span><b></b></div>
         <div class="bar" id="bar-mate" role="meter" aria-label="동료 체력" aria-valuemin="0" hidden><span class="ico"></span><span class="name">동료</span><span class="track"><i></i></span><b></b></div>
       </div>
@@ -53,7 +54,7 @@
         <div id="actions">
           <button type="button" id="craftBtn" title="제작 (C)"><span class="ico" data-icon="hammer1"></span><span>제작</span><small>C</small></button>
           <button type="button" id="buildBtn" title="건설·꾸미기 (B)"><span class="ico" data-icon="house"></span><span>건설</span><small>B</small></button>
-          <button type="button" id="eat" title="먹기 (F)"><span class="ico" data-icon="cooked"></span><span>먹기</span><small id="eatInfo"></small></button>
+          <button type="button" id="eat" title="먹기·붕대 (F)"><span class="ico" data-icon="cooked"></span><span id="eatName">먹기</span><small id="eatInfo"></small></button>
           <button type="button" id="bagBtn" title="가방 (I)"><span class="ico" data-icon="bag"></span><span>가방</span><small>I</small></button>
         </div>
       </div>
@@ -68,8 +69,7 @@
   <div id="start" class="overlay">
     <div class="card">
       <canvas id="titleArt" width="180" height="100" aria-hidden="true"></canvas>
-      <h1>폐허의 불씨</h1>
-      <p class="en">RUIN &amp; EMBER</p>
+      <h1>삶은계란으로 바위치기</h1>
       <p>도구를 만들고 거점을 세워라.<br>일곱째 밤, 폭풍과 함께 그것들이 몰려온다.</p>
       <dl>
         <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
@@ -77,6 +77,7 @@
         <dt>회피</dt><dd>Shift · 회피 버튼</dd>
         <dt>창</dt><dd>C 제작 · B 건설 · I 가방</dd>
         <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기</dd>
+        <dt>생존</dt><dd>물가에서 E로 물 마시기 · 피가 나면 F로 붕대</dd>
       </dl>
       <div class="starts">
         <div class="who" role="group" aria-label="캐릭터 고르기">
@@ -115,8 +116,12 @@
         <h3>조작법</h3>
         <dl>
           <dt>제작법</dt><dd>작업대 곁에서 제작창을 열어 연구</dd>
+          <dt>물</dt><dd>물가에서 E. 강물은 가끔 배탈이 난다. 집 3단계 빗물통과 벙커 정수 펌프는 깨끗하다</dd>
+          <dt>상처</dt><dd>괴물에게 물리면 피가 난다. 붕대(풀 4)를 만들어 F</dd>
+          <dt>집</dt><dd>2단계 잠·꾸미기, 3단계 빗물통, 4단계 벽난로·텃밭. 습격에 부서질 수 있다</dd>
+          <dt>벙커</dt><dd>습격·비·폭풍이 닿지 않는다. 벽난로와 텃밭은 없다</dd>
           <dt>낚시</dt><dd>낚싯대를 들고 물가에서 E, 느낌표가 뜨면 E</dd>
-          <dt>방어</dt><dd>울타리·돌담·가시 함정·감시탑. 부서진 곳은 R</dd>
+          <dt>방어</dt><dd>울타리·돌담·가시 덫·감시탑. 부서진 곳은 R</dd>
           <dt>전투</dt><dd>이어서 세 번 맞히면 치명타. Shift로 굴러 피하기</dd>
           <dt>보급</dt><dd>낮마다 상자가 하나 떨어진다. 붉은 연기를 찾기</dd>
           <dt>잠</dt><dd>집 안 침대에서 밤을 넘긴다. 둘이면 같이 들어와야 한다</dd>
@@ -134,7 +139,7 @@
 
   <div id="popup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="popTitle">
     <div class="card">
-      <canvas id="popArt" width="16" height="16" aria-hidden="true"></canvas>
+      <canvas id="popArt" width="32" height="32" aria-hidden="true"></canvas>
       <h2 id="popTitle"></h2>
       <p id="popBody"></p>
       <button id="popOk" class="primary" type="button">확인</button>

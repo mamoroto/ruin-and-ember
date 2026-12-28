@@ -47,7 +47,8 @@ ul { list-style: none; }
 #bar-hp { --c: #d8435a; }
 #bar-food { --c: #d69a35; }
 #bar-temp { --c: #ea6d35; }
-#bar-mate { --c: #4aa8d8; margin-top: 3px; }
+#bar-hydration { --c: #3f9fd8; }
+#bar-mate { --c: #5fb86a; margin-top: 3px; }
 #room { display: block; margin-top: 4px; padding: 2px 8px; font-size: 12px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; color: #8fd8ff; background: var(--slot); border: 2px solid var(--edge); border-radius: 2px; pointer-events: auto; }
 .bar b { min-width: 3ch; text-align: right; }
 .bar.low .track { animation: blink .7s steps(2) infinite; }
@@ -132,10 +133,9 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
 .overlay { position: fixed; inset: 0; z-index: 10; display: flex; overflow: auto; padding: 14px; background: rgba(8, 7, 16, .66); scrollbar-color: var(--wood) var(--edge); }
 #ask { z-index: 20; }
 .card { width: min(400px, 100%); margin: auto; padding: 18px; text-align: center; background: var(--panel); border: 4px solid var(--wood); border-radius: 4px; box-shadow: 0 0 0 3px var(--edge), inset 0 0 0 3px var(--edge), 0 12px 0 rgba(0, 0, 0, .4); }
-.card h1 { font-size: 34px; font-weight: 800; color: var(--gold); text-shadow: 0 3px 0 #7c2a1f, 0 5px 0 var(--edge); }
+.card h1 { margin-bottom: 10px; word-break: keep-all; text-wrap: balance; line-height: 1.25; font-size: 30px; font-weight: 800; color: var(--gold); text-shadow: 0 3px 0 #7c2a1f, 0 5px 0 var(--edge); }
 .card h2 { margin-bottom: 10px; font-size: 24px; font-weight: 800; color: var(--gold); text-shadow: 0 3px 0 var(--edge); }
 .card p { margin-bottom: 14px; font-size: 15px; line-height: 1.6; white-space: pre-line; word-break: keep-all; }
-.card .en { margin: 6px 0 12px; font-size: 13px; font-weight: 800; letter-spacing: .3em; color: var(--ember); }
 .card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin-bottom: 16px; padding: 10px 12px; font-size: 14px; text-align: left; word-break: keep-all; background: var(--slot); border: 2px solid var(--edge); }
 .card dt { font-weight: 800; color: #a9d4ff; }
 .card dl.stats { gap: 4px 14px; }
@@ -194,7 +194,7 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
 #outfits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 #outfits button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 12px; }
 #outfits button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
-.sheet dl { margin: 0; font-size: 13px; }
+.sheet dl { word-break: keep-all; margin: 0; font-size: 13px; }
 #newGame { margin-top: 14px; }
 
 /* 좁은 화면 */
@@ -259,7 +259,6 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
   .card h1 { font-size: 24px; }
   .card h2 { margin-bottom: 6px; font-size: 20px; }
   .card p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
-  .card .en { margin: 4px 0 0; }
   .card dl { margin-bottom: 10px; padding: 6px 10px; }
   .sheet { gap: 6px; max-height: calc(100dvh - 20px); padding: 10px; }
   #end .card { width: min(560px, 100%); }
@@ -270,9 +269,8 @@ body.touch #joy, body.touch #act, body.touch #dodge, body.touch.coop #ping { dis
   #start .card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; align-items: center; width: min(640px, 100%); }
   #start .card > * { grid-column: 2; }
   #start .card > #titleArt { grid-column: 1; grid-row: 1; max-width: 264px; margin: 0 auto; }
-  #start .card > h1 { grid-column: 1; grid-row: 2; align-self: end; }
-  #start .card > .en { grid-column: 1; grid-row: 3; align-self: start; }
-  #start .card > p:not(.en) { grid-row: 1; align-self: end; }
+  #start .card > h1 { grid-column: 1; grid-row: 2; align-self: start; margin-top: 12px; }
+  #start .card > p { grid-row: 1; align-self: end; }
   #start .card > dl { grid-row: 2; margin: 0; font-size: 13px; }
   #start .card > .starts { grid-row: 3; margin-top: 8px; }
   #start .starts { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }

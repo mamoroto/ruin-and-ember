@@ -552,4 +552,63 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
   assert.strictEqual(t.inside, 'cabin');
 }
 
+// 생존: 갈증 · 붕대 · 집 설비 · 새는 지붕 · 텃밭 · 예전 저장
+{
+  const s = RE.create(12);
+  clearing(s);
+  s.water[32 * MAP + 33] = WATER;
+  s.hydration = 30;
+  assert.strictEqual(RE.nearby(s).kind, 'drink');
+  RE.interact(s);
+  assert.strictEqual(s.hydration, 70);
+
+  s.bleed = 20;
+  s.inv.bandage = 1;
+  RE.eat(s);
+  assert.deepStrictEqual([s.bleed, s.inv.bandage], [0, 0]);
+
+  const old = JSON.parse(RE.save(s));
+  for (const k of ['hydration', 'bleed']) delete old[k];
+  delete old.inv.bandage;
+  const loaded = RE.load(JSON.stringify(old));
+  assert.deepStrictEqual([loaded.hydration, loaded.bleed, loaded.inv.bandage], [100, 0, 0]);
+
+  // 3단계 빗물통 · 4단계 벽난로와 텃밭 · 벙커 정수 펌프
+  s.cabin.stage = 3;
+  s.cabin.hp = RE.HOUSE_HP[3];
+  door(s, 'cabin');
+  RE.enter(s, 'cabin');
+  assert.deepStrictEqual(RE.fixtures(s), ['barrel']);
+  Object.assign(s.player, { x: RE.fixtureX(s, 'barrel'), y: 10 });
+  s.hydration = 20;
+  assert.strictEqual(RE.nearby(s).kind, 'tap');
+  RE.interact(s);
+  assert.strictEqual(s.hydration, 80);
+  s.cabin.stage = 4;
+  Object.assign(s.player, { x: RE.fixtureX(s, 'hearth'), y: 10 });
+  assert.strictEqual(RE.nearby(s).kind, 'hearth');
+  s.inv.berry = 3;
+  assert.strictEqual(RE.recipeState(s, 'cooked').ok, true, '벽난로에서 요리');
+  assert.deepStrictEqual(RE.fixtures(s, 'bunker'), ['pump']);
+
+  const night = stage => {
+    const t = RE.create(8);
+    t.t = RE.STORM_AT;
+    t.cabin.stage = stage;
+    t.cabin.hp = RE.HOUSE_HP[stage];
+    door(t, 'cabin');
+    RE.enter(t, 'cabin');
+    for (let i = 0; i < 40 * 20; i++) { t.raid = []; t.mobs = []; t.popups.length = 0; t.temp = 60; RE.update(t, 0.05); }
+    return t.hp;
+  };
+  assert.ok(night(2) < night(4), '임시 지붕은 폭풍이 샌다');
+
+  const g = RE.create(8);
+  g.cabin.stage = 4;
+  g.t = RE.CYCLE - 0.01;
+  g.raid = [];
+  RE.update(g, 0.05);
+  assert.deepStrictEqual([g.inv.berry, g.inv.grass], [3, 2], '텃밭 수확');
+}
+
 console.log('OK: 모든 규칙 검사 통과');

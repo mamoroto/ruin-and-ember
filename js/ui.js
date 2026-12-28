@@ -28,7 +28,7 @@ const UI = (() => {
 
   // ── HUD ──
   function hud(s, c) {
-    for (const [name, max] of [['hp', RE.maxHp(s)], ['food', 100], ['temp', 100]]) {
+    for (const [name, max] of [['hp', RE.maxHp(s)], ['food', 100], ['hydration', 100], ['temp', 100]]) {
       const el = $(`bar-${name}`), v = Math.ceil(s[name]);
       el.style.setProperty('--v', `${(100 * s[name]) / max}%`);
       put(el.querySelector('b'), v);
@@ -53,15 +53,18 @@ const UI = (() => {
     html($('inv'), [...BASIC, ...EXTRA.filter(k => s.inv[k])]
       .map(k => `<div class="slot${s.inv[k] ? '' : ' none'}" title="${RE.ITEMS[k]}">${icon(ART[k])}<b>${s.inv[k]}</b><small>${RE.ITEMS[k]}</small></div>`).join(''));
     const meals = s.inv.cooked + s.inv.grilled + s.inv.stew;
-    put($('eatInfo'), meals ? `요리 ${meals}` : `열매 ${s.inv.berry}`);
+    const wrap = s.bleed > 0 && s.inv.bandage > 0; // 피가 날 때는 같은 버튼이 붕대 감기
+    put($('eatName'), wrap ? '붕대' : '먹기');
+    put($('eatInfo'), wrap ? `남은 ${s.inv.bandage}` : meals ? `요리 ${meals}` : `열매 ${s.inv.berry}`);
 
     const site = !mode.build && RE.repairSite(s), busy = s.action && s.action.kind === 'work';
     const rescue = s.over ? '' : s.down > 0 ? `쓰러졌다 · ${Math.ceil(s.down)}초 안에 동료가 살려야 한다` : s.mate && s.mate.down > 0 ? `동료가 쓰러졌다 · 곁에 가서 살리기` : '';
-    $('need').hidden = !site && !rescue;
-    if (rescue) put($('need'), rescue);
+    const hurt = rescue || s.over || !(s.bleed > 0) ? '' : s.inv.bandage ? '피가 난다 · 붕대 감기 (F)' : '피가 난다 · 붕대가 필요하다 (제작 C: 풀 4)';
+    $('need').hidden = !site && !rescue && !hurt;
+    if (rescue || hurt) put($('need'), rescue || hurt);
     $('repair').hidden = !(site && RE.has(s, site.cost));
     if (site) {
-      if (!rescue) put($('need'), `${site.name} · ${RE.costText(site.cost)}`);
+      if (!rescue && !hurt) put($('need'), `${site.name} · ${RE.costText(site.cost)}`);
       put($('repair'), busy ? '작업 중…' : '수리하기 (R)');
     }
 
@@ -187,9 +190,10 @@ const UI = (() => {
 
   // ── 발견 카드와 끝 화면 ──
   const draw = (id, img) => {
-    const g = $(id).getContext('2d');
-    g.clearRect(0, 0, img.width, img.height);
-    g.drawImage(img, 0, 0);
+    const c = $(id), g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
   };
   function cards(s) {
     if (!s.over && !$('end').hidden) $('end').hidden = true;
