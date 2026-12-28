@@ -30,6 +30,29 @@ const UI = (() => {
   const drawn = new WeakMap(); // 같은 내용이면 다시 그리지 않는다 (버튼 클릭이 씹히지 않게)
   const html = (el, v) => { if (drawn.get(el) !== v) { drawn.set(el, v); el.innerHTML = v; } };
   const mmss = t => { const n = Math.max(0, Math.ceil(t)); return `${(n / 60) | 0}:${String(n % 60).padStart(2, '0')}`; };
+  // 옆으로 넘치는 목록: 휠과 왼쪽 버튼 끌기로 넘긴다 (손가락은 브라우저가 알아서 넘긴다)
+  function sideScroll(el) {
+    let from = null, dragged = false;
+    el.addEventListener('wheel', e => {
+      if (e.ctrlKey) return; // 브라우저 확대는 그대로 둔다
+      e.preventDefault();
+      el.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 30 : 1);
+    }, { passive: false });
+    el.addEventListener('pointerdown', e => {
+      dragged = false;
+      if (e.pointerType !== 'mouse' || e.button !== 0 || (e.target === el && e.offsetY >= el.clientHeight)) return; // 스크롤바는 원래대로
+      from = { x: e.clientX, left: el.scrollLeft };
+    });
+    addEventListener('pointermove', e => {
+      if (!from) return;
+      const dx = e.clientX - from.x;
+      if (Math.abs(dx) > 5) dragged = true; // 살짝 떨린 것은 누른 것으로 본다
+      if (dragged) el.scrollLeft = from.left - dx;
+    });
+    for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, () => { from = null; });
+    // 끌고 놓은 것은 고른 것이 아니다 (단축키가 보내는 click 은 detail 이 0)
+    el.addEventListener('click', e => { if (dragged && e.detail) { e.stopPropagation(); dragged = false; } }, true);
+  }
 
   const costs = (s, cost) => Object.entries(cost)
     .map(([k, n]) => `<span class="cost${RE.owns(s, k) < n ? ' lack' : ''}">${icon(ART[k], 'mini')}${k === 'berry' ? '열매' : RE.ITEMS[k]} ${RE.owns(s, k)}/${n}</span>`).join('');
@@ -342,6 +365,7 @@ const UI = (() => {
     on('bbList', (b, s) => { mode.type = b.dataset.build; mode.remove = false; buildBar(s); });
     on('bbRemove', (b, s) => { mode.remove = !mode.remove; buildBar(s); });
     on('bbClose', () => setBuild(false));
+    sideScroll($('bbList'));
     on('expandBtn', () => actions.cmd('expand'));
     on('floorBtn', () => actions.cmd('restyle', 'floor'));
     on('wallBtn', () => actions.cmd('restyle', 'wallc'));
