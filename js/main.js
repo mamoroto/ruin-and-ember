@@ -206,6 +206,8 @@ addEventListener('keydown', e => {
   if (e.target === byId('chatText')) { if (e.code === 'Escape') UI.chatOpen(false); return; } // 글자를 치는 중
   if (!playing && UI.panel && e.code === 'Escape') { if (UI.asking) byId('askNo').click(); else UI.close(); return; }
   if (!byId('coop').hidden) { if (e.code === 'Escape') byId('coop').hidden = true; return; }
+  const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code];
+  if (zoomKey !== undefined && playing && !e.ctrlKey && !e.metaKey && !e.altKey) { View.zoom(zoomKey); e.preventDefault(); return; }
   if (!playing || s.over || e.ctrlKey || e.metaKey || e.altKey) return;
   if (s.popups.length) {
     if (!e.repeat && (e.code === 'KeyE' || e.code === 'Escape')) byId('popOk').click();
@@ -305,9 +307,28 @@ function spot(tg) {
 }
 
 const canvas = byId('game');
+// ── 확대·축소: 휠, 두 손가락 벌리기, 화면 버튼, + - 0 키 ──
+const fingers = new Map();
+let spread = 0, wheeled = 0;
+const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (!e.deltaY || performance.now() - wheeled < 120) return; // 터치패드가 한 번에 여러 단계를 넘기지 않게
+  wheeled = performance.now();
+  View.zoom(e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => fingers.delete(e.pointerId));
 canvas.addEventListener('pointerdown', e => {
   if (!playing || s.over || s.popups.length || UI.panel || UI.asking) return;
   const mouse = e.pointerType === 'mouse';
+  if (e.pointerType === 'touch' && !UI.mode.build) {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size > 1) { // 벌리기를 시작하면 첫 손가락이 시킨 걸음은 멈춘다
+      spread = gap();
+      cmd('goal', s.player.x, s.player.y, null);
+      return;
+    }
+  }
   if (UI.mode.build) {
     View.point(e.clientX, e.clientY);
     const tile = View.aim(s);
@@ -329,6 +350,14 @@ canvas.addEventListener('pointerdown', e => {
 let painted = '', trail = null; // 끌어서 이어 놓을 때 마지막 칸과 마지막 위치
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') View.point(e.clientX, e.clientY);
+  if (fingers.has(e.pointerId)) {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      const d = gap();
+      if (d > spread * 1.3 || d < spread / 1.3) { View.zoom(d > spread ? 1 : -1); spread = d; }
+      return;
+    }
+  }
   if (!playing || !(e.buttons & 1) || !UI.mode.build || UI.mode.remove || !RE.BUILDS[UI.mode.type].drag) return;
   const to = { x: e.clientX, y: e.clientY }, from = trail || to;
   trail = to;
@@ -382,6 +411,8 @@ dodgeBtn.addEventListener('contextmenu', e => e.preventDefault());
 
 // ── 버튼 ──
 const onTap = (id, fn) => byId(id).addEventListener('click', e => { fn(); if (e.detail) byId(id).blur(); });
+onTap('zoomIn', () => View.zoom(1));
+onTap('zoomOut', () => View.zoom(-1));
 onTap('craftBtn', () => UI.open('craft'));
 onTap('buildBtn', () => UI.setBuild(true));
 onTap('bagBtn', () => UI.open('bag'));

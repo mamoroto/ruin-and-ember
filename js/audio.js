@@ -1,40 +1,147 @@
 'use strict';
 // 효과음은 Web Audio 로 합성. 브라우저 정책상 첫 클릭에서 unlock() 해야 소리가 난다.
 const SFX = (() => {
-  let ac = null;
+  let ac = null, bus = null, hiss = null;
 
-  function out(vol, at, dur) {
+  function out(vol, at, dur, attack = 0) {
     const g = ac.createGain();
-    g.gain.setValueAtTime(vol, at);
+    if (attack) {
+      g.gain.setValueAtTime(0.001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + attack);
+    } else g.gain.setValueAtTime(vol, at);
     g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    g.connect(ac.destination);
+    g.connect(bus);
     return g;
   }
-  function tone(freq, dur, { type = 'square', vol = 0.07, to = freq, delay = 0 } = {}) {
+  function tone(freq, dur, { type = 'square', vol = 0.07, to = freq, delay = 0, attack = 0, cut = 0 } = {}) {
     const at = ac.currentTime + delay, o = ac.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(freq, at);
     o.frequency.exponentialRampToValueAtTime(to, at + dur);
-    o.connect(out(vol, at, dur));
+    let src = o;
+    if (cut) { // 높은 소리를 깎아 목소리·신음처럼
+      const low = ac.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = cut;
+      src = o.connect(low);
+    }
+    src.connect(out(vol, at, dur, attack));
     o.start(at);
     o.stop(at + dur);
   }
-  function noise(dur, { freq = 1000, vol = 0.15, delay = 0 } = {}) {
+  function noise(dur, { freq = 1000, to = freq, q = 1, kind = 'bandpass', vol = 0.15, delay = 0, attack = 0 } = {}) {
     const at = ac.currentTime + delay;
-    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const src = ac.createBufferSource(), filter = ac.createBiquadFilter();
-    src.buffer = buffer;
-    filter.type = 'bandpass';
-    filter.frequency.value = freq;
-    src.connect(filter).connect(out(vol, at, dur));
-    src.start(at);
+    src.buffer = hiss;
+    filter.type = kind;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(freq, at);
+    filter.frequency.exponentialRampToValueAtTime(to, at + dur);
+    src.connect(filter).connect(out(vol, at, dur, attack));
+    src.start(at, Math.random() * (hiss.duration - dur));
+    src.stop(at + dur);
   }
   const jingle = (notes, gap, opt) => notes.forEach((f, i) => tone(f, gap * 1.6, { ...opt, delay: i * gap }));
 
+  // ── 겹쳐 쓰는 소리 조각 ──
+  const vary = (n, r = 0.1) => n * (1 - r + Math.random() * r * 2); // 같은 소리가 기계처럼 되풀이되지 않게
+  const crackle = (count, span, { freq, vol, delay = 0 }) => { // 잘게 부서지는 '바스락·우지직'
+    for (let i = 0; i < count; i++) noise(0.012, { freq: vary(freq, 0.5), vol: vary(vol, 0.5), q: 3, delay: delay + Math.random() * span });
+  };
+  const chop = p => { // 도끼질. p 가 낮을수록 굵은 나무
+    noise(0.02, { freq: 3800 * p, vol: 0.3, kind: 'highpass' });                    // 날이 박히는 '착'
+    noise(0.09, { freq: 720 * p, vol: 0.45, q: 2.5 });                             // 몸통 '턱'
+    tone(165 * p, 0.15, { type: 'sine', vol: 0.36, to: 60 * p });                   // 묵직한 울림
+    tone(415 * p, 0.09, { type: 'triangle', vol: 0.12, to: 350 * p, delay: 0.005 }); // 나뭇결 공명
+    crackle(4, 0.09, { freq: 2200 * p, vol: 0.16, delay: 0.03 });                   // 쪼개짐
+    noise(0.3, { freq: 5200, vol: 0.05, kind: 'highpass', attack: 0.08, delay: 0.05 }); // 잎 흔들림
+  };
+  const swish = p => noise(0.11, { freq: 500 * p, to: 2600 * p, q: 1.4, vol: 0.2, attack: 0.07 }); // 휘두르는 바람
+  const thwack = (p, delay) => { // 몸에 박히는 둔탁한 타격
+    noise(0.08, { freq: 1000 * p, vol: 0.42, kind: 'lowpass', delay });
+    tone(155 * p, 0.13, { type: 'sine', vol: 0.38, to: 52, delay });
+    noise(0.045, { freq: 2600 * p, vol: 0.16, q: 3, delay: delay + 0.012 });
+  };
+  const drop = delay => { // 핏방울 '똑'
+    tone(vary(900, 0.2), 0.07, { type: 'sine', vol: 0.15, to: 300, delay });
+    noise(0.03, { freq: 2200, vol: 0.07, delay: delay + 0.05 });
+  };
+  const beat = (delay, vol) => { // 두근. 작은 스피커에서도 들리게 한 옥타브 위를 겹친다
+    for (const [late, k] of [[0, 1], [0.17, 0.7]]) {
+      tone(62, 0.13, { type: 'sine', vol: vol * k, to: 40, delay: delay + late });
+      tone(124, 0.09, { type: 'triangle', vol: vol * k * 0.4, to: 80, delay: delay + late });
+    }
+  };
+
   const SOUNDS = {
-    tree: () => { noise(0.08, { freq: 600, vol: 0.35 }); tone(180, 0.1, { type: 'triangle', vol: 0.25, to: 90 }); },
+    // ── 벌목 ──
+    tree: () => chop(vary(1)),
+    oldtree: () => chop(vary(0.72)),
+    fell: () => { // 우지끈 → 넘어가며 바람 → 쿵 → 잎과 잔가지
+      tone(vary(200), 0.3, { type: 'sawtooth', vol: 0.07, to: 80, cut: 900, attack: 0.05 });
+      crackle(10, 0.28, { freq: 1600, vol: 0.24 });
+      noise(0.28, { freq: 400, to: 1800, vol: 0.14, attack: 0.2, delay: 0.06 });
+      tone(95, 0.36, { type: 'sine', vol: 0.5, to: 34, delay: 0.32 });
+      noise(0.3, { freq: 280, vol: 0.5, kind: 'lowpass', delay: 0.32 });
+      noise(0.55, { freq: 4200, vol: 0.09, kind: 'highpass', delay: 0.34 });
+      crackle(8, 0.3, { freq: 2600, vol: 0.14, delay: 0.36 });
+    },
+    // ── 공격 ──
+    mob: () => { const p = vary(1, 0.12); swish(p); thwack(p, 0.05); }, // 맨손·도끼
+    stab: () => { // 창
+      const p = vary(1, 0.12);
+      swish(p * 1.4);
+      noise(0.06, { freq: 4200 * p, to: 1500, q: 4, vol: 0.26, delay: 0.05 });
+      thwack(p * 1.15, 0.06);
+    },
+    slash: () => { // 검: 베는 소리 + 쇳소리 '챙'
+      const p = vary(1, 0.08);
+      swish(p * 1.8);
+      noise(0.14, { freq: 6000 * p, to: 1400, q: 2, vol: 0.3, delay: 0.05 });
+      for (const f of [2350, 3720]) tone(f * p, 0.24, { type: 'triangle', vol: 0.05, to: f * p * 0.96, delay: 0.05 });
+      thwack(p, 0.07);
+    },
+    crit: () => { // 치명타·협공: 무기 소리 위에 얹는다
+      noise(0.18, { freq: 800, vol: 0.4, delay: 0.05 });
+      tone(110, 0.28, { type: 'square', vol: 0.12, to: 38, delay: 0.05 });
+      tone(1500, 0.18, { type: 'triangle', vol: 0.1, to: 900, delay: 0.07 });
+      crackle(4, 0.07, { freq: 3200, vol: 0.2, delay: 0.06 });
+    },
+    die: () => { // 비명이 꺼지며 무너짐
+      tone(vary(330), 0.36, { type: 'sawtooth', vol: 0.11, to: 70, cut: 1800 });
+      tone(vary(220), 0.4, { type: 'square', vol: 0.05, to: 50, cut: 900, delay: 0.03 });
+      noise(0.36, { freq: 1400, to: 200, vol: 0.22, kind: 'lowpass', delay: 0.05 });
+      tone(75, 0.2, { type: 'sine', vol: 0.34, to: 35, delay: 0.3 });
+    },
+    // ── 다침·피·치료 ──
+    hurt: () => { // 맞는 충격 + '윽'
+      const p = vary(1, 0.1);
+      noise(0.09, { freq: 600, vol: 0.45, kind: 'lowpass' });
+      tone(130, 0.13, { type: 'sine', vol: 0.36, to: 48 });
+      noise(0.03, { freq: 2400, vol: 0.2, q: 2 });
+      tone(250 * p, 0.24, { type: 'sawtooth', vol: 0.24, to: 115 * p, cut: 850, delay: 0.03, attack: 0.02 });
+    },
+    bleed: () => { // 피가 나기 시작: 찢김 → 질척 → 똑똑 → 두근
+      noise(0.13, { freq: 3200, to: 900, q: 3, vol: 0.2, delay: 0.08 });
+      noise(0.2, { freq: 900, to: 250, q: 5, vol: 0.34, delay: 0.14 });
+      drop(0.3);
+      drop(0.46);
+      beat(0.56, 0.3);
+    },
+    drip: () => { drop(0); beat(0.3, 0.2); }, // 피가 나는 동안 되풀이
+    bandage: () => { // 천 찢고 → 세 번 감고 → 매듭 → 한숨 돌림
+      noise(0.14, { freq: 2400, to: 5600, q: 0.8, vol: 0.5, attack: 0.02 });
+      crackle(9, 0.12, { freq: 3800, vol: 0.45 });
+      [0.2, 0.38, 0.56].forEach((delay, i) => noise(0.17, { freq: 700 + i * 250, to: 2200 + i * 250, q: 0.7, vol: 0.55, attack: 0.09, delay }));
+      noise(0.05, { freq: 900, q: 2, vol: 0.7, delay: 0.76 });
+      crackle(3, 0.05, { freq: 1500, vol: 0.35, delay: 0.79 });
+      [660, 880, 1320].forEach((f, i) => tone(f, 0.36, { type: 'sine', vol: 0.12, attack: 0.03, delay: 0.86 + i * 0.07 }));
+    },
+    heal: () => { // 동료를 살리는 동안 되풀이: 천 스치는 소리 + 작은 울림
+      noise(0.16, { freq: 900, to: 2400, q: 0.7, vol: 0.22, attack: 0.07 });
+      tone(vary(660, 0.05), 0.16, { type: 'sine', vol: 0.09, to: 990, delay: 0.04 });
+    },
+    // ── 그 밖 ──
     rock: () => { noise(0.05, { freq: 3200, vol: 0.3 }); tone(520, 0.06, { vol: 0.05, to: 300 }); },
     bush: () => noise(0.12, { freq: 2200, vol: 0.12 }),
     debris: () => { noise(0.1, { freq: 900, vol: 0.2 }); tone(140, 0.08, { to: 100 }); },
@@ -48,7 +155,6 @@ const SFX = (() => {
     craft: () => jingle([440, 554, 659], 0.07),
     built: () => jingle([330, 440, 554, 880], 0.09, { vol: 0.08 }),
     gain: () => tone(880, 0.07, { vol: 0.04, to: 1320 }),
-    hurt: () => tone(200, 0.25, { type: 'sawtooth', vol: 0.15, to: 60 }),
     deny: () => tone(120, 0.12, { vol: 0.06 }),
     event: () => jingle([659, 880, 988, 1319], 0.1, { type: 'triangle', vol: 0.12 }),
     howl: () => {
@@ -59,12 +165,10 @@ const SFX = (() => {
     branch: () => noise(0.07, { freq: 1100, vol: 0.2 }),
     pebble: () => { noise(0.04, { freq: 2800, vol: 0.18 }); tone(400, 0.04, { vol: 0.04, to: 300 }); },
     reed: () => noise(0.1, { freq: 3000, vol: 0.12 }),
-    mob: () => { noise(0.07, { freq: 1100, vol: 0.3 }); tone(160, 0.1, { type: 'sawtooth', vol: 0.12, to: 70 }); },
     place: () => { tone(200, 0.08, { type: 'triangle', vol: 0.25, to: 120 }); noise(0.05, { freq: 900, vol: 0.18 }); },
     break: () => { noise(0.25, { freq: 700, vol: 0.35 }); tone(120, 0.2, { type: 'sawtooth', vol: 0.08, to: 50 }); },
     bash: () => { noise(0.06, { freq: 500, vol: 0.25 }); tone(110, 0.08, { type: 'triangle', vol: 0.2, to: 70 }); },
     shot: () => tone(700, 0.08, { type: 'sawtooth', vol: 0.05, to: 200 }),
-    die: () => { tone(330, 0.3, { type: 'sawtooth', vol: 0.1, to: 80 }); noise(0.2, { freq: 600, vol: 0.2 }); },
     splash: () => { noise(0.18, { freq: 1800, vol: 0.18 }); noise(0.1, { freq: 700, vol: 0.12, delay: 0.06 }); },
     bite: () => jingle([988, 988, 1319], 0.08, { vol: 0.09 }),
     eat: () => { noise(0.06, { freq: 1300, vol: 0.15 }); noise(0.06, { freq: 1100, vol: 0.15, delay: 0.1 }); },
@@ -75,11 +179,9 @@ const SFX = (() => {
     dawn: () => jingle([523, 659, 784], 0.16, { type: 'sine', vol: 0.1 }),
     dodge: () => { noise(0.14, { freq: 2200, vol: 0.14 }); tone(500, 0.12, { type: 'sine', vol: 0.08, to: 160 }); },
     miss: () => tone(900, 0.08, { type: 'sine', vol: 0.08, to: 1400 }),
-    crit: () => { noise(0.14, { freq: 800, vol: 0.4 }); tone(120, 0.22, { type: 'square', vol: 0.16, to: 40 }); tone(1500, 0.1, { type: 'triangle', vol: 0.1, to: 900, delay: 0.02 }); },
     drop: () => tone(1500, 0.9, { type: 'sine', vol: 0.09, to: 320 }),
     thud: () => { noise(0.2, { freq: 400, vol: 0.45 }); tone(90, 0.24, { type: 'triangle', vol: 0.3, to: 45 }); },
     open: () => jingle([659, 831, 988, 1319], 0.07, { type: 'square', vol: 0.08 }),
-    heal: () => tone(660, 0.14, { type: 'sine', vol: 0.09, to: 990 }),
     revive: () => jingle([523, 784, 1047, 1568], 0.08, { type: 'triangle', vol: 0.14 }),
     down: () => jingle([392, 294, 220], 0.14, { type: 'sawtooth', vol: 0.1 }),
     ping: () => jingle([1175, 1568], 0.09, { type: 'sine', vol: 0.16 }),
@@ -91,7 +193,20 @@ const SFX = (() => {
     unlock() {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
-      ac = ac || new Ctx();
+      if (!ac) {
+        ac = new Ctx();
+        bus = ac.createDynamicsCompressor(); // 겹친 소리가 찢어지지 않게 큰 꼭대기만 누른다
+        bus.threshold.value = -10;
+        bus.knee.value = 6;
+        bus.ratio.value = 4;
+        const trim = ac.createGain();
+        trim.gain.value = 0.6; // 압축기가 알아서 키우는 만큼 되돌려 예전 음량을 지킨다
+        bus.connect(trim);
+        trim.connect(ac.destination);
+        hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); // 1초짜리 잡음 하나를 돌려 쓴다
+        const data = hiss.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
       ac.resume();
     },
     play(name) { if (ac && SOUNDS[name]) SOUNDS[name](); },

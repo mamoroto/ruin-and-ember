@@ -25,8 +25,9 @@ ul { list-style: none; }
 
 #game { position: fixed; top: 0; left: 0; display: block; image-rendering: pixelated; touch-action: none; }
 .ico, .mini, .thumb, .doll, .tool { display: block; flex: none; background: center / contain no-repeat; image-rendering: pixelated; }
-.ico { width: 24px; height: 24px; }
-.mini { display: inline-block; width: 14px; height: 14px; margin-right: 2px; vertical-align: -3px; }
+.ico, .mini, .tool { image-rendering: auto; } /* 48px 그림을 줄여 쓴다 */
+.ico { width: 26px; height: 26px; }
+.mini { display: inline-block; width: 17px; height: 17px; margin-right: 2px; vertical-align: -4px; }
 .thumb { width: 40px; height: 40px; }
 .doll { width: 44px; height: 56px; }
 .doll, .thumb, #bar-mate .ico { image-rendering: auto; } /* 큰 그림은 줄여 보일 때 매끄럽게 */
@@ -52,6 +53,12 @@ ul { list-style: none; }
 #bar-mate { --c: #5fb86a; margin-top: 3px; }
 #pauseBtn { color: var(--ink) !important; }
 body.paused #chat, body.paused #chatBtn { z-index: 11; }
+/* 확대·축소: 글자 대신 막대로 그려 가운데가 정확히 맞는다 */
+#zoom { display: flex; gap: 4px; margin-top: 4px; pointer-events: auto; }
+#zoom button { position: relative; flex: 1; min-width: 28px; height: 22px; background: var(--slot); border: 2px solid var(--edge); border-radius: 2px; }
+#zoom button::before, #zoomIn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 2px; margin: -1px 0 0 -5px; background: #8fd8ff; }
+#zoomIn::after { transform: rotate(90deg); }
+body.touch #zoom button { height: 30px; }
 #room, #pauseBtn { display: block; margin-top: 4px; padding: 2px 8px; font-size: 12px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; color: #8fd8ff; background: var(--slot); border: 2px solid var(--edge); border-radius: 2px; pointer-events: auto; }
 .bar b { min-width: 3ch; text-align: right; }
 .bar.low .track { animation: blink .7s steps(2) infinite; }
@@ -92,7 +99,7 @@ body.paused #chat, body.paused #chatBtn { z-index: 11; }
 #tray { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 10px; max-width: 100%; padding: 8px; pointer-events: auto; }
 #belt { display: flex; justify-content: center; gap: 4px; width: 100%; }
 #belt:empty { display: none; }
-.tool { width: 30px; height: 30px; background-color: var(--slot); background-size: 24px 24px; border: 2px solid var(--edge); border-radius: 2px; }
+.tool { width: 32px; height: 32px; background-color: var(--slot); background-size: 27px 27px; border: 2px solid var(--edge); border-radius: 2px; }
 #inv { display: grid; grid-template-columns: repeat(6, 60px); gap: 4px; }
 #actions { display: grid; grid-template-columns: repeat(4, 64px); gap: 4px; }
 .slot { display: grid; grid-template-columns: auto auto; justify-content: center; align-content: center; align-items: center; gap: 2px; min-height: 50px; font-weight: 800; line-height: 1.1; background: var(--slot); border: 2px solid var(--edge); box-shadow: inset 0 3px 0 rgba(0, 0, 0, .45), inset 0 -2px 0 rgba(255, 255, 255, .07); }
@@ -193,7 +200,7 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .pair { align-items: center; } /* 칸 수는 위 .pair 가 정한다: 숨은 버튼이 있으면 남은 하나가 전체 너비 */
 .pair .primary { font-size: 16px; }
 #popArt, #endArt, #titleArt { display: block; margin: 0 auto 10px; image-rendering: pixelated; }
-#popArt { width: 80px; height: 80px; padding: 8px; background: var(--slot); border: 3px solid var(--wood-lo); }
+#popArt { image-rendering: auto; width: 96px; height: 96px; padding: 4px; background: var(--slot); border: 3px solid var(--wood-lo); }
 #endArt { width: 160px; height: 155px; image-rendering: auto; }
 #titleArt { width: 100%; aspect-ratio: 9 / 5; border: 3px solid var(--edge); }
 

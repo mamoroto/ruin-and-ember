@@ -104,7 +104,7 @@ const HD = (() => {
     navy: ['#44586f', '#2e3d50', '#5c748e'], tan: ['#96653c', '#6b442a', '#b78252'], gray: ['#6f6b62', '#4d4a44', '#8b877c'],
     coral: ['#c45947', '#8e3a32', '#e27c5e'], cream: ['#dac89f', '#ac9770', '#f2e5c2'], mint: ['#5e8f68', '#406849', '#7eb084'],
     pants: ['#5d5142', '#3f362c', '#776955'], slate: ['#54514c', '#3a3835', '#6d6962'], olive: ['#77783a', '#525427', '#989a4f'],
-    boot: ['#714628', '#4a2c1a', '#925f37'], leather: ['#97673b', '#694224', '#bb8950'], pack: ['#9d6f3d', '#6e4826', '#c29055'],
+    boot: ['#5e3b25', '#3c2516', '#7d5435'], leather: ['#97673b', '#694224', '#bb8950'], pack: ['#9d6f3d', '#6e4826', '#c29055'],
     glove: ['#5d4638', '#3d2d25', '#775c49'], red: ['#bd3b2e', '#84241f', '#e05b41'], green: ['#5f7f35', '#415a26', '#80a149'],
     straw: ['#deb766', '#ac8540', '#f4d98f'], gold: ['#e2b654', '#a8802d', '#f9dc8a'], glass: ['#7cb9cb', '#4b8096', '#d8f3f9'],
     wood: ['#9a663a', '#6b4327', '#c08a50'], deep: ['#6e4a2e', '#4a3020', '#8a6040'], plank: ['#b5844c', '#85592f', '#d6a768'],
@@ -113,15 +113,16 @@ const HD = (() => {
     snow: ['#e6edf8', '#b9c8e4', '#ffffff'], canvas: ['#c3a472', '#94764e', '#dcc190'], cloth: ['#9a3b46', '#6c2532', '#c0545c'], water: ['#4f93a8', '#35708a', '#7cbccb'],
     fire: ['#f7a531', '#dd5a1f', '#ffe27a'], coal: ['#3c2b2c', '#241819', '#584040'], bone: ['#ddd6c0', '#a9a18c', '#f6f1df'], fur: ['#7d7470', '#544d4e', '#a19791'],
     rot: ['#7d9a70', '#546b50', '#a3bd8f'], rust: ['#a0592f', '#6d3a21', '#c97e45'],
+    charcoal: ['#474450', '#2f2d37', '#66626e'], wine: ['#9b3b38', '#6b2529', '#bf574a'], forest: ['#4f5b44', '#364030', '#6a785a'], strap: ['#bd8a3f', '#86602b', '#e2b360'],
   };
 
   // ── 사람 (64×84, 발바닥 32,78) ────────────────────────
   // 앞 = 오른쪽 아래를 보고 선 모습, 뒤 = 오른쪽 위를 보는 모습. 왼쪽은 화면에서 뒤집는다
   const LOOKS = [
-    { hair: 'spiky', tint: 'brown', coat: 'navy', shirt: 'cream', pants: 'pants', scarf: 'red' },
+    { hair: 'spiky', tint: 'brown', coat: 'charcoal', shirt: 'cream', pants: 'pants', scarf: 'red', cuff: 'cream' },
     { hair: 'cap', tint: 'brown', coat: 'tan', shirt: 'cream', pants: 'slate', beard: true },
     { hair: 'tousle', tint: 'dark', coat: 'gray', shirt: 'navy', pants: 'pants', scarf: 'olive', glasses: true },
-    { hair: 'pony', tint: 'auburn', coat: 'coral', shirt: 'cream', pants: 'slate', scarf: 'red', girl: true },
+    { hair: 'pony', tint: 'auburn', coat: 'wine', shirt: 'cream', pants: 'forest', scarf: 'red', cuff: 'cream', girl: true },
     { hair: 'hat', tint: 'auburn', coat: 'cream', shirt: 'mint', pants: 'pants', girl: true },
     { hair: 'long', tint: 'dark', coat: 'mint', shirt: 'cream', pants: 'slate', scarf: 'green', girl: true },
   ];
@@ -130,12 +131,13 @@ const HD = (() => {
     const pants = C[L.pants];
     // [바지, 장화, 앞뒤(1 = 가까운 발), 장화 끈]
     const list = back
-      ? [['M23 55 L32 55 L31 68 L23 68 Z', 'M22 65 L31 65 Q32 69 35 70 Q36 74 33 75 L24 75 Q21 74 21 70 Z', -1, [23, 68, 30, 68]], ['M33 56 L42 56 L42 70 L33 70 Z', 'M33 68 L42 68 Q43 71 46 72 Q48 76 44 77 L35 78 Q32 77 32 73 Z', 1, [34, 71, 41, 71]]]
-      : [['M33 55 L42 55 L42 67 L34 67 Z', 'M34 65 L42 65 Q43 68 46 70 Q48 74 44 75 L35 75 Q33 74 33 70 Z', -1, [35, 68, 41, 68]], ['M23 56 L32 56 L31 70 L23 70 Z', 'M22 68 L31 68 Q32 71 35 73 Q37 77 33 78 L24 78 Q21 77 21 73 Z', 1, [23, 71, 30, 71]]];
+      ? [['M23.5 49 L31.5 49 L30.5 68 L23.5 68 Z', 'M22 66 L31 66 Q32 69 35 70.5 Q36 74 33 75 L24 75 Q21 74 21 70 Z', -1, [23, 69, 30, 69]], ['M33.5 50 L41.5 50 L41.5 70 L33.5 70 Z', 'M33 69 L42 69 Q43 72 46 73 Q48 77 44 78 L35 78 Q32 77 32 73 Z', 1, [34, 72, 41, 72]]]
+      : [['M33.5 49 L41.5 49 L41.5 68 L34 68 Z', 'M34 66 L42 66 Q43 69 46 71 Q48 74 44 75.5 L35 75.5 Q33 74.5 33 71 Z', -1, [35, 69, 41, 69]], ['M23.5 50 L32 50 L31 71 L23.5 71 Z', 'M22 69 L31 69 Q32 72 35 73.5 Q37 77 33 78 L24 78 Q21 77 21 74 Z', 1, [23, 72, 30, 72]]];
     for (const [leg, boot, side, [x1, y1, x2, y2]] of list) {
       g.save();
       g.translate(stride * side, lift === side ? -3 : 0);
       cel(g, P(leg), pants);
+      line(g, pants[1], 1.2, [x1 + 1, 59], [x1 + 5, 60.5]); // 무릎 주름
       cel(g, P(boot), C.boot);
       line(g, C.boot[2], 1.4, [x1, y1], [x2, y2]);
       g.restore();
@@ -148,7 +150,7 @@ const HD = (() => {
     const coat = C[L.coat];
     cel(g, P(side < 0 ? 'M25 39 Q18 40 16 47 L14 55 Q16 59 22 58 L25 49 Q27 43 25 39 Z' : 'M39 39 Q46 40 48 47 L51 55 Q49 58 44 58 L41 49 Z'), coat);
     const hx = side < 0 ? 18 : 47.5;
-    cel(g, poly([[hx - 4, 54], [hx + 4, 55], [hx + 3.6, 58], [hx - 4, 57]]), C.leather, 1, 1.3);
+    cel(g, poly([[hx - 4.2, 53.6], [hx + 4.2, 54.6], [hx + 3.8, 58.4], [hx - 4.2, 57.4]]), C[L.cuff || 'leather'], 1, 1.3);
     cel(g, oval(hx, 61, 3.9, 4.1), C.glove, 1.6);
     g.restore();
   }
@@ -170,7 +172,9 @@ const HD = (() => {
 
   function packFront(g) { // 앞에서 보이는 등짐 (몸 뒤, 왼쪽)
     g.save();
-    g.translate(-3, 0);
+    g.translate(20, 46);
+    g.scale(1.12, 1.08);
+    g.translate(-23, -46);
     cel(g, P('M14 33 Q21 30 29 33 L29 39 Q21 42 14 39 Z'), C.olive, 1.6);
     cel(g, P('M14 39 Q10 41 10 46 L11 56 Q12 61 18 61 L27 60 L28 38 Q20 36 14 39 Z'), C.pack, 3);
     cel(g, P('M11 40 Q19 36 29 39 L28 47 Q19 50 11 46 Z'), C.leather, 2);
@@ -181,8 +185,8 @@ const HD = (() => {
   }
   function packBack(g) { // 뒤에서 보이는 등짐
     cel(g, P('M18 34 Q32 28 46 34 L46 40 Q32 45 18 40 Z'), C.olive, 2);
-    strap(g, C.leather[0], 2, [25, 32], [25, 42]);
-    strap(g, C.leather[0], 2, [39, 32], [39, 42]);
+    strap(g, C.strap[0], 2.4, [25, 32], [25, 42]);
+    strap(g, C.strap[0], 2.4, [39, 32], [39, 42]);
     cel(g, P('M21 39 Q32 35 43 39 Q46 41 45 47 L44 57 Q43 62 38 62 L26 62 Q20 61 20 56 L19 46 Q19 40 21 39 Z'), C.pack, 3.4);
     cel(g, P('M20 40 Q32 35 44 40 L44 47 Q32 53 20 47 Z'), C.leather, 2);
     cel(g, P('M24 51 Q32 54 40 51 L40 58 Q32 61 24 58 Z'), C.pack, 1.8, 1.4);
@@ -321,8 +325,10 @@ const HD = (() => {
   function person(L, back, f) {
     return sprite(64, 84, 32, 78, g => {
       const hair = HAIR[L.hair], tint = C[L.tint];
-      const upper = fn => { g.save(); g.translate(0, f.bob || 0); fn(); g.restore(); };
-      upper(() => hair.tail && hair.tail(g, tint, back));
+      // 시안의 3등신: 머리는 줄이고 몸통은 올린다. 부품 좌표는 그대로 두고 묶음째 옮긴다
+      const group = (px, py, sx, sy, to) => fn => { g.save(); g.translate(px, to + (f.bob || 0)); g.scale(sx, sy); g.translate(-px, -py); fn(); g.restore(); };
+      const upper = group(32, 36, 0.93, 0.94, 29), head = group(33, 40, 0.82, 0.78, 30);
+      head(() => hair.tail && hair.tail(g, tint, back));
       if (!back) upper(() => { packFront(g); arm(g, L, 1, -(f.swing || 0)); });
       else upper(() => arm(g, L, 1, -(f.swing || 0)));
       legs(g, L, back, f.stride || 0, f.lift || 0);
@@ -330,15 +336,19 @@ const HD = (() => {
         torso(g, L, back);
         if (back) { if (!f.noArm) arm(g, L, -1, f.swing || 0); packBack(g); }
         else {
-          strap(g, C.leather[0], 3, [26, 39], [28, 46], [30, 52]);
-          strap(g, C.leather[0], 2, [41, 39], [42, 49]);
+          strap(g, C.strap[0], 3.4, [26, 39], [28, 46], [30, 52]);
+          strap(g, C.strap[0], 2.4, [41, 39], [42, 49]);
           if (!f.noArm) arm(g, L, -1, f.swing || 0);
         }
         scarf(g, L, back);
+      });
+      head(() => {
         if (back) cel(g, P('M28 30 Q40 28 44 34 L37 40 L30 38 Z'), C.skin, 2);
         else face(g, L, f.blink);
         hair.top(g, tint, back);
-        if (back && L.hair === 'long') { g.save(); g.translate(0, 3); packBack(g); g.restore(); } // 긴 머리에 배낭이 묻히지 않게
+      });
+      if (back && L.hair === 'long') upper(() => { g.translate(0, 4); packBack(g); }); // 긴 머리에 배낭이 묻히지 않게
+      head(() => {
         if (back && L.hair !== 'long') { // 돌아선 옆얼굴 조금
           cel(g, P('M45 24 Q50 29 47 35 L43 38 Q45 31 43 27 Z'), C.skin, 1.4, 1.3);
           cel(g, oval(43.5, 29.5, 2.4, 3), C.skin, 1.1, 1.2);

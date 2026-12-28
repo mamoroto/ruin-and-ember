@@ -541,11 +541,21 @@
   // ── 바닥: 화면 좌표 256px 조각. 화면 점 → 땅 좌표로 되돌려 색을 고르고, 풀·꽃은 위에 세워 그린다 ──
   const CHUNK = 256;
   // 땅 번호 순: 초원, 숲, 바위산, 늪, 모래땅, 고원, 설원, 폭풍골, 화산. tuft = 풀포기 빽빽함
-  const DIRT = ['#bd7c43', '#c98a4e', '#d69b5e'], DIRT_EDGE = '#9d6636';
+  const DIRT = ['#c2834a', '#ce9158', '#daa366'], DIRT_EDGE = '#9d6636';
+  // 긴 잎이 뻗은 풀포기 (시안의 앞쪽 수풀). 0·1 = 잎만, 2 = 흰 꽃이 핀 것
+  const plants = [0, 1, 2].map(v => sprite(44, 36, 22, 31, g => {
+    for (let i = 0; i < 11; i++) {
+      const side = (i % 2 ? 1 : -1) * ((10 - i) / 10), tall = 11 + rnd(i, v, 91) * 14 + (1 - Math.abs(side)) * 5, reach = side * (13 + rnd(i, v, 92) * 7);
+      const pts = [[22 + side * 4, 31], [22 + reach * 0.42, 31 - tall * 0.8], [22 + reach * 0.72, 31 - tall], [22 + reach, 31 - tall * (0.86 - Math.abs(side) * 0.25)]];
+      line(g, '#55741f', 3.8, ...pts); // 검은 테두리 대신 진한 풀색이라야 바닥에 붙어 보인다
+      line(g, ['#86a63a', '#a0be4a', '#bcd45e'][(i + v) % 3], 2, ...pts);
+    }
+    if (v === 2) for (const [x, y] of [[12, 16], [25, 9], [33, 19]]) { cel(g, oval(x, y, 3.2), ['#fbf6e4'], 0, 1.2); dot(g, '#f2b32f', x - 1, y - 1, 2, 2); }
+  }, false).img);
   const WATER = ['#2d6076', '#39788d', '#4f93a2', '#cdeae6'], SHORE = ['#8f7046', '#c6a066'];
   const LAND = [
-    { base: ['#71822f', '#7d8d36', '#8a973d'], lo: '#56691f', hi: '#a9b34a', tuft: 0.42 },
-    { base: ['#4d6628', '#58722d', '#647e33'], lo: '#37501d', hi: '#7f9a3e', tuft: 0.42 },
+    { base: ['#748630', '#829438', '#91a340'], lo: '#56691f', hi: '#bdc854', tuft: 0.52 },
+    { base: ['#4d6628', '#58722d', '#647e33'], lo: '#37501d', hi: '#86a242', tuft: 0.52 },
     { base: ['#98853a', '#a69243', '#b39f4d'], lo: '#746526', hi: '#d6c060', tuft: 0.22, dirt: ['#9c6b3e', '#a87646', '#b4824f'], edge: '#7d5330', stone: ['#a98d62', '#ceb388'] },
     { base: ['#444a2c', '#4e5432', '#585e38'], lo: '#2e341e', hi: '#76823c', tuft: 0.4, dirt: ['#47333a', '#513b41', '#5b4448'], edge: '#35252c', water: ['#3b3450', '#494563', '#596066', '#8fa07a'], shore: ['#3a3038', '#4a4034'] },
     { base: ['#dcbd82', '#e6c992', '#efd6a2'], lo: '#8c9a3e', hi: '#b9c455', tuft: 0.07, water: ['#1b8ea6', '#27a6bc', '#45c2cc', '#eafcf8'], shore: ['#cfae74', '#f4e3b4'], stone: ['#c3a879', '#e6d3a4'] },
@@ -581,29 +591,54 @@
     const c = make(CHUNK, CHUNK), g = c.getContext('2d'), img = g.createImageData(CHUNK, CHUNK);
     const RGB = {};
     const rgb = h => RGB[h] || (RGB[h] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+    // 한 점의 색: 단색, 또는 [세 톤, 밝기] (톤은 픽셀마다 점묘로 고른다). cat = 무엇인지 (경계 찾기용)
+    let cat = 0;
     const color = (x, y, sx, sy) => {
+      cat = 1;
       if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return noise(sx, sy * 2, 40, 5) > 0.55 ? '#1c2636' : '#19212f';
       const w = t.wet(x, y);
       if (w > 0.34) {
         const pal = LAND[snowy ? SNOW : t.land(x, y)], water = pal.water || WATER;
-        if (w <= 0.5) return (pal.shore || SHORE)[w > 0.46 ? 0 : 1];
-        if (s.water[t.tile(x, y)] === RE.FORD) return noise(x, y, 4, 83) > 0.7 ? '#aeb6b8' : water[2];
-        if (w < 0.57) return water[3];
-        const deep = w + (noise(x, y, 18, 82) - 0.5) * 0.4;
-        return deep > 0.92 ? water[0] : deep > 0.74 ? water[1] : water[2];
+        if (w <= 0.5) { cat = w > 0.46 ? 2 : 3; return (pal.shore || SHORE)[w > 0.46 ? 0 : 1]; }
+        if (s.water[t.tile(x, y)] === RE.FORD) { const pebble = noise(x, y, 4, 83) > 0.7; cat = pebble ? 4 : 5; return pebble ? '#aeb6b8' : water[2]; }
+        if (w < 0.57) { cat = 6; return water[3]; }
+        const deep = w + (noise(x, y, 18, 82) - 0.5) * 0.4, level = deep > 0.92 ? 0 : deep > 0.74 ? 1 : 2;
+        cat = 7 + level;
+        return water[level];
       }
       const kind = t.land(x, y), dirt = t.bare(x, y, kind), pal = LAND[snowy ? SNOW : kind], path = pal.dirt || DIRT, rim = pal.edge || DIRT_EDGE;
-      const k = noise(x, y, 26, 1) * 0.7 + noise(x, y, 8, 2) * 0.3 + (rnd(sx, sy, 3) - 0.5) * 0.12;
-      const i = k < 0.42 ? 0 : k < 0.6 ? 1 : 2;
-      if (dirt > 0.62) return dirt < 0.635 || rnd(sx >> 1, sy, 4) < 0.02 ? rim : path[i];
-      return pal.base[i];
+      const k = noise(x, y, 26, 1) * 0.7 + noise(x, y, 8, 2) * 0.3, shown = snowy ? SNOW : kind;
+      if (dirt > 0.62) {
+        if (dirt < 0.64) { cat = 10; return rim; }
+        cat = 20 + shown;
+        return [path, k, rim];
+      }
+      cat = 40 + shown;
+      return [pal.base, k];
     };
     const data = new Uint32Array(img.data.buffer), packed = {};
     const word = h => packed[h] || (packed[h] = rgb(h).reduce((v, n, i) => v | (n << (i * 8)), 255 << 24));
-    for (let py = 0; py < CHUNK; py += 2) { // 2×2 칸마다 한 번만 계산한다 (조각 하나를 한 프레임 안에 그리기 위해)
-      for (let px = 0; px < CHUNK; px += 2) {
-        const sx = ox + px + 1, sy = oy + py + 1, v = word(color((sy + sx / 2) / 2, (sy - sx / 2) / 2, ox + px, oy + py)), o = py * CHUNK + px;
-        data[o] = data[o + 1] = data[o + CHUNK] = data[o + CHUNK + 1] = v;
+    // 2×2 칸의 가운데를 먼저 보고, 이웃과 다른 칸(경계)만 픽셀마다 다시 계산한다. 점묘는 늘 픽셀 단위
+    const HALF = CHUNK / 2, ROW = HALF + 2, seen = new Array(ROW * ROW), cats = new Uint8Array(ROW * ROW);
+    const sample = (px, py, size) => color((oy + py + size / 2 + (ox + px + size / 2) / 2) / 2, (oy + py + size / 2 - (ox + px + size / 2) / 2) / 2, ox + px, oy + py);
+    const pixel = (r, px, py) => {
+      if (typeof r === 'string') return word(r);
+      const sx = ox + px, sy = oy + py, k = r[1] + (rnd(sx, sy, 3) - 0.5) * 0.12;
+      return word(r[2] && rnd(sx >> 1, sy, 4) < 0.02 ? r[2] : r[0][k < 0.42 ? 0 : k < 0.6 ? 1 : 2]);
+    };
+    for (let j = 0; j < ROW; j++) {
+      for (let i = 0; i < ROW; i++) {
+        seen[j * ROW + i] = sample((i - 1) * 2, (j - 1) * 2, 2);
+        cats[j * ROW + i] = cat;
+      }
+    }
+    for (let j = 1; j <= HALF; j++) {
+      for (let i = 1; i <= HALF; i++) {
+        const n = j * ROW + i, c0 = cats[n], edge = cats[n - 1] !== c0 || cats[n + 1] !== c0 || cats[n - ROW] !== c0 || cats[n + ROW] !== c0;
+        for (let q = 0; q < 4; q++) {
+          const px = (i - 1) * 2 + (q & 1), py = (j - 1) * 2 + (q >> 1);
+          data[py * CHUNK + px] = pixel(edge ? sample(px, py, 1) : seen[n], px, py);
+        }
       }
     }
     g.putImageData(img, 0, 0);
@@ -617,7 +652,7 @@
       for (let i = Math.floor(Math.min(...xs) / STEP) - 2; i <= Math.max(...xs) / STEP + 2; i++) {
         const wx = (i + rnd(i, j, 21)) * STEP, wy = (j + rnd(i, j, 22)) * STEP;
         const x = Math.round((wx - wy) * 2 - ox), y = Math.round(wx + wy - oy);
-        if (x < -20 || x > CHUNK + 20 || y < -4 || y > CHUNK + 24 || wx < 4 || wy < 4 || wx > SIZE - 4 || wy > SIZE - 4) continue;
+        if (x < -24 || x > CHUNK + 24 || y < -5 || y > CHUNK + 32 || wx < 4 || wy < 4 || wx > SIZE - 4 || wy > SIZE - 4) continue;
         list.push([y, x, wx, wy, i, j]);
       }
     }
@@ -634,7 +669,7 @@
       const kind = t.land(wx, wy), dirt = t.bare(wx, wy, kind), k = rnd(i, j, 23), shown = snowy ? SNOW : kind, pal = LAND[shown];
       if (dirt > 0.62) {
         const [dark, light] = pal.stone || (shown === SNOW ? ['#9aa3b8', '#cbd3e2'] : ['#a48a68', '#cbb491']);
-        if (k < 0.07) { px(OUT, x - 1, y - 2, 6, 4); px(dark, x, y - 2, 4, 2); px(light, x, y - 2, 2, 1); }
+        if (k < 0.07) { px(pal.edge || DIRT_EDGE, x, y + 1, 6, 1); px(dark, x, y - 1, 5, 2); px(dark, x + 1, y - 2, 3, 1); px(light, x + 1, y - 2, 2, 2); } // 둥근 잔돌
         else if (k < 0.2) px(pal.edge || DIRT_EDGE, x, y, 3, 1);
         else if (shown === 7 && k > 0.94) pool(x, y, '#3a5a78', '#a9c8e0');
         continue;
@@ -642,13 +677,14 @@
       const edge = dirt > 0.57; // 흙길 가장자리에는 풀이 빽빽하다
       if (shown === 8 && k > 0.95) crack(x, y, '#e8541c', '#ffcc4a');
       else if (shown === 7 && k > 0.978) crack(x, y, '#8a4ae0', '#d8b0ff');
+      else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && rnd(i, j, 29) < (edge ? 0.09 : 0.03)) g.drawImage(plants[k > 0.8 ? 2 : k > 0.4 ? 1 : 0], x - 22, y - 31);
       else if (k < (edge ? 0.85 : pal.tuft)) {
         const blades = 2 + ((rnd(i, j, 24) * (edge ? 4 : 3)) | 0);
         for (let b = 0; b < blades; b++) {
           const bx = x + b * 3 - blades, tall = 3 + ((rnd(i + b, j, 25) * 6) | 0), lean = (b - blades / 2) * 0.35;
           for (let h = 0; h < tall; h++) px(h > tall * 0.55 ? pal.hi : pal.lo, Math.round(bx + lean * h * 0.5), y - h, h < 2 ? 2 : 1, 1);
         }
-      } else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && k > 0.965) { // 작은 꽃: 초원 흰색, 숲 보라, 고원 노랑
+      } else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && k > 0.945) { // 작은 꽃: 초원 흰색, 숲 보라, 고원 노랑
         const petal = kind === 0 ? '#fbf6e4' : kind === 1 ? '#d9c4f0' : '#ffe36a';
         for (const [dx, dy] of [[0, 0], [8, 3], [3, -6]]) {
           if (dx && rnd(i + dx, j, 26) < 0.4) continue;
@@ -779,7 +815,7 @@
   });
   const faces = player.map(h => {
     const c = make(40, 40);
-    c.getContext('2d').drawImage(h.front.idle[0], -13, -2);
+    c.getContext('2d').drawImage(h.front.idle[0], -13, 4);
     return c;
   });
 

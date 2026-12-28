@@ -21,7 +21,7 @@
       </div>
       <div id="clock" class="panel">
         <span id="sky" class="ico" role="img"></span>
-        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button></div>
+        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button><div id="zoom"><button id="zoomOut" type="button" title="축소 (휠·-)" aria-label="화면 축소"></button><button id="zoomIn" type="button" title="확대 (휠·+)" aria-label="화면 확대"></button></div></div>
       </div>
       <div id="goal"><b>목표</b><span id="goalText"></span></div>
       <div id="toast" role="status" aria-live="polite"></div>
@@ -86,6 +86,7 @@
         <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
         <dt>회피</dt><dd>Shift · 회피 버튼</dd>
         <dt>창</dt><dd>C 제작 · B 건설 · I 가방 · P 정지</dd>
+        <dt>화면</dt><dd>휠 · + − · 두 손가락으로 확대·축소</dd>
         <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기 · Enter 채팅</dd>
         <dt>생존</dt><dd>물가에서 E로 물 마시기 · 피가 나면 F로 붕대</dd>
       </dl>
@@ -140,6 +141,7 @@
         <div id="outfits"></div>
         <h3>조작법</h3>
         <dl>
+          <dt>화면</dt><dd>휠, + −, 두 손가락, 시계 아래 버튼으로 확대·축소. 0은 처음 크기</dd>
           <dt>제작법</dt><dd>작업대 곁에서 제작창을 열어 연구</dd>
           <dt>자원</dt><dd>나무·바위·철광·갈대는 캐면 다시 나지 않는다. 가지·조약돌·열매만 다시 난다</dd>
           <dt>개척</dt><dd>새 땅에 깃발(건설 B)을 꽂으면 자원이 새로 생긴다. 그 땅에는 묘목·밭을, 바위산에는 채석장을 놓는다</dd>
@@ -178,7 +180,7 @@
 
   <div id="popup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="popTitle">
     <div class="card">
-      <canvas id="popArt" width="32" height="32" aria-hidden="true"></canvas>
+      <canvas id="popArt" width="96" height="96" aria-hidden="true"></canvas>
       <h2 id="popTitle"></h2>
       <p id="popBody"></p>
       <button id="popOk" class="primary" type="button">확인</button>
@@ -250,6 +252,7 @@
   <script src="js/sprites.js"></script>
   <script src="js/art.js"></script>
   <script src="js/world.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/title.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/game.js"></script>

@@ -74,6 +74,7 @@ assert.ok(watered > 190, `물 있는 지도 ${watered}/200`);
   RE.interact(s, { kind: 'node', ref: tree });
   step(s, 3);
   assert.ok(tree.gone < 0 && s.inv.wood >= 3);
+  assert.ok(s.fx.some(e => e.type === 'fell'), '나무 쓰러지는 소리');
 }
 
 // 제작법 터득과 도구 단계
@@ -340,6 +341,7 @@ assert.ok(watered > 190, `물 있는 지도 ${watered}/200`);
   const power = RE.attackPower(s);
   const hit = () => { const before = m.hp; s.atkCd = 0; RE.interact(s, { kind: 'mob', ref: m }); return before - m.hp; };
   assert.deepStrictEqual([hit(), hit(), hit()], [power, power, power * 2]);
+  assert.strictEqual(s.fx.find(e => e.type === 'hit').blade, 1, '무기 따라 다른 타격음');
   s.comboT = 0;
   assert.strictEqual(hit(), power, '연속이 끊김');
 }
@@ -568,6 +570,7 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
   s.inv.bandage = 1;
   RE.eat(s);
   assert.deepStrictEqual([s.bleed, s.inv.bandage], [0, 0]);
+  assert.ok(s.fx.some(e => e.type === 'bandage'), '붕대 감는 소리');
 
   const old = JSON.parse(RE.save(s));
   for (const k of ['hydration', 'bleed']) delete old[k];
@@ -773,4 +776,21 @@ console.log('OK: 모든 규칙 검사 통과');
   assert.deepStrictEqual([back.map, Math.max(...back.biome), back.biome, back.nodes.length], [1, 4, old.biome, old.nodes.length]);
   assert.strictEqual(RE.load(RE.save(RE.create(77))).map, 2);
   console.log('OK: 지도 판 검사 통과');
+}
+
+// 효과음: 가짜 오디오 장치로 울려 본다 (0 이하 값은 진짜 장치에서 오류가 난다)
+{
+  let started = 0;
+  const ok = (v, t) => assert.ok(v > 0 && t >= 0, `효과음 값 ${v} @ ${t}`);
+  const param = () => ({ value: 0, setValueAtTime: ok, exponentialRampToValueAtTime: ok });
+  const node = () => ({ gain: param(), frequency: param(), Q: param(), threshold: param(), knee: param(), ratio: param(), connect: to => to, start(t, from) { assert.ok(t >= 0 && !(from < 0)); started++; }, stop() {} });
+  const fake = { currentTime: 0, sampleRate: 8000, destination: {}, resume() {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createDynamicsCompressor: node, createBuffer: (c, n, rate) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) }) };
+  const SFX = new Function('window', require('node:fs').readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;')({ AudioContext: function () { return fake; } });
+  SFX.unlock();
+  for (const name of ['tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', 'die', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat']) {
+    const before = started;
+    SFX.play(name);
+    assert.ok(started > before, `${name} 소리 없음`);
+  }
+  console.log('OK: 효과음 검사 통과');
 }

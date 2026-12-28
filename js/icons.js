@@ -1,0 +1,237 @@
+'use strict';
+// 아이콘 48×48 (화면에서는 절반 안팎으로 줄여 쓴다) 와 발견 카드 96×96. 세상 그림과 같은 테두리·음영
+(() => {
+  const { C, OUT, P, oval, poly, cel, line, strap, dot, sprite } = HD;
+  const icon = draw => sprite(48, 48, 0, 0, draw).img;
+  const card = draw => sprite(96, 96, 0, 0, draw).img;
+  const body = (g, path, c, d = 4) => cel(g, path, c, d, 2.8);
+  const glint = (g, x, y, rx = 2.6, ry = rx) => { g.fillStyle = '#ffffff'; g.fill(oval(x, y, rx, ry, -0.7)); };
+
+  const METALS = [null, ['#a39e92', '#736e65', '#cbc5b8'], C.steel, C.glass];
+  const haft = (g, ...pts) => strap(g, C.wood[0], 4.6, ...pts);
+  const axe = c => icon(g => {
+    haft(g, [8, 42], [31, 17]);
+    body(g, P('M24 9 Q34 3 42 5 Q48 16 40 27 Q37 21 30 19 L22 17 Z'), c);
+    line(g, c[2], 2, [40, 8], [43, 16]);
+  });
+  const pick = c => icon(g => {
+    haft(g, [9, 42], [30, 19]);
+    body(g, P('M7 19 Q14 6 28 9 Q42 12 43 38 Q37 24 28 19 Q19 15 7 19 Z'), c, 3);
+  });
+  const sword = c => icon(g => {
+    body(g, poly([[18, 25], [38, 6], [44, 4], [42, 11], [23, 30]]), c, 3);
+    line(g, c[1], 1.8, [23, 25], [39, 9]);
+    haft(g, [8, 40], [18, 30]);
+    strap(g, C.gold[0], 3.4, [15, 22], [27, 34]);
+    body(g, oval(8, 40, 3.6), C.gold, 1.6);
+  });
+  const spear = icon(g => {
+    haft(g, [7, 42], [31, 18]);
+    body(g, poly([[28, 15], [44, 4], [34, 22]]), METALS[1], 2.6);
+    for (const k of [0, 3.6]) line(g, C.straw[0], 2.2, [26 + k, 17 - k], [31 + k, 22 - k]);
+  });
+  const rod = (pole, grip) => icon(g => {
+    strap(g, pole, 2.8, [7, 43], [21, 26], [34, 13], [43, 5]);
+    strap(g, grip, 4.4, [7, 43], [13, 36]);
+    line(g, '#f6f1df', 1.6, [43, 5], [43, 30]);
+    body(g, oval(43, 34, 3.6, 4.6), C.red, 1.6);
+    body(g, oval(19, 33, 4), C.metal, 1.8);
+  });
+  const hammer = icon(g => {
+    haft(g, [10, 42], [28, 21]);
+    body(g, poly([[20, 9], [28, 3], [45, 20], [39, 27], [33, 24], [23, 14]]), C.metal, 4);
+  });
+
+  const log = (g, x, y, c) => {
+    body(g, poly([[x, y], [x + 20, y - 10], [x + 26, y], [x + 6, y + 10]]), c, 4);
+    body(g, oval(x + 3, y + 5, 5.4, 6.4, -0.45), ['#d9ac72', '#b07e4c', '#efcf9a'], 2);
+    line(g, c[1], 1.4, [x + 2, y + 6], [x + 4, y + 4]);
+    line(g, c[1], 1.4, [x + 11, y], [x + 19, y - 4]);
+  };
+  const logs = c => icon(g => { log(g, 6, 29, c); log(g, 16, 36, c); log(g, 14, 17, c); });
+  const bar = c => icon(g => {
+    body(g, poly([[4, 26], [28, 13], [44, 22], [20, 36]]), [c[2], c[0]], 3);
+    body(g, poly([[4, 26], [20, 36], [20, 43], [4, 33]]), [c[0], c[1]], 2);
+    body(g, poly([[20, 36], [44, 22], [44, 29], [20, 43]]), [c[1]], 0);
+    line(g, '#ffffff', 2.2, [12, 25], [27, 17]);
+  });
+
+  const meat = (g, x, y, r, c) => { body(g, oval(x, y, r, r * 0.85, -0.7), c, 3); line(g, c[1], 1.6, [x - r * 0.4, y + r * 0.1], [x + r * 0.2, y - r * 0.4]); };
+  const roast = icon(g => {
+    strap(g, C.plank[0], 2.6, [5, 43], [44, 6]);
+    for (const [x, y] of [[17, 32], [25, 24], [33, 17]]) meat(g, x, y, 7.4, ['#c86a34', '#8c4220', '#eb9550']);
+  });
+  const fishShape = (g, c, belly) => {
+    body(g, poly([[34, 24], [45, 14], [43, 24], [45, 34]]), c, 3);
+    body(g, P('M5 24 Q14 10 27 13 Q37 16 38 24 Q37 32 27 35 Q14 38 5 24 Z'), c, 5);
+    cel(g, P('M9 27 Q18 36 31 31 Q23 27 9 27 Z'), [belly], 0, 0);
+    line(g, c[1], 1.8, [18, 17], [20, 24], [18, 31]);
+    dot(g, OUT, 10, 20, 3.6, 3.6);
+    dot(g, '#ffffff', 10, 20, 1.6, 1.6);
+  };
+
+  const flame = (g, x, y, s) => {
+    for (const [c, k] of [[C.fire[1], 1], [C.fire[0], 0.66], [C.fire[2], 0.34]]) {
+      cel(g, P(`M${x - s * k} ${y} Q${x - s * k} ${y - s * k} ${x} ${y - s * 2 * k} Q${x + s * k} ${y - s * k} ${x + s * k} ${y} Q${x} ${y + s * 0.6 * k} ${x - s * k} ${y} Z`), [c], 0, k === 1 ? 2.4 : 0);
+    }
+  };
+
+  const icons = {
+    heart: icon(g => { body(g, P('M24 43 C11 33 4 26 4 17 C4 9 10 5 15.5 5 C19.5 5 22.5 8 24 12 C25.5 8 28.5 5 32.5 5 C38 5 44 9 44 17 C44 26 37 33 24 43 Z'), C.red, 6); glint(g, 13, 14, 4.4, 2.8); }),
+    hunger: icon(g => {
+      strap(g, C.bone[0], 4.6, [11, 37], [22, 26]);
+      for (const [x, y] of [[7, 37], [11, 41]]) body(g, oval(x, y, 4), C.bone, 1.6);
+      body(g, oval(29, 19, 15, 12.5, -0.75), ['#c4742f', '#8a4a1d', '#e8a04c'], 5);
+      glint(g, 27, 12, 4, 2.2);
+    }),
+    drop: icon(g => { body(g, P('M24 4 C30 15 39 22 39 30 C39 39 32 44 24 44 C16 44 9 39 9 30 C9 22 18 15 24 4 Z'), ['#4fbbe4', '#2f7fb4', '#93e0f6'], 6); glint(g, 17, 29, 2.8, 5); }),
+    temp: icon(g => {
+      body(g, P('M13 28 L13 9 Q13 4 18.5 4 Q24 4 24 9 L24 28 Q29 31 29 36 Q29 45 18.5 45 Q8 45 8 36 Q8 31 13 28 Z'), ['#f3edda', '#bfb8a2', '#ffffff'], 4);
+      strap(g, C.red[0], 3.6, [18.5, 14], [18.5, 36]);
+      body(g, oval(18.5, 36, 5.6), C.red, 2);
+      for (const y of [12, 20, 28]) strap(g, C.gold[0], 2.6, [32, y], [40, y]);
+    }),
+    wood: logs(C.wood),
+    hardwood: logs(['#a5503a', '#6e2f24', '#cb7150']),
+    stone: icon(g => {
+      body(g, poly([[5, 34], [9, 20], [20, 9], [34, 11], [43, 23], [44, 36], [33, 42], [13, 42]]), C.stone, 7);
+      line(g, C.stone[1], 2, [20, 10], [23, 24], [12, 30]);
+      line(g, C.stone[1], 2, [23, 24], [38, 28]);
+      line(g, C.stone[2], 2.4, [13, 20], [21, 13]);
+    }),
+    grass: icon(g => {
+      for (const [x, y, k] of [[6, 9, -9], [14, 4, -5], [24, 3, 0], [34, 5, 5], [42, 11, 9]]) strap(g, k % 2 ? C.leaf2[0] : C.leaf2[2], 3, [24 + k * 0.5, 42], [(24 + x) / 2 + k * 0.3, 24], [x, y]);
+      strap(g, C.straw[0], 5, [15, 34], [33, 34]);
+    }),
+    iron: icon(g => {
+      body(g, poly([[4, 30], [20, 18], [34, 30], [30, 44], [10, 43]]), C.metal, 5);
+      for (const [x, y] of [[13, 32], [25, 37]]) body(g, oval(x, y, 3.4), C.rust, 1.4);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        strap(g, C.steel[0], 5, [31 + Math.cos(a) * 8, 16 + Math.sin(a) * 8], [31 + Math.cos(a) * 12, 16 + Math.sin(a) * 12]);
+      }
+      body(g, oval(31, 16, 10), C.steel, 4);
+      cel(g, oval(31, 16, 3.6), [OUT], 0, 0);
+    }),
+    berry: icon(g => {
+      strap(g, C.wood[0], 2.4, [24, 6], [16, 22]);
+      strap(g, C.wood[0], 2.4, [24, 6], [32, 24]);
+      body(g, P('M25 8 Q34 0 44 6 Q36 16 25 8 Z'), C.leaf2, 3);
+      for (const [x, y] of [[14, 28], [33, 29], [23, 37]]) { body(g, oval(x, y, 8.6), C.red, 4); glint(g, x - 3, y - 3, 2.4, 1.8); }
+    }),
+    axe1: axe(METALS[1]), axe2: axe(METALS[2]), axe3: axe(METALS[3]),
+    pick1: pick(METALS[1]), pick2: pick(METALS[2]), pick3: pick(METALS[3]),
+    sword1: spear, sword2: sword(METALS[2]), sword3: sword(METALS[3]),
+    hammer1: hammer,
+    rod1: rod(C.plank[0], C.deep[0]),
+    rod2: rod(C.steel[0], C.glass[1]),
+    roast, cooked: roast,
+    grilled: icon(g => {
+      strap(g, C.plank[0], 2.6, [4, 44], [44, 5]);
+      g.translate(24, 24);
+      g.rotate(-Math.PI / 4);
+      g.translate(-25, -24);
+      fishShape(g, ['#d58a3a', '#965520', '#f2b45e'], '#f6d79a');
+      for (const x of [23, 29]) line(g, '#6b3416', 2, [x, 17], [x + 3, 30]);
+    }),
+    fish: icon(g => fishShape(g, ['#6fb0dc', '#3f78a8', '#a9dcf4'], '#e8f6fc')),
+    stew: icon(g => {
+      for (const x of [17, 26, 34]) line(g, '#f6f1df', 2.6, [x, 15], [x + 3, 11], [x, 7], [x + 2, 3]);
+      body(g, P('M5 25 Q5 43 24 43 Q43 43 43 25 Z'), C.metal, 6);
+      body(g, oval(24, 25, 19, 7), ['#d5762f', '#97481b', '#f0a050'], 2);
+      for (const [x, y, c] of [[17, 25, C.red], [28, 23, C.leaf2], [33, 27, C.gold]]) cel(g, oval(x, y, 3.4, 2.4), c, 1, 1.4);
+    }),
+    hide: icon(g => {
+      body(g, P('M8 7 L17 12 Q24 7 31 12 L40 7 L37 18 Q42 24 37 30 L42 42 L31 37 Q24 43 17 37 L6 42 L11 30 Q6 24 11 18 Z'), C.tan, 5);
+      for (const [x, y] of [[18, 19], [28, 23], [22, 30]]) line(g, C.tan[2], 1.8, [x, y], [x + 4, y + 1]);
+    }),
+    rope: icon(g => {
+      for (const [w, c] of [[9, OUT], [5.4, C.straw[0]]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(oval(22, 21, 15, 13, -0.3)); g.stroke(oval(23, 22, 7.6, 6.4, -0.3)); }
+      strap(g, C.straw[0], 5, [32, 30], [42, 43]);
+      for (const [x, y] of [[10, 16], [18, 10], [30, 11], [36, 19], [14, 29], [25, 33]]) line(g, C.straw[1], 1.8, [x, y], [x + 3, y + 3]);
+    }),
+    ingot: bar(C.metal),
+    steel: bar(['#7cc3e6', '#3f7fb0', '#c9ecfb']),
+    page: icon(g => {
+      body(g, poly([[9, 8], [38, 5], [41, 40], [12, 43]]), ['#4f66a8', '#35467a', '#6f88c8'], 4);
+      for (const [a, b] of [[[15, 17], [33, 15]], [[16, 35], [35, 33]], [[18, 17], [19, 34]], [[31, 16], [32, 33]], [[19, 26], [31, 25]]]) line(g, '#e8f0ff', 1.8, a, b);
+    }),
+    bandage: icon(g => {
+      body(g, P('M7 18 Q7 10 24 10 Q41 10 41 18 L41 33 Q41 41 24 41 Q7 41 7 33 Z'), ['#efe9d8', '#bbb29c', '#ffffff'], 5);
+      body(g, oval(24, 18, 17, 8), ['#f8f4e8', '#cfc7b2', '#ffffff'], 2);
+      cel(g, oval(24, 18, 5, 2.4), ['#8d8470'], 0, 1.4);
+      for (const [a, b] of [[[20, 33], [28, 33]], [[24, 29], [24, 37]]]) line(g, C.red[0], 3.6, a, b);
+    }),
+    note: icon(g => {
+      body(g, poly([[9, 5], [33, 5], [40, 13], [40, 43], [9, 43]]), ['#f0e4c4', '#c4b088', '#fff6dc'], 4);
+      body(g, poly([[33, 5], [33, 13], [40, 13]]), ['#c4b088'], 0);
+      for (const [y, x] of [[15, 27], [21, 33], [27, 30], [33, 23]]) line(g, C.wood[1], 2, [15, y], [x, y]);
+      body(g, oval(33, 36, 5.4), C.red, 2);
+    }),
+    house: icon(g => {
+      body(g, poly([[9, 23], [39, 23], [39, 43], [9, 43]]), C.wood, 4);
+      body(g, poly([[4, 24], [24, 5], [44, 24], [39, 27], [24, 13], [9, 27]]), C.cloth, 3);
+      body(g, poly([[20, 30], [28, 30], [28, 43], [20, 43]]), C.deep, 2);
+      for (const x of [12, 31]) cel(g, poly([[x, 30], [x + 5, 30], [x + 5, 36], [x, 36]]), [C.gold[0]], 0, 1.6);
+    }),
+    hatch: icon(g => {
+      body(g, oval(24, 26, 20, 15), C.slate, 5);
+      body(g, oval(24, 25, 14, 10), C.rust, 4);
+      strap(g, C.steel[0], 2.6, [12, 25], [36, 25]);
+      strap(g, C.steel[0], 2.6, [24, 17], [24, 33]);
+      body(g, oval(24, 25, 4.4, 3.4), C.steel, 1.4);
+    }),
+    bag: icon(g => {
+      body(g, P('M17 13 Q17 4 24 4 Q31 4 31 13 L27 13 Q27 8 24 8 Q21 8 21 13 Z'), C.leather, 1.6);
+      body(g, P('M9 17 Q11 11 24 11 Q37 11 39 17 L42 39 Q42 44 36 44 L12 44 Q6 44 6 39 Z'), C.pack, 6);
+      body(g, P('M10 17 Q24 8 38 17 L38 25 Q24 31 10 25 Z'), C.leather, 3);
+      body(g, poly([[14, 31], [34, 31], [33, 41], [15, 41]]), C.pack, 2);
+      body(g, poly([[21, 23], [27, 23], [27, 30], [21, 30]]), C.gold, 1.4);
+    }),
+    sun: icon(g => {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2, at = r => [24 + Math.cos(a) * r, 24 + Math.sin(a) * r];
+        strap(g, C.gold[0], 3, at(16), at(21));
+      }
+      body(g, oval(24, 24, 11.5), C.gold, 4);
+      glint(g, 20, 20, 3.4, 2.4);
+    }),
+    moon: icon(g => {
+      body(g, P('M28 4 Q8 8 8 26 Q10 44 29 44 Q37 43 43 36 Q24 38 21 24 Q20 11 28 4 Z'), ['#e8ecfa', '#b4bcd8', '#ffffff'], 5);
+      for (const [x, y, r] of [[15, 25, 3], [23, 37, 2.4]]) cel(g, oval(x, y, r), ['#c4cbe4'], 0, 0);
+    }),
+  };
+
+  // 벌린 보물 상자
+  const treasure = card(g => {
+    body(g, P('M12 42 Q12 10 48 10 Q84 10 84 42 Z'), C.wood, 9);
+    cel(g, P('M20 42 Q20 19 48 19 Q76 19 76 42 Z'), [C.coal[0]], 0, 2.6);
+    for (const [x, y, r] of [[28, 42, 10], [44, 36, 12], [62, 41, 11], [52, 44, 10], [36, 45, 9]]) body(g, oval(x, y, r, r * 0.7), C.gold, 3);
+    body(g, poly([[36, 30], [42, 24], [48, 30], [42, 37]]), C.red, 3);
+    body(g, oval(62, 31, 6), C.glass, 3);
+    body(g, poly([[10, 44], [86, 44], [82, 84], [14, 84]]), C.wood, 9);
+    for (const y of [57, 71]) line(g, C.wood[1], 2.4, [13, y], [83, y]);
+    strap(g, C.gold[0], 5, [11, 46], [85, 46]);
+    strap(g, C.gold[0], 5, [15, 81], [81, 81]);
+    for (const x of [27, 69]) strap(g, C.gold[0], 6, [x, 47], [x, 80]);
+    body(g, poly([[39, 46], [57, 46], [57, 66], [48, 70], [39, 66]]), C.gold, 4);
+    cel(g, oval(48, 55, 3.4), [OUT], 0, 0);
+    cel(g, poly([[46, 56], [50, 56], [51, 63], [45, 63]]), [OUT], 0, 0);
+    for (const [x, y] of [[14, 14], [84, 20], [70, 5]]) for (const [a, b] of [[[x, y - 6], [x, y + 6]], [[x - 6, y], [x + 6, y]]]) line(g, '#fff3b0', 2.6, a, b);
+  });
+  // 벌린 쇠덫: 위아래 턱의 톱니가 마주 보고 가운데 발판
+  const trap = card(g => {
+    strap(g, C.metal[0], 3.4, [76, 66], [86, 74], [82, 84], [90, 90]);
+    for (const [w, c] of [[13, OUT], [8, C.metal[2]]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(oval(46, 46, 36, 32)); }
+    line(g, C.metal[2], 2, [16, 30], [28, 19]);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.2, at = (r, d = 0) => [46 + Math.cos(a + d) * 36 * r, 46 + Math.sin(a + d) * 32 * r];
+      body(g, poly([at(0.94, -0.14), at(0.52), at(0.94, 0.14)]), C.steel, 2);
+    }
+    for (const x of [8, 84]) body(g, oval(x, 46, 6), C.rust, 2.4);
+    strap(g, C.metal[1], 4, [14, 46], [78, 46]);
+    body(g, oval(46, 46, 13, 11), C.rust, 5);
+    body(g, oval(46, 45, 5, 4), C.red, 2);
+  });
+  Object.assign(ART, icons, { treasure, trap });
+})();

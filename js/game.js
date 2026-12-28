@@ -768,6 +768,7 @@ const RE = (() => {
     n.gone = d.back < 0 ? -1 : d.back;
     n.dug = 0;
     if (n.type === 'debris') return discover(s);
+    if (n.type === 'tree' || n.type === 'oldtree') emit(s, 'fell', { x: n.x, y: n.y });
     const got = {
       tree: { wood: 2 + tier }, oldtree: { hardwood: tier, wood: 3 }, rock: { stone: 2 + tier },
       ore: { iron: 1 + tier, stone: 1 }, bush: { berry: 2, grass: 2 }, branch: { wood: 2 }, pebble: { stone: 2 }, reed: { grass: 3 },
@@ -869,7 +870,7 @@ const RE = (() => {
       s.inv.bandage--;
       s.bleed = 0;
       s.hp = clamp(s.hp + 6, 0, maxHp(s));
-      emit(s, 'heal', { x: s.player.x, y: s.player.y });
+      emit(s, 'bandage', { x: s.player.x, y: s.player.y });
       return toast(s, '붕대를 감아 피를 멈췄다');
     }
     const hungry = s.food < 92 || s.hp < maxHp(s) - 12 || s.temp < 85 || (s.inv.stew > 0 && s.hydration < 85);
@@ -1117,7 +1118,7 @@ const RE = (() => {
     m.stun = (heavy ? 0.08 : 0.35) * (crit ? 1.6 : 1);
     m.kx = ((m.x - s.player.x) / d) * push;
     m.ky = ((m.y - s.player.y) / d) * push;
-    emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, id: m.id });
+    emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, id: m.id, blade: s.tools.sword });
     hurtMob(s, m, damage);
   }
 

@@ -18,20 +18,41 @@ const View = (() => {
   const FLAT = new Set(['bridge', 'spikes', 'road', 'farm']); // 바닥에 깔려 사람 밑에 그린다
   const SPLIT = [0.75, 0.84, 0.75]; // 나무마다 흔들리는 윗부분의 끝
   // 휘두를 때 손의 자리(발바닥 기준)와 도구 각도: 치켜듦 → 중간 → 내려침
-  const SWING = { front: [[-14, -46, -0.9], [6, -44, 0.5], [18, -28, 1.8]], back: [[-20, -46, -1.1], [-4, -54, 0.1], [14, -48, 1.2]] };
-  const SHOULDER = { front: [-7, -36], back: [-9, -36] };
+  const SWING = { front: [[-14, -53, -0.9], [6, -51, 0.5], [18, -35, 1.8]], back: [[-20, -53, -1.1], [-4, -61, 0.1], [14, -55, 1.2]] };
+  const SHOULDER = { front: [-7, -43], back: [-9, -43] };
   const CH = ART.CHUNK; // 바닥 조각 (화면 좌표)
   const FOG = 128, FT = FOG / T, ACROSS = RE.SIZE / FOG; // 안개 조각 (땅 좌표)
   let scale = 2, ox = 0, oy = 0, shake = 0, flash = 0, fade = 0, time = 0, toastLeft = 0, bashAt = 0, parts = [];
   let map = null; // 판마다 새로 만드는 바닥·안개
   let shadeImg = null, lit = null, hover = null;
-  let freeze = 0, bannerLeft = 0, stepAt = 0, stepSide = 1, prints = [], ghosts = [];
+  let freeze = 0, bannerLeft = 0, stepAt = 0, stepSide = 1, prints = [], ghosts = [], dripIn = 0;
   const flashes = new Map(), whites = new WeakMap(); // 맞은 적을 하얗게
   let turns = new WeakMap(); // 사람이 화면에서 어느 쪽을 보는지
   const mobTurns = new Map();
 
+  // 확대 단계 = 그림 1픽셀이 기기 화면 몇 픽셀인가. scale = CSS 픽셀로 환산한 값
+  const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6], ZOOM_KEY = 'ruin-ember-zoom';
+  let zoomed = 0; // 0 = 화면에 맞춘 기본값
+  try { zoomed = Number(localStorage.getItem(ZOOM_KEY)) || 0; } catch { /* 기본값 */ }
+  const shortSide = () => Math.min(innerWidth, innerHeight) * (window.devicePixelRatio || 1);
+  const zoomLevels = () => { // 짧은 쪽에 그림 240~1200픽셀이 보이는 단계만
+    const list = ZOOMS.filter(z => shortSide() / z >= 240 && shortSide() / z <= 1200);
+    return list.length ? list : [1];
+  };
+  const zoomNow = () => {
+    const want = zoomed || shortSide() / 620;
+    return zoomLevels().reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+  };
+  function zoom(step) { // +1 가까이, -1 멀리, 0 기본값
+    const list = zoomLevels(), i = list.indexOf(zoomNow());
+    zoomed = step ? list[Math.max(0, Math.min(list.length - 1, i + step))] : 0;
+    try { localStorage.setItem(ZOOM_KEY, zoomed); } catch { /* 저장 없이 */ }
+    resize();
+  }
+
   function resize() {
-    scale = Math.max(1, Math.round(Math.min(innerWidth, innerHeight) / 384));
+    const k = zoomNow(), dpr = window.devicePixelRatio || 1;
+    scale = k / dpr;
     canvas.width = Math.ceil(innerWidth / scale);
     canvas.height = Math.ceil(innerHeight / scale);
     shade.width = Math.ceil(canvas.width / 2); // 어둠은 절반 크기로 계산한다
@@ -95,9 +116,9 @@ const View = (() => {
         case 'panel': UI.open(e.name); continue;
         case 'gain': floatText(e.text, e.x, e.y); break;
         case 'hit':
-          SFX.play(e.crit || e.team ? 'crit' : e.mat === 'oldtree' ? 'tree' : e.mat);
+          SFX.play(e.mat !== 'mob' ? e.mat : e.blade >= 2 ? 'slash' : e.blade ? 'stab' : 'mob');
+          if (e.crit || e.team) SFX.play('crit');
           burst(e.x, e.y, CHIPS[e.mat] || CHIPS.build, 9);
-          shake = Math.max(shake, e.mat === 'build' ? 2.4 : 1.5);
           if (e.damage) {
             flashes.set(e.id, 0.12);
             const word = e.team ? '협공 ' : e.crit ? '치명타 ' : '';
@@ -105,7 +126,6 @@ const View = (() => {
           }
           if (e.crit) { // 잠깐 멈칫하고 충격파
             freeze = calm ? 0 : 0.08;
-            shake = 4.5;
             const [sx, sy] = iso(e.x, e.y, 30);
             for (let i = 0; i < 20; i++) {
               const a = (i / 20) * Math.PI * 2;
@@ -114,11 +134,11 @@ const View = (() => {
           }
           continue;
         case 'miss': floatText('회피!', e.x, e.y, 'miss', 68); break;
-        case 'heal': burst(e.x, e.y, ['#ff8fb0', '#ffd0dc'], 6, 0.5, 44); break;
+        case 'heal': case 'bandage': burst(e.x, e.y, ['#ff8fb0', '#ffd0dc'], 6, 0.5, 44); break;
         case 'revive': burst(e.x, e.y, ['#ff8fb0', '#ffd25e', '#fff3b0'], 40, 1, 44); break;
-        case 'down': shake = 3; break;
+        case 'down': break;
         case 'dodge': burst(e.x, e.y, ['#d6b98a', '#f6f1df'], 10, 0.5, 4); break;
-        case 'thud': burst(e.x, e.y, ['#d6a768', '#f6f1df', '#9a663a'], 30, 1, 4); shake = 3; break;
+        case 'thud': burst(e.x, e.y, ['#d6a768', '#f6f1df', '#9a663a'], 30, 1, 4); break;
         case 'open': burst(e.x, e.y, ['#ffd25e', '#fff3b0', '#e0404f'], 36); break;
         case 'howl': {
           const c = RE.clock(s.t);
@@ -126,11 +146,11 @@ const View = (() => {
           break;
         }
         case 'dawn': banner(`${RE.clock(s.t).day}일째 아침`, '살아남았다'); break;
-        case 'built': burst(e.x, e.y, CHIPS.build, 48); shake = 4; break;
+        case 'built': burst(e.x, e.y, CHIPS.build, 48); break;
         case 'craft': burst(e.x, e.y, ['#f6f1df', '#ffd25e'], 16); break;
         case 'learn': burst(e.x, e.y, ['#ffd25e', '#fff3b0', '#8fb8ff'], 40, 1, 44); break;
         case 'place': burst(e.x, e.y, ['#d6a768', '#9a663a', '#f6f1df'], 10, 0.6, 4); break;
-        case 'break': burst(e.x, e.y, ['#9a663a', '#857b6c', '#6b4327'], 22); shake = Math.max(shake, 2); break;
+        case 'break': burst(e.x, e.y, ['#9a663a', '#857b6c', '#6b4327'], 22); break;
         case 'bash':
           burst(e.x, e.y, ['#d6a768', '#b9c2d2'], 4, 0.7);
           if (time - bashAt < 0.3) continue;
@@ -138,7 +158,7 @@ const View = (() => {
           break;
         case 'die': burst(e.x, e.y, ['#553a78', '#bd3b2e', '#b9c2d2', '#2c1d45'], 26); break;
         case 'splash': burst(e.x, e.y, ['#cdeae6', '#f6f1df', '#4f93a2'], 12, 0.7, 4); break;
-        case 'hurt': shake = 4; flash = 0.3; break;
+        case 'hurt': shake = 2; flash = 0.3; break;
         case 'sleep': fade = 1.6; break;
         case 'enter': fade = 0.45; parts = []; prints = []; ghosts = []; break;
         default:
@@ -412,7 +432,7 @@ const View = (() => {
     }
   }
 
-  const camera = () => (calm ? 0 : (Math.random() - 0.5) * shake * 4);
+  const camera = () => (calm ? 0 : (Math.random() - 0.5) * shake * 3);
   function outdoor(s, c, dt) {
     const W = canvas.width, H = canvas.height, p = s.player, [px, py] = iso(p.x, p.y);
     ox = Math.round(px - W / 2 + camera());
@@ -421,7 +441,12 @@ const View = (() => {
 
     ctx.save();
     ctx.translate(-ox, -oy);
-    overView(0, (cx, cy) => ctx.drawImage(groundChunk(s, snowy, cx, cy), cx * CH, cy * CH));
+    const till = performance.now() + 30; // 멀리 볼 때 조각을 한꺼번에 만들면 멈칫해서, 남은 것은 다음 프레임에 만든다
+    overView(0, (cx, cy) => {
+      const k = `${cx},${cy}`, ready = map.ground[snowy].has(k) || performance.now() < till;
+      const img = ready ? groundChunk(s, snowy, cx, cy) : map.ground[1 - snowy].get(k);
+      if (img) ctx.drawImage(img, cx * CH, cy * CH);
+    });
     let spare = 1; // 둘레 조각은 한 프레임에 하나씩 미리 그려 걸을 때 끊기지 않게
     overView(1, (cx, cy) => { if (spare && !map.ground[snowy].has(`${cx},${cy}`)) { spare = 0; groundChunk(s, snowy, cx, cy); } });
     if (!snowy) water(s);
@@ -456,12 +481,12 @@ const View = (() => {
       if (!seen(x, y)) continue;
       const v = (n.x * 7 + n.y * 13) >> 4;
       const zone = s.biome[((n.y / T) | 0) * RE.MAP + ((n.x / T) | 0)], frost = snowy || zone === 6 ? 1 : 0; // 설원의 것은 늘 눈을 이고 있다
-      const hit = acting === n ? Math.round(Math.sin(time * 50) * 2) : 0;
+      const hit = acting === n ? Math.round(Math.sin(time * 24)) : 0;
       if (n.type === 'tree' || n.type === 'oldtree') {
         const old = n.type === 'oldtree', kind = zone === 6 || zone === 7 ? 1 : v % ART.trees.length; // 설원·폭풍골은 침엽수
         const o = old ? ART.oldtree[frost] : ART.trees[kind][frost];
         const behind = py < y && py > y - (old ? 140 : 120) && Math.abs(px - x) < (old ? 104 : 90); // 잎에 가려지면 비쳐 보이게
-        const sway = calm ? 0 : Math.round(Math.sin(time * (c.storm ? 6 : 1.4) + n.x * 0.07 + n.y * 0.03) * (c.storm ? 3 : 1.2));
+        const sway = calm || !c.storm ? 0 : Math.round(Math.sin(time * 5 + n.x * 0.07 + n.y * 0.03) * 2); // 나무는 폭풍 때만 흔들린다
         sc.shadow(x + 4, y, old ? 46 : 34, old ? 18 : 14);
         sc.add(o.img, x + hit, y, o.ax, o.ay, { alpha: behind ? 0.42 : 1, sway, split: old ? 0.72 : SPLIT[kind] });
       } else if (n.type === 'rock' || n.type === 'ore') {
@@ -813,7 +838,7 @@ const View = (() => {
         ctx.fillRect(0, 0, W, H);
         [[180, 140, 2, 0.5], [110, 250, 3, 0.8], [50, 400, 4, 1]].forEach(([count, speed, size, alpha], layer) => {
           ctx.fillStyle = `rgba(240,248,255,${alpha})`;
-          for (let i = 0; i < count; i++) {
+          for (let i = 0; i < count * Math.max(1, (W * H) / 4e5); i++) {
             const x = wrap(ART.rnd(i, layer, 90) * W * 3 + time * speed * 1.7 - ox * (0.4 + layer * 0.3), W);
             const y = wrap(ART.rnd(i, layer, 91) * H * 3 + time * speed * 0.55 + Math.sin(time * 3 + i) * 6 - oy * (0.4 + layer * 0.3), H);
             ctx.fillRect(x | 0, y | 0, size, size);
@@ -825,7 +850,7 @@ const View = (() => {
         }
       } else if (c.rain) {
         ctx.fillStyle = 'rgba(165,200,255,.55)';
-        for (let i = 0; i < 150; i++) {
+        for (let i = 0, n = 150 * Math.max(1, (W * H) / 4e5); i < n; i++) {
           const x = wrap(ART.rnd(i, 1, 93) * W * 2 + time * 120 - ox, W) | 0, y = wrap(ART.rnd(i, 2, 93) * H * 2 + time * 580 - oy, H) | 0;
           ctx.fillRect(x, y, 2, 6);
           ctx.fillRect(x + 2, y + 6, 2, 6);
@@ -1048,7 +1073,9 @@ const View = (() => {
       if (Math.abs(dx) < W / 2 && Math.abs(dy) < H / 2) continue;
       const d = Math.hypot(dx, dy), k = Math.min((W * 0.43) / Math.abs(dx), (H * 0.27) / Math.abs(dy)); // 가장자리 쪽, HUD 안쪽
       const x = Math.round(W / 2 + dx * k), y = Math.round(H / 2 + dy * k);
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(icon, x - iw / 2, y - ih / 2, iw, ih);
+      ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = tint || '#ffd25e';
       ctx.fillRect(Math.round(x + (dx / d) * 24) - 3, Math.round(y + (dy / d) * 24) - 3, 6, 6);
     }
@@ -1064,6 +1091,10 @@ const View = (() => {
     if (!map || map.state !== s) build(s);
     updateFog(s);
     consume(s);
+    // 피가 나면 처음에 한 번 크게, 그 뒤로 똑·두근을 되풀이한다. 상태만 보므로 함께하는 손님에게도 들린다
+    if (!playing || !(s.bleed > 0) || s.over) dripIn = 0;
+    else if (!dripIn) { SFX.play('bleed'); dripIn = 1.8; }
+    else if (!s.paused && !s.popups.length && (dripIn -= dt) <= 0) { SFX.play('drip'); dripIn = 1.6; }
     for (const [id, t] of flashes) if (t - dt <= 0) flashes.delete(id); else flashes.set(id, t - dt);
     prints = prints.filter(q => (q.life -= dt) > 0);
     ghosts = ghosts.filter(g => (g.life -= dt) > 0);
@@ -1092,14 +1123,14 @@ const View = (() => {
   }
 
   return {
-    render, aim, banner, toWorld,
+    render, aim, banner, toWorld, zoom,
     point(x, y) { hover = x === null ? null : { x, y }; },
     frozen: () => freeze > 0,
     reset() {
       parts = [];
       prints = [];
       ghosts = [];
-      shake = flash = fade = toastLeft = freeze = bannerLeft = 0;
+      shake = flash = fade = toastLeft = freeze = bannerLeft = dripIn = 0;
       hover = null;
       $('toast').classList.remove('on');
       $('banner').classList.remove('on');
