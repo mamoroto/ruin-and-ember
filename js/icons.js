@@ -143,12 +143,6 @@
       mound(g, ['#a06a40', '#6e4526', '#c2915c']);
       for (const [x, y, r] of [[15, 34, 3], [31, 30, 2.4], [27, 38, 2], [36, 37, 2.6]]) cel(g, oval(x, y, r), C.stone, 1, 1.4);
     }),
-    compost: icon(g => {
-      mound(g, ['#5f3d25', '#3d2616', '#7d5434']);
-      body(g, P('M14 27 Q6 18 10 9 Q20 13 20 25 Z'), C.leaf2, 3);
-      body(g, P('M28 22 Q34 6 44 8 Q44 20 31 25 Z'), C.leaf, 3);
-      for (const [x, y] of [[20, 33], [33, 36]]) body(g, oval(x, y, 4), C.red, 2);
-    }),
     kit: icon(g => { // 소지품: 나무 상자 (가방은 만들기 전에 없다)
       body(g, poly([[6, 19], [42, 19], [40, 43], [8, 43]]), C.wood, 5);
       body(g, poly([[4, 11], [44, 11], [42, 20], [6, 20]]), C.plank, 3);
@@ -197,6 +191,20 @@
       strap(g, C.wood[0], 2.4, [24, 6], [32, 24]);
       body(g, P('M25 8 Q34 0 44 6 Q36 16 25 8 Z'), C.leaf2, 3);
       for (const [x, y] of [[14, 28], [33, 29], [23, 37]]) { body(g, oval(x, y, 8.6), C.red, 4); glint(g, x - 3, y - 3, 2.4, 1.8); }
+    }),
+    grape: icon(g => {
+      strap(g, C.wood[0], 2.4, [24, 4], [24, 16]);
+      body(g, P('M25 9 Q34 0 44 8 Q36 18 25 9 Z'), C.leaf2, 3);
+      for (const [x, y] of [[16, 20], [30, 19], [23, 27], [36, 27], [13, 30], [29, 35], [18, 37], [24, 43]]) { body(g, oval(x, y, 6), C.plum, 3); glint(g, x - 2, y - 2, 1.7, 1.3); }
+    }),
+    ember: icon(g => {
+      strap(g, C.wood[0], 2.4, [24, 4], [14, 18]);
+      strap(g, C.wood[0], 2.4, [24, 4], [34, 19]);
+      body(g, P('M23 6 Q13 0 4 8 Q13 16 23 6 Z'), C.leaf2, 3);
+      for (const [x, y] of [[13, 29], [35, 30], [24, 36]]) {
+        body(g, P(`M${x} ${y - 13} Q${x + 10} ${y - 3} ${x + 8} ${y + 3} Q${x + 6} ${y + 9} ${x} ${y + 9} Q${x - 6} ${y + 9} ${x - 8} ${y + 3} Q${x - 10} ${y - 3} ${x} ${y - 13} Z`), C.fire, 4);
+        glint(g, x - 3, y, 1.8, 2.6);
+      }
     }),
     axe1: axe(METALS[1]), axe2: axe(METALS[2]), axe3: axe(METALS[3]),
     pick1: pick(METALS[1]), pick2: pick(METALS[2]), pick3: pick(METALS[3]),

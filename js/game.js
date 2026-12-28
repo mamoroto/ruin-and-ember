@@ -12,7 +12,8 @@ const RE = (() => {
   const ROAD = 1.5, CHAT_MAX = 80; // 길 위에서 빨라지는 배수
 
   // 땅: pace = 걷는 빠르기, wild = 처음 흩어진 자원(칸당 확률), fresh = 개척하면 새로 생기는 자원(개수)
-  const MEADOW = 0, FOREST = 1, ROCKY = 2, SWAMP = 3, SAND = 4;
+  const MEADOW = 0, FOREST = 1, ROCKY = 2, SWAMP = 3, SAND = 4, SNOW = 6, VOLCANO = 8;
+  const YARD = 48;
   const OLD_LANDS = 5; // 지도 1판(올려둔 버전의 저장)은 앞의 다섯 땅만 쓴다. 앞 다섯의 wild 를 바꾸면 옛 저장이 어긋난다
   const BIOMES = [
     { name: '초원', pace: 1, wild: { tree: 0.022, rock: 0.008, bush: 0.03, branch: 0.012, pebble: 0.01 }, fresh: { tree: 8, bush: 8, branch: 4 } },
@@ -21,17 +22,17 @@ const RE = (() => {
     { name: '늪', pace: 0.7, wild: { reed: 0.08, bush: 0.02, tree: 0.025, branch: 0.01 }, fresh: { reed: 16, bush: 6, ore: 3 } },
     { name: '모래땅', pace: 0.85, wild: { rock: 0.012, ore: 0.006, pebble: 0.012, branch: 0.006, debris: 0.005 }, fresh: { debris: 5, ore: 6, rock: 5 } },
     { name: '고원', pace: 1, wild: { rock: 0.04, pebble: 0.02, bush: 0.012, tree: 0.012, ore: 0.006 }, fresh: { rock: 10, tree: 8, ore: 4, pebble: 4 } },
-    { name: '설원', pace: 0.85, wild: { tree: 0.045, rock: 0.015, branch: 0.012, pebble: 0.008 }, fresh: { tree: 12, branch: 6, ore: 4 } },
+    { name: '설원', hazard: '춥다', warn: '설원이다. 체온이 떨어진다. 모닥불·방한복·불꽃열매로 버티자', pace: 0.85, wild: { tree: 0.045, rock: 0.015, branch: 0.012, pebble: 0.008 }, fresh: { tree: 12, branch: 6, ore: 4 } },
     { name: '폭풍골', pace: 0.9, wild: { rock: 0.035, ore: 0.016, tree: 0.02, reed: 0.012 }, fresh: { ore: 10, rock: 8, tree: 6 } },
-    { name: '화산', pace: 0.9, wild: { rock: 0.05, ore: 0.03, debris: 0.006, pebble: 0.012 }, fresh: { ore: 12, rock: 8, debris: 3 } },
+    { name: '화산', hazard: '뜨겁다', warn: '화산 땅이다. 머무는 동안 조금씩 다친다', pace: 0.9, wild: { rock: 0.05, ore: 0.03, debris: 0.006, pebble: 0.012 }, fresh: { ore: 12, rock: 8, debris: 3 } },
   ];
 
   // ── 자료 ──────────────────────────────────────────────
   const ITEMS = {
-    wood: '목재', stone: '돌', grass: '풀', iron: '철 조각', berry: '열매', fish: '생선',
+    wood: '목재', stone: '돌', grass: '풀', iron: '철 조각', berry: '산딸기', grape: '머루', ember: '불꽃열매', fish: '생선',
     hide: '가죽', hardwood: '단단한 목재', rope: '밧줄', ingot: '철괴', steel: '강철괴',
     page: '설계도 조각', cooked: '열매구이', grilled: '생선구이', stew: '생선 스튜', bandage: '붕대',
-    compost: '퇴비', dirt: '흙',
+    dirt: '흙',
   };
   const TOOLS = {
     axe: ['', '돌도끼', '철도끼', '강철도끼'],
@@ -51,7 +52,12 @@ const RE = (() => {
   const CLOTHES = ['coat', 'armor', 'raincoat', 'overalls'];
   const CAPS = [15, 40, 80, 150]; // 가방 단계마다 재료 한 가지를 담는 한도
   const FILL = { [WATER]: 5, [FORD]: 3 }; // 물 한 칸을 메우는 흙
-  const NEAR_WATER = 6; // 개간하려면 이 칸 안에 물이 있어야 한다
+  const CURE = 120; // 메운 땅이 비옥해지기까지 걸리는 초
+  // 열매 3종. 제작·건설에 드는 '열매'는 아무 종류나 되고, 먹으면 효과가 다르다
+  const BERRIES = ['berry', 'grape', 'ember'];
+  const BERRY_FOOD = { berry: { food: 10, water: 4, temp: 0, note: '' }, grape: { food: 5, water: 18, temp: 0, note: ' · 목을 축였다' }, ember: { food: 5, water: 0, temp: 15, note: ' · 몸이 따뜻해진다' } };
+  // 덤불이 선 자리로 종류가 정해진다 (저장에 따로 적지 않아도 늘 같다)
+  const berryOf = n => BERRIES[((Math.imul(n.x >> 4, 73856093) ^ Math.imul(n.y >> 4, 19349663)) >>> 0) % 3];
   const WILD_MAX = 4; // 한꺼번에 돌아다니는 사냥감
   // 내구도: 단계별로 쓸 수 있는 횟수. 다 닳으면 못 쓰고, 수리하면 다시 쓴다 (사라지지 않는다)
   const LIFE = {
@@ -86,7 +92,6 @@ const RE = (() => {
     armor: { tool: ['armor', 1], cost: { hide: 6, ingot: 2, rope: 2 }, station: 'bench', study: { hide: 2, ingot: 1 } },
     raincoat: { tool: ['raincoat', 1], cost: { grass: 12, rope: 3 }, station: 'bench' },
     overalls: { tool: ['overalls', 1], cost: { grass: 8, rope: 2, wood: 2 }, station: 'bench' },
-    compost: { name: '퇴비', cat: 'mat', cost: { grass: 4, berry: 2 }, give: 'compost' },
     cooked: { name: '열매구이', cat: 'food', cost: { berry: 3 }, give: 'cooked', station: 'fire' },
     grilled: { name: '생선구이', cat: 'food', cost: { fish: 1 }, give: 'grilled', station: 'fire' },
     stew: { name: '생선 스튜', cat: 'food', cost: { fish: 1, berry: 2, grass: 1 }, give: 'stew', station: 'fire', study: { fish: 3 } },
@@ -104,7 +109,7 @@ const RE = (() => {
     road: { name: '길', cost: { stone: 1 }, hp: 1, out: true, flat: true, drag: true, hint: '밟으면 빨리 걷는다. 끌어서 이어 깐다' },
     flag: { name: '개척 깃발', cost: { wood: 10, stone: 4 }, hp: 1, out: true, hint: '새 땅에 꽂으면 자원이 새로 생긴다' },
     sapling: { name: '묘목', cost: { wood: 1, berry: 2 }, hp: 1, out: true, land: true, every: 150, into: 'tree', likes: FOREST, hint: '개척한 땅에서 나무로 자란다' },
-    farm: { name: '밭', cost: { wood: 4, grass: 4 }, hp: 1, out: true, land: true, every: 90, max: 1, likes: MEADOW, verb: '거두기', time: 1, get: () => ({ berry: 3, grass: 2 }), hint: '열매와 풀이 자란다' },
+    farm: { name: '밭', cost: { wood: 4, grass: 4 }, hp: 1, out: true, land: true, every: 90, max: 1, likes: MEADOW, verb: '거두기', time: 1, get: () => ({ berry: 1, grape: 1, ember: 1, grass: 2 }), hint: '열매 3종과 풀이 자란다' },
     quarry: { name: '채석장', cost: { wood: 12, stone: 8 }, hp: 120, out: true, solid: true, land: true, every: 30, max: 8, verb: '돌 나르기', time: 1.5, get: n => ({ stone: n, ...(n >= 4 ? { iron: n >> 2 } : {}) }), hint: '바위산에서 돌과 철이 쌓인다' },
     bridge: { name: '다리', cost: { wood: 4, rope: 1 }, hp: 90, out: true, water: true },
     furnace: { name: '화로', cost: { stone: 12, wood: 4 }, hp: 120, out: true, in: true, solid: true, study: { stone: 6 } },
@@ -126,12 +131,12 @@ const RE = (() => {
     trophy: { name: '늑대 장식', cost: { hide: 3, wood: 2 }, in: true, solid: true, cozy: 4, study: { hide: 2 } },
   };
   const NODES = {
-    // back -1 = 캐면 끝. 열매·가지·조약돌만 천천히 다시 난다 (빈손으로 막히지 않게)
+    // back -1 = 캐면 끝. 가지·조약돌만 천천히 다시 난다 (빈손으로 막히지 않게)
     tree: { tool: 'axe', tier: 1, time: 2.6, back: -1, solid: true, label: '벌목' },
     oldtree: { tool: 'axe', tier: 2, time: 4, back: -1, solid: true, label: '고목 베기' },
     rock: { tool: 'pick', tier: 1, time: 2.6, back: -1, solid: true, label: '채석' },
     ore: { tool: 'pick', tier: 1, time: 3, back: -1, solid: true, label: '철광 캐기' },
-    bush: { time: 1, back: 150, label: '열매 따기' },
+    bush: { time: 1, back: -1, label: '열매 따기' },
     branch: { time: 0.5, back: 150, label: '나뭇가지 줍기' },
     pebble: { time: 0.5, back: 150, label: '조약돌 줍기' },
     reed: { time: 0.8, back: -1, label: '갈대 베기' },
@@ -214,9 +219,16 @@ const RE = (() => {
   const tell = (s, text) => emit(s, 'toast', { text, who: null }); // 둘 다 알아야 하는 소식
   const deny = (s, text) => { toast(s, text); emit(s, 'deny'); return false; };
   const popup = (s, card) => { s.popups.push(card); emit(s, 'event'); };
-  const has = (s, cost) => Object.entries(cost).every(([k, n]) => s.inv[k] >= n);
-  const pay = (s, cost) => { for (const [k, n] of Object.entries(cost)) s.inv[k] -= n; };
-  const costText = cost => Object.entries(cost).map(([k, n]) => `${ITEMS[k]} ${n}`).join(' · ');
+  const owns = (s, k) => (k === 'berry' ? BERRIES.reduce((n, b) => n + s.inv[b], 0) : s.inv[k]); // 비용의 berry = 열매 아무거나
+  const has = (s, cost) => Object.entries(cost).every(([k, n]) => owns(s, k) >= n);
+  const pay = (s, cost) => {
+    for (const [k, n] of Object.entries(cost)) {
+      let left = n;
+      for (const item of k === 'berry' ? BERRIES : [k]) { const take = Math.min(left, s.inv[item]); s.inv[item] -= take; left -= take; }
+    }
+  };
+  const listText = items => Object.entries(items).map(([k, n]) => `${ITEMS[k]} ${n}`).join(' · '); // 얻은 것
+  const costText = cost => Object.entries(cost).map(([k, n]) => `${k === 'berry' ? '열매' : ITEMS[k]} ${n}`).join(' · '); // 드는 것
   const cap = s => CAPS[s.tools.bag] || CAPS[0];
   const full = (s, k) => k !== 'page' && s.inv[k] >= cap(s); // 설계도 조각은 한도가 없다
   const fullText = (s, k) => `${ITEMS[k]} ${s.inv[k]}/${cap(s)} · ${s.tools.bag < CAPS.length - 1 ? '가방을 만들면 더 담는다' : '더 담을 수 없다'}`;
@@ -238,7 +250,7 @@ const RE = (() => {
     let pile = closest(s.drops, p, 14);
     if (!pile) s.drops.push(pile = { x: Math.round(p.x), y: Math.round(p.y), items: {} });
     for (const [k, n] of Object.entries(items)) pile.items[k] = (pile.items[k] || 0) + n;
-    toast(s, `가득 차서 바닥에 남겼다: ${costText(items)}`);
+    toast(s, `가득 차서 바닥에 남겼다: ${listText(items)}`);
   }
   function scavenge(s) { // 바닥에 남긴 것은 자리가 나면 지나가며 줍는다
     if (s.inside) return;
@@ -381,6 +393,7 @@ const RE = (() => {
       step: 0, won: false, outfit: 0, held: '', wear: '', web: 0,
       used: Object.fromEntries(Object.keys(LIFE).map(k => [k, 0])), drops: [], arrows: [], wildT: 6,
       soil: new Uint8Array(MAP * MAP), filled: new Uint8Array(MAP * MAP), // 개간한 칸, 흙으로 메운 칸
+      curing: [], // 메운 뒤 비옥해지길 기다리는 칸 { k, at }
       popups: [], fx: [], over: null,
       mate: null, turn: 0, world: false, down: 0, ping: null,
     };
@@ -520,7 +533,9 @@ const RE = (() => {
 
   // ── 땅 개척 ───────────────────────────────────────────
   const owned = (s, r) => r === s.home || s.builds.some(b => b.type === 'flag' && s.region[key(b.tx, b.ty)] === r);
-  const land = (s, p = outside(s)) => { const k = tileKey(p); return { name: BIOMES[s.biome[k]].name, owned: owned(s, s.region[k]) }; };
+  // 추위·화산이 닿는 땅. 집·벙커 둘레는 지도에 따라 설원·화산에 서기도 해서 괜찮게 둔다
+  const zoneAt = (s, p) => ([s.cabin, s.bunker].some(r => rectDist(p, r) < YARD) ? -1 : s.biome[tileKey(p)]);
+  const land = (s, p = outside(s)) => { const k = tileKey(p); return { name: BIOMES[s.biome[k]].name, hazard: BIOMES[zoneAt(s, p)]?.hazard, owned: owned(s, s.region[k]) }; };
 
   // 깃발을 꽂으면 그 구역이 밝아지고 새 자원이 생기며, 밭·묘목·채석장을 놓을 수 있게 된다
   function pioneer(s, flag) {
@@ -543,6 +558,19 @@ const RE = (() => {
     }
     emit(s, 'learn', cell(flag.tx, flag.ty));
     tell(s, `${biome.name} 땅을 개척했다! 새 자원이 생겼다`);
+  }
+
+  // 흙으로 메운 땅은 시간이 지나면 비옥해진다
+  function cure(s) {
+    for (let i = s.curing.length - 1; i >= 0; i--) {
+      const { k, at } = s.curing[i];
+      if (s.t < at) continue;
+      s.curing.splice(i, 1);
+      if (s.soil[k]) continue; // 그 사이에 직접 팠다
+      s.soil[k] = 1;
+      emit(s, 'till', { ...cell(k % MAP, (k / MAP) | 0), who: null });
+      tell(s, '메운 땅이 비옥해졌다');
+    }
   }
 
   // 밭·채석장에 거둘 것이 쌓이고, 묘목은 나무가 된다
@@ -673,20 +701,12 @@ const RE = (() => {
   };
   const itemPos = i => cell(i.tx, i.ty);
 
-  // ── 땅 고치기: 개간·흙 푸기·메우기 ──
+  // ── 땅 고치기: 파서 비옥하게·메우기 ──
   const ahead = s => { const p = s.player, [fx, fy] = s.face; return { tx: ((p.x + fx * 14) / TILE) | 0, ty: ((p.y + fy * 14) / TILE) | 0 }; };
   const clearGround = (s, tx, ty) => { // 아무것도 없는 맨땅
     const k = key(tx, ty), n = s.at.get(k), c = cell(tx, ty);
     return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[k] && !s.grid.has(k) && (!n || n.gone < 0)
       && ![s.cabin, s.bunker].some(r => rectDist(c, r) < 10);
-  };
-  const nearWater = (s, tx, ty) => {
-    for (let dy = -NEAR_WATER; dy <= NEAR_WATER; dy++) {
-      for (let dx = -NEAR_WATER; dx <= NEAR_WATER; dx++) {
-        if (Math.hypot(dx, dy) <= NEAR_WATER && tx + dx >= 0 && tx + dx < MAP && s.water[key(tx + dx, ty + dy)]) return true;
-      }
-    }
-    return false;
   };
   // 못 하는 까닭 (할 수 있으면 null)
   function groundCheck(s, kind, tx, ty) {
@@ -700,45 +720,40 @@ const RE = (() => {
       return null;
     }
     if (!clearGround(s, tx, ty)) return '빈 땅에서만 할 수 있다';
-    if (kind === 'dig') {
-      if (!s.tools.shovel || s.held !== 'shovel') return '삽을 들어야 한다';
-      if (broken(s, 'shovel')) return worn(s, 'shovel');
-      if (s.biome[k] !== ROCKY) return '흙은 바위산 땅에서 푼다';
-      return full(s, 'dirt') ? fullText(s, 'dirt') : null;
-    }
-    if (!s.tools.hoe || s.held !== 'hoe') return '괭이를 들어야 한다';
-    if (broken(s, 'hoe')) return worn(s, 'hoe');
-    if (s.soil[k]) return '이미 비옥한 땅이다';
-    if (!owned(s, s.region[k])) return '개척한 땅이 아니다. 깃발을 먼저 꽂자';
-    if (!nearWater(s, tx, ty)) return `물에서 ${NEAR_WATER}칸 안이어야 한다`;
-    return s.inv.compost ? null : '퇴비가 필요하다 (제작 C: 풀 4 · 열매 2)';
+    const tool = kind === 'till' ? 'hoe' : 'shovel'; // 괭이(till)나 삽(dig)으로 파면 비옥한 땅이 된다
+    if (!s.tools[tool] || s.held !== tool) return tool === 'hoe' ? '괭이를 들어야 한다' : '삽을 들어야 한다';
+    if (broken(s, tool)) return worn(s, tool);
+    return s.soil[k] ? '이미 비옥한 땅이다' : null;
   }
-  function groundAction(s) { // 손에 든 것으로 바라보는 칸에 할 수 있는 일
-    const { tx, ty } = ahead(s);
-    if (s.held === 'shovel' && s.tools.shovel) {
-      const w = waterBeside(s) || (s.water[key(tx, ty)] ? { tx, ty } : null);
-      if (w && s.hydration >= 35) return { kind: 'fill', ...w, label: '메우기' };
-      if (clearGround(s, tx, ty) && s.biome[key(tx, ty)] === ROCKY) return { kind: 'dig', tx, ty, label: '흙 푸기' };
-    }
-    if (s.held === 'hoe' && s.tools.hoe && clearGround(s, tx, ty) && !s.soil[key(tx, ty)]) return { kind: 'till', tx, ty, label: '개간' };
-    return null;
+  function fillAction(s) { // 삽을 든 채 물가에서
+    if (s.held !== 'shovel' || !s.tools.shovel || s.hydration < 35) return null;
+    const { tx, ty } = ahead(s), w = waterBeside(s) || (s.water[key(tx, ty)] ? { tx, ty } : null);
+    return w && { kind: 'fill', ...w, label: '메우기' };
   }
-  const workTime = (s, kind) => ({ till: 2, dig: s.tools.shovel > 1 ? 1.2 : 2, fill: s.tools.shovel > 1 ? 0.8 : 2 })[kind];
+  function digAction(s) { // 괭이·삽을 든 채 바라보는 맨땅 (물 마시기·수리보다 뒤)
+    const { tx, ty } = ahead(s), k = key(tx, ty);
+    const kind = s.held === 'hoe' ? 'till' : s.held === 'shovel' ? 'dig' : '';
+    if (!kind || !s.tools[s.held] || !clearGround(s, tx, ty) || s.soil[k]) return null;
+    return { kind, tx, ty, label: s.biome[k] === SAND ? '모래 파기' : kind === 'dig' && s.biome[k] === ROCKY ? '흙 푸기' : '땅 파기' };
+  }
+  const workTime = (s, kind, tx, ty) => (kind === 'fill' ? (s.tools.shovel > 1 ? 1.5 : 2)
+    : (kind === 'till' ? 1.2 : s.tools.shovel > 1 ? 1.6 : 2) * (s.biome[key(tx, ty)] === SAND ? 1.5 : 1)); // 모래는 자꾸 흘러내린다
   function reshape(s, kind, tx, ty) {
     if (groundCheck(s, kind, tx, ty)) return;
     const k = key(tx, ty), at = cell(tx, ty);
     wearDown(s, kind === 'till' ? 'hoe' : 'shovel');
-    if (kind === 'dig') return gain(s, { dirt: s.tools.shovel > 1 ? 8 : 2 }, at);
-    if (kind === 'till') {
-      s.inv.compost--;
-      s.soil[k] = 1;
-      toast(s, '비옥한 땅이 되었다. 밭과 묘목이 두 배 빨리 자란다');
-    } else {
+    if (kind === 'fill') {
       s.inv.dirt -= FILL[s.water[k]];
       s.water[k] = 0;
       s.filled[k] = 1;
+      s.curing.push({ k, at: s.t + CURE });
+      toast(s, `메웠다. ${CURE / 60}분쯤 지나면 비옥한 땅이 된다`);
+      return emit(s, 'fill', at);
     }
-    emit(s, kind, at);
+    s.soil[k] = 1;
+    emit(s, 'till', at);
+    if (kind === 'dig' && s.biome[k] === ROCKY) return gain(s, { dirt: s.tools.shovel > 1 ? 8 : 2 }, at);
+    toast(s, '비옥한 땅이 되었다. 밭과 묘목이 두 배 빨리 자란다');
   }
 
   function nearby(s) {
@@ -763,20 +778,20 @@ const RE = (() => {
     const fire = closest(buildsNear(s, 'campfire', 24), p, 24, itemPos);
     if (fire && fire.fuel < 60 && s.inv.wood >= 2) return { kind: 'fuel', ref: fire, label: '장작 넣기' };
     const node = closest(s.nodes.filter(n => !n.gone), p, 22);
-    if (node) return { kind: 'node', ref: node, label: NODES[node.type].label };
+    if (node) return { kind: 'node', ref: node, label: node.type === 'bush' ? `${ITEMS[berryOf(node)]} 따기` : NODES[node.type].label };
     const crop = closest(s.builds.filter(b => b.stock > 0), p, 22, itemPos);
     if (crop) return { kind: 'crop', ref: crop, label: BUILDS[crop.type].verb };
     const prey = closest(s.mobs.filter(m => !hostile(m)), p, 27);
     if (prey) return { kind: 'mob', ref: prey, label: '사냥' };
     const post = closest(s.builds.filter(b => b.type === 'bench' || b.type === 'furnace' || b.type === 'campfire'), p, 25, itemPos);
     if (post) return { kind: 'station', ref: post, label: '제작' };
-    const soil = groundAction(s);
-    if (soil) return soil;
+    const fill = fillAction(s);
+    if (fill) return fill;
     const w = waterBeside(s), rod = level(s, 'rod'), angling = s.held === 'rod' && rod;
     if (w && s.hydration < (angling ? 25 : rod ? 60 : 95)) return { kind: 'drink', ...w, label: '물 마시기' }; // 목이 마르면 낚시보다 먼저
     if (w && rod) return { kind: 'cast', ...w, label: '낚시' };
     const site = repairSite(s);
-    return site ? { kind: 'site', where: site.where, ref: site.ref, label: site.name } : null; // 건축물 수리는 where 대신 ref
+    return site ? { kind: 'site', where: site.where, ref: site.ref, label: site.name } : digAction(s); // 건축물 수리는 where 대신 ref
   }
 
   function inReach(s, tg) {
@@ -826,7 +841,7 @@ const RE = (() => {
         const why = groundCheck(s, tg.kind, tg.tx, tg.ty);
         if (why) return deny(s, why);
         faceTo(s, cell(tg.tx, tg.ty));
-        const time = workTime(s, tg.kind);
+        const time = workTime(s, tg.kind, tg.tx, tg.ty);
         s.action = { kind: tg.kind, tx: tg.tx, ty: tg.ty, left: time, total: time, tick: 0.2 };
         return;
       }
@@ -840,8 +855,8 @@ const RE = (() => {
       case 'crop': {
         const b = tg.ref, d = BUILDS[b.type];
         if (!b.stock) return;
-        const [first] = Object.keys(d.get(b.stock));
-        if (full(s, first)) return deny(s, fullText(s, first));
+        const wants = Object.keys(d.get(b.stock)); // 채석장은 돌 자리가 있어야, 밭은 하나라도 담을 수 있으면
+        if (b.type === 'quarry' ? full(s, 'stone') : wants.every(k => full(s, k))) return deny(s, fullText(s, wants[0]));
         faceTo(s, itemPos(b));
         s.action = { kind: 'crop', build: b, left: d.time, total: d.time, tick: 0.2 };
         return;
@@ -853,7 +868,7 @@ const RE = (() => {
         faceTo(s, n);
         if (d.tool && tier < d.tier) return deny(s, broken(s, d.tool) ? worn(s, d.tool) : `${TOOLS[d.tool][d.tier]}${d.tier > 1 ? ' 이상' : ''}가 필요하다 (제작 C)`);
         // 가득 차 있으면 캐지 않고 남겨 둔다 (덤불은 둘 다 찼을 때만: 다시 난다)
-        const wants = YIELD[n.type];
+        const wants = n.type === 'bush' ? [berryOf(n), 'grass'] : YIELD[n.type];
         if (wants && wants.every(k => full(s, k))) return deny(s, fullText(s, wants[0]));
         const time = d.tool ? d.time / (1 + 0.5 * (tier - d.tier)) : d.time;
         s.action = { kind: 'node', ref: n, left: time * (1 - (n.dug || 0)), total: time, tick: 0.2 }; // 캐다 만 만큼은 남아 있다
@@ -971,7 +986,7 @@ const RE = (() => {
     if (n.type === 'tree' || n.type === 'oldtree') emit(s, 'fell', { x: n.x, y: n.y });
     const got = {
       tree: { wood: 2 + tier }, oldtree: { hardwood: tier, wood: 3 }, rock: { stone: 2 + tier },
-      ore: { iron: 1 + tier, stone: 1 }, bush: { berry: 2, grass: 2 }, branch: { wood: 2 }, pebble: { stone: 2 }, reed: { grass: 3 },
+      ore: { iron: 1 + tier, stone: 1 }, bush: { [berryOf(n)]: 2, grass: 2 }, branch: { wood: 2 }, pebble: { stone: 2 }, reed: { grass: 3 },
     }[n.type];
     if (both) { got[Object.keys(got)[0]]++; tell(s, '함께 해서 덤을 얻었다'); }
     if (got.hardwood) s.stats.hardwood += got.hardwood;
@@ -986,7 +1001,7 @@ const RE = (() => {
     if (kind === 'safe') {
       const loot = { ...[{ iron: 4 }, { ingot: 2 }, { iron: 2, stone: 4 }][(rand(s) * 3) | 0], page: 1 };
       gain(s, loot, s.player, true);
-      popup(s, { art: 'treasure', title: '보물 상자 발견', body: `녹슨 자물쇠를 비틀어 열었다.\n획득: ${costText(loot)}` });
+      popup(s, { art: 'treasure', title: '보물 상자 발견', body: `녹슨 자물쇠를 비틀어 열었다.\n획득: ${listText(loot)}` });
     } else if (kind === 'trap') {
       s.hp = Math.max(1, s.hp - 15);
       gain(s, { iron: 3 }, s.player, true);
@@ -996,7 +1011,7 @@ const RE = (() => {
     } else if (kind === 'crate') {
       const loot = { cooked: 2, rope: 2, bandage: 2 };
       gain(s, loot, s.player, true);
-      popup(s, { art: 'treasure', title: '보물 상자', body: `누군가 남긴 상자다.\n획득: ${costText(loot)}` });
+      popup(s, { art: 'treasure', title: '보물 상자', body: `누군가 남긴 상자다.\n획득: ${listText(loot)}` });
     } else {
       const loot = { berry: 3, ...(rand(s) < 0.6 ? { page: 1 } : {}) };
       gain(s, loot, s.player, true);
@@ -1006,7 +1021,7 @@ const RE = (() => {
         mark(s, unknown);
         hint = (unknown === 'cabin' ? '“오두막은 아직 서 있다. 지붕부터 덮어라.”' : '“해치는 철괴와 나무를 원한다.”') + '\n화면 가장자리의 표시가 그 방향을 가리킨다.';
       }
-      popup(s, { art: 'note', title: '희귀 씨앗과 쪽지', body: `획득: ${costText(loot)}\n\n${hint}` });
+      popup(s, { art: 'note', title: '희귀 씨앗과 쪽지', body: `획득: ${listText(loot)}\n\n${hint}` });
     }
   }
 
@@ -1017,7 +1032,7 @@ const RE = (() => {
     if (!s.bunker.open) mark(s, 'bunker');
     popup(s, {
       art: 'note', title: '숨겨진 지하 해치',
-      body: `마룻바닥 아래 해치가 열렸다.\n획득: ${costText(loot)}\n\n◆ 생존자의 쪽지\n“일곱째 밤에 북풍과 함께 그것들이 몰려온다. 내가 못 간 벙커를 표시해 둔다.”`,
+      body: `마룻바닥 아래 해치가 열렸다.\n획득: ${listText(loot)}\n\n◆ 생존자의 쪽지\n“일곱째 밤에 북풍과 함께 그것들이 몰려온다. 내가 못 간 벙커를 표시해 둔다.”`,
     });
   }
 
@@ -1106,6 +1121,8 @@ const RE = (() => {
     const hungry = s.food < 92 || s.hp < maxHp(s) - 12 || s.temp < 85 || (s.inv.stew > 0 && s.hydration < 85);
     const meals = [['stew', 70, 35, 30], ['grilled', 42, 16, 10], ['cooked', 30, 8, 8]];
     const meal = meals.find(([k]) => s.inv[k] > 0);
+    // 추우면 불꽃열매, 목마르면 머루, 배고프면 있는 것부터
+    const berry = s.temp < 70 && s.inv.ember ? 'ember' : s.hydration < 70 && s.inv.grape ? 'grape' : s.food < 95 ? BERRIES.find(k => s.inv[k]) : null;
     if (meal && hungry) {
       const [k, food, hp, temp] = meal;
       s.inv[k]--;
@@ -1115,13 +1132,15 @@ const RE = (() => {
       if (k === 'stew') s.hydration = clamp(s.hydration + 30);
       emit(s, 'eat');
       toast(s, `${ITEMS[k]} 먹었다`.replace('스튜 먹', '스튜를 먹').replace('구이 먹', '구이를 먹'));
-    } else if (!meal && s.inv.berry && s.food < 95) {
-      s.inv.berry--;
-      s.food = clamp(s.food + 8);
-      s.hydration = clamp(s.hydration + 6);
+    } else if (berry) {
+      const b = BERRY_FOOD[berry];
+      s.inv[berry]--;
+      s.food = clamp(s.food + b.food);
+      s.hydration = clamp(s.hydration + b.water);
+      s.temp = clamp(s.temp + b.temp);
       emit(s, 'eat');
-      toast(s, '열매를 먹었다');
-    } else toast(s, s.bleed > 0 ? '붕대가 없다. 제작(C)에서 풀 4개로 만든다' : meal || s.inv.berry ? '아직 배부르다' : '먹을 것이 없다');
+      toast(s, `${ITEMS[berry]}를 먹었다${b.note}`);
+    } else toast(s, s.bleed > 0 ? '붕대가 없다. 제작(C)에서 풀 4개로 만든다' : meal || owns(s, 'berry') ? '아직 배부르다' : '먹을 것이 없다');
   }
 
   function drink(s, clean) {
@@ -1204,7 +1223,7 @@ const RE = (() => {
       if (type === 'flag' && owned(s, s.region[k])) return '이미 개척한 땅이다';
       if (d.land && !owned(s, s.region[k])) return '개척한 땅에만 놓는다. 깃발을 먼저 꽂자';
       if (type === 'quarry' && s.biome[k] !== ROCKY) return '바위산 땅에만 지을 수 있다';
-      if (type === 'sapling' && s.biome[k] === SAND) return '모래땅에는 나무가 자라지 않는다';
+      if (type === 'sapling' && s.biome[k] === SAND && !s.soil[k]) return '모래땅은 삽이나 괭이로 파야 나무가 자란다';
       if (d.solid && (bodies(s).some(q => !q.inside && tileKey(q.player) === k) || s.mobs.some(m => tileKey(m) === k))) return '누군가 서 있는 자리다';
     }
     if (!has(s, d.cost)) return `재료 부족: ${costText(d.cost)}`;
@@ -1628,7 +1647,7 @@ const RE = (() => {
     if (s.inside) return 1;
     const k = tileKey(s.player), b = s.grid.get(k);
     if (b && (b.type === 'road' || b.type === 'bridge')) return b.type === 'road' ? ROAD : 1;
-    return s.water[k] === FORD && !b ? 0.625 : BIOMES[s.biome[k]].pace;
+    return s.water[k] === FORD && !b ? 0.625 : s.soil[k] ? 1 : BIOMES[s.biome[k]].pace;
   };
   const pace = (s, speed) => (weak(s) ? 0.75 : 1) * (s.web > 0 ? 0.5 : 1) * speed * footing(s);
   const facing = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) * 0.8 ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
@@ -1655,6 +1674,10 @@ const RE = (() => {
     slide(s, dx * k, dy * k);
     s.face = facing(dx, dy);
     p.walk += dt;
+    if (!s.inside) { // 춥거나 뜨거운 땅에 들어서는 순간 알린다
+      const now = zoneAt(s, p);
+      if (now !== zoneAt(s, { x: ox, y: oy }) && BIOMES[now]?.warn) toast(s, BIOMES[now].warn);
+    }
     if (s.inside) {
       const door = doorIn(s), [, h] = roomSize(s);
       if (dy > 0 && p.y > h * TILE - 5 && Math.abs(p.x - door.x) < 8) return leave(s);
@@ -1673,6 +1696,8 @@ const RE = (() => {
     const dressed = k => s.wear === k && !broken(s, k);
     let cold = c.storm ? 2.6 : c.night ? 0.7 : 0;
     if (c.rain && !dressed('raincoat')) cold += 0.4;
+    const zone = home ? -1 : zoneAt(s, s.player);
+    if (zone === SNOW) cold += 1.5;
     if (dressed('coat')) cold *= 0.5;
     if (dressed('raincoat') && c.storm) cold *= 0.75;
     let heat = 0;
@@ -1692,8 +1717,12 @@ const RE = (() => {
     if (s.temp <= 0) hp -= 4; else if (s.temp < 25) hp -= 0.5;
     if (s.food <= 0) hp -= 1.2;
     if (c.storm) hp -= 1.7 * shelter * (dressed('raincoat') ? 0.6 : 1);
+    if (zone === VOLCANO) {
+      hp -= 0.7;
+      if (Math.floor(s.t / 2) !== Math.floor((s.t - dt) / 2)) emit(s, 'sear', { x: s.player.x, y: s.player.y });
+    }
     const soaked = c.storm && s.inside === 'cabin' && shelter > 0.3; // 폭풍이 새는 집에서는 낫지 않는다
-    if (s.temp > 50 && s.food > 40 && s.hydration > 30 && !s.bleed && !soaked) hp += home ? 1.2 : 0.4;
+    if (s.temp > 50 && s.food > 40 && s.hydration > 30 && !s.bleed && !soaked && zone !== VOLCANO) hp += home ? 1.2 : 0.4;
     s.hp = clamp(s.hp + hp * dt, 0, max);
   }
 
@@ -1736,7 +1765,7 @@ const RE = (() => {
     toast(s, (c.day % WIN_DAY === 0 ? '폭풍의 날이 밝았다. 해가 지면 몰려온다.' : `${c.day}일째 아침이 밝았다`)
       + newFoes(c.day).map(t => ` · 오늘 밤 새 적 ${MOBS[t].name}: ${MOBS[t].tip}`).join(''));
     if (s.cabin.stage >= 4) {
-      gain(s, { berry: 3, grass: 2 });
+      gain(s, { berry: 1, grape: 1, ember: 1, grass: 2 });
       tell(s, '텃밭에서 열매와 풀을 거뒀다');
     }
     emit(s, 'dawn');
@@ -1800,7 +1829,7 @@ const RE = (() => {
     emit(s, 'open', { x: c.x, y: c.y });
     gain(s, loot, s.player, true);
     const how = together ? '둘이 함께 뚜껑을 열어 두 배를 건졌다.' : s.mate ? '낙하산에 실린 상자를 열었다.\n동료가 곁에 있었다면 두 배였다.' : '낙하산에 실린 상자를 열었다.';
-    popup(s, { art: 'treasure', title: '하늘에서 온 보물 상자', body: `${how}\n획득: ${costText(loot)}` });
+    popup(s, { art: 'treasure', title: '하늘에서 온 보물 상자', body: `${how}\n획득: ${listText(loot)}` });
   }
 
   // ── 목표 안내 ─────────────────────────────────────────
@@ -1896,6 +1925,7 @@ const RE = (() => {
     defenses(s, dt);
     regrow(s, dt);
     cultivate(s, dt);
+    cure(s);
     for (const b of s.builds) if (b.type === 'torch' || BUILDS[b.type].gun) { const p = itemPos(b); if (!b.lit) { reveal(s, p.x, p.y, 56); b.lit = 1; } }
     if (s.ping && (s.ping.t -= dt) <= 0) s.ping = null;
     while (GOALS[s.step] && GOALS[s.step][1](s)) {
@@ -2063,6 +2093,7 @@ const RE = (() => {
     const ease = o => { o.x += (o.hx - o.x) * k; o.y += (o.hy - o.y) * k; };
     s.mobs.forEach(ease);
     for (const a of s.arrows) { a.x += a.vx * dt; a.y += a.vy * dt; } // 다음 소식이 올 때까지 날아간다
+    if (!s.paused) for (const q of [s, s.mate]) if (q?.action?.left > 0) q.action.left -= dt; // 일하는 동작도 끊기지 않게
     if (s.mate) { ease(s.mate.player); s.mate.player.walk = s.mate.player.hw; s.mate.face = s.mate.player.hf; }
     if (p.hx === undefined) return;
     const moving = !s.down && !s.over && !s.paused && !s.popups.length && (move.x || move.y || s.dash);
@@ -2083,7 +2114,7 @@ const RE = (() => {
 
   // ── 저장 ──────────────────────────────────────────────
   const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
-    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops'];
+    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing'];
   const HOME = ['stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
 
@@ -2115,13 +2146,14 @@ const RE = (() => {
     s.explored = unpackBits(d.explored);
     if (d.soil) s.soil = unpackBits(d.soil);
     if (d.filled) { s.filled = unpackBits(d.filled); drain(s); }
+    if (!d.curing) s.filled.forEach((v, k) => { if (v && !s.soil[k]) s.curing.push({ k, at: s.t + CURE }); }); // 예전에 메운 칸도 비옥해진다
     s.grid = new Map(s.builds.map(b => [key(b.tx, b.ty), b]));
     return s;
   }
 
   return {
     TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, hostile,
+    ITEMS, BERRIES, berryOf, owns, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, hostile,
     forecast: s => raidPlan(s, clock(s.t).day),
     clock, vision, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,

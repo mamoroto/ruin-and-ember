@@ -291,7 +291,8 @@ function pick(x, y) {
   if (node) return { kind: 'node', ref: node };
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
   if (s.water[ty * RE.MAP + tx] && s.held === 'shovel' && s.hydration >= 35 && !RE.groundCheck(s, 'fill', tx, ty) && explored(x, y)) return { kind: 'fill', tx, ty };
-  if (explored(x, y)) { // 괭이·삽을 든 채 빈 땅을 누르면 그 칸에서 일한다
+  const close = Math.hypot(tx * T + 8 - s.player.x, ty * T + 8 - s.player.y) < 28;
+  if (close && explored(x, y)) { // 괭이·삽을 든 채 발치의 땅을 누르면 판다. 먼 곳을 누르면 걸어간다
     const kind = ['till', 'dig'].find(k => !RE.groundCheck(s, k, tx, ty));
     if (kind) return { kind, tx, ty };
   }

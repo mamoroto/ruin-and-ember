@@ -94,11 +94,17 @@
       dot(g, C.gold[2], x - 2, y - 2, 2, 2);
     }
   }));
-  const bushes = [0, 1].map(v => both(snow => both(gone => sprite(60, 48, 30, 40, g => {
-    foliage(g, v ? [[16, 30, 12], [44, 30, 12], [30, 22, 16]] : [[18, 28, 14], [40, 30, 14], [30, 20, 12], [30, 32, 13]], v ? C.leaf2 : C.leaf, 31 + v, snow);
-    if (!gone) for (const [x, y] of [[15, 27], [26, 17], [38, 22], [45, 32], [29, 33], [20, 36]]) { cel(g, oval(x, y, 3.4), C.red, 1.4, 1.2); dot(g, '#ffc0b0', x - 2, y - 2); }
-  }))));
-  // bushes[v][snowy][gone]
+  // 열매 종류마다 덤불 모양과 열매 모양을 달리해 멀리서도 가려 본다
+  const FRUIT = {
+    berry: (g, x, y) => { cel(g, oval(x, y, 3.4), C.red, 1.4, 1.2); dot(g, '#ffc0b0', x - 2, y - 2); },
+    grape: (g, x, y) => { for (const [a, b] of [[-2.6, -1.4], [2.6, -1.4], [0, 2.6]]) cel(g, oval(x + a, y + b, 2.7), C.plum, 1.2, 1); dot(g, '#dcc8f5', x - 3, y - 3); },
+    ember: (g, x, y) => { cel(g, poly([[x, y - 6], [x + 3.6, y], [x, y + 3.4], [x - 3.6, y]]), C.fire, 1.4, 1.2); dot(g, '#fff3b0', x - 1, y - 1, 2, 2); },
+  };
+  const bushes = Object.fromEntries(Object.entries(FRUIT).map(([kind, fruit], v) => [kind, both(snow => both(gone => sprite(60, 48, 30, 40, g => {
+    foliage(g, v === 1 ? [[16, 30, 12], [44, 30, 12], [30, 22, 16]] : [[18, 28, 14], [40, 30, 14], [30, 20, 12], [30, 32, 13]], [C.leaf, C.leaf2, C.pine][v], 31 + v, snow);
+    if (!gone) for (const [x, y] of v === 1 ? [[16, 29], [30, 18], [43, 29], [30, 32]] : [[15, 27], [26, 17], [38, 22], [45, 32], [29, 33], [20, 36]]) fruit(g, x, y);
+  })))]));
+  // bushes[열매][snowy][gone]
   const debris = [0, 1].map(v => both(snow => sprite(72, 56, 36, 42, g => {
     const p = at(36, 40);
     box(g, p, -10, -3, 2, 7, 0, 10, v ? C.plank : C.metal);
@@ -1008,21 +1014,48 @@
       dot(g, rnd(i, v, 75) > 0.5 ? '#8a5c35' : '#c2955f', x, y, rnd(i, v, 76) > 0.7 ? 4 : 2, 2);
     }
   }));
-  // 굴착기 몸통 (오른쪽을 본 모습, 발바닥 36,58). 팔과 바가지는 화면에서 따로 긋는다
-  const digger = sprite(72, 64, 36, 58, g => {
-    cel(g, P('M8 46 Q8 40 16 40 L56 40 Q64 40 64 48 Q64 58 54 58 L18 58 Q8 58 8 46 Z'), C.coal, 3, 2);
-    for (const x of [18, 32, 46, 56]) cel(g, oval(x, 50, 5, 5), C.metal, 1.6, 1.3);
-    cel(g, P('M10 26 Q10 20 16 20 L30 20 L30 40 L10 40 Z'), C.gold, 3, 1.8);
-    cel(g, P('M30 8 Q30 5 34 5 L52 5 Q56 5 56 10 L58 40 L30 40 Z'), C.gold, 3, 1.8);
-    cel(g, poly([[34, 10], [52, 10], [53, 29], [34, 29]]), C.glass, 2.4, 1.6);
-    line(g, C.gold[1], 2, [12, 30], [28, 30]);
-    strap(g, C.metal[0], 3, [16, 20], [16, 12]);
-  }).img;
+  // 굴착기 몸통: 앞(오른쪽 아래)·뒤(오른쪽 위)를 보는 두 방향, 무한궤도 두 칸. 팔은 화면에서 관절로 긋는다
+  // f = 앞, s = 오른쪽. 운전석은 왼쪽(먼 쪽), 낮은 기관실이 오른쪽이라 팔이 운전석 앞에서 움직인다
+  const excavator = (() => {
+    const AX = 48, AY = 56, origin = at(AX, AY);
+    const view = back => (f, s, z) => (back ? origin(s, -f, z) : origin(f, s, z));
+    const draw = (back, step) => sprite(96, 80, AX, AY, g => {
+      const p = view(back);
+      const block = (f0, s0, f1, s1, z0, z1, c) => box(g, origin, ...(back ? [s0, -f1, s1, -f0] : [f0, s0, f1, s1]), z0, z1, c);
+      for (const s of [-7, 7]) { // 무한궤도: 먼 쪽부터
+        block(-12, s - 2.5, 12, s + 2.5, 0, 6, C.charcoal);
+        for (let f = -11 + step * 2; f < 12; f += 4) line(g, C.charcoal[2], 1.4, p(f, s - 2.5, 6), p(f, s + 2.5, 6));
+        for (const f of [-8.5, 0, 8.5]) cel(g, oval(...p(f, s + 2.5, 3), 2.6, 2.6), C.metal, 1.4, 1);
+      }
+      block(-10, -6.5, 8, 6.5, 6, 9, C.metal);
+      const glass = () => { // 운전석: 보이는 두 면에 창
+        const [u0, v0, u1, v1] = back ? [-7, -5, 0.5, 6] : [-6, -7, 5, 0.5];
+        face(g, [origin(u0 + 1.2, v1, 16), origin(u1 - 1.2, v1, 16), origin(u1 - 1.2, v1, 27), origin(u0 + 1.2, v1, 27)], C.glass[0], 1.3);
+        face(g, [origin(u1, v0 + 1.2, 16), origin(u1, v1 - 1.2, 16), origin(u1, v1 - 1.2, 27), origin(u1, v0 + 1.2, 27)], C.glass[1], 1.3);
+        line(g, C.glass[2], 1.4, origin(u0 + 2.5, v1, 25), origin(u0 + 4.5, v1, 19));
+      };
+      const parts = {
+        weight: () => block(-12, -7, -7, 7, 9, 18, C.gold),
+        exhaust: () => block(-10, 3, -8, 5, 18, 26, C.charcoal),
+        cab: () => { block(-6, -7, 5, 0.5, 9, 29, C.gold); glass(); block(-7, -8, 6, 1.5, 29, 31, C.gold); },
+        hood: () => { block(-7, 0.5, 3, 7, 9, 15, C.gold); for (const f of [-4.5, -2.5, -0.5]) line(g, C.gold[1], 1.3, p(f, 7, 10.5), p(f, 7, 13.5)); },
+        mount: () => block(3, 0.5, 8, 4.5, 9, 13, C.metal),
+      };
+      for (const k of back ? ['mount', 'cab', 'hood', 'weight', 'exhaust'] : ['weight', 'exhaust', 'cab', 'hood', 'mount']) parts[k]();
+    }).img;
+    const off = (back, f, s, z) => { const [x, y] = view(back)(f, s, z); return [x - AX, y - AY]; };
+    return [0, 1].map(back => ({
+      img: [draw(back, 0), draw(back, 1)], ax: AX, ay: AY,
+      foot: off(back, 6.5, 2.5, 0), // 붐이 달린 곳 바로 아래 땅
+      seat: off(back, back ? -6 : -0.5, back ? -3.25 : 0.5, 21.5), pipe: off(back, -9, 4, 27), // 운전석 창 가운데, 배기관 끝
+    }));
+  })();
   const faces = player.map(h => {
     const c = make(40, 40);
     c.getContext('2d').drawImage(h.front.idle[0], -13, 4);
     return c;
   });
+  const backFaces = player.map(h => { const c = make(40, 40); c.getContext('2d').drawImage(h.back.idle[0], -13, 4); return c; });
 
   // ── ART 에 덮어쓴다 ──
   // 칸에 놓는 그림과 그 칸 가운데가 그림 안에서 어디인지
@@ -1037,6 +1070,6 @@
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces, doll, soilTile, fillTile, digger,
+    place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, soilTile, fillTile, excavator,
   });
 })();

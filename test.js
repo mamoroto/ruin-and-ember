@@ -613,7 +613,7 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
   g.t = RE.CYCLE - 0.01;
   g.raid = [];
   RE.update(g, 0.05);
-  assert.deepStrictEqual([g.inv.berry, g.inv.grass], [3, 2], '텃밭 수확');
+  assert.deepStrictEqual([g.inv.berry, g.inv.grape, g.inv.ember, g.inv.grass], [1, 1, 1, 2], '텃밭 수확: 열매 3종');
 }
 
 // ── 넓은 지도: 여러 땅 · 유한한 자원 · 개척 · 길 · 채팅 ──
@@ -666,13 +666,13 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   const quarry = s.builds.find(b => b.type === 'quarry'), farm = s.builds.find(b => b.type === 'farm');
   assert.strictEqual(quarry.stock, 3);
   assert.strictEqual(farm.stock, 1);
-  s.inv.stone = s.inv.berry = 0;
+  s.inv.stone = s.inv.berry = s.inv.grape = s.inv.ember = 0;
   for (const b of [quarry, farm]) {
     s.action = null;
     RE.interact(s, { kind: 'crop', ref: b });
     live(s, 2);
   }
-  assert.ok(s.inv.stone === 3 && s.inv.berry === 3 && !quarry.stock && !farm.stock);
+  assert.ok(s.inv.stone === 3 && s.inv.berry === 1 && s.inv.grape === 1 && s.inv.ember === 1 && !quarry.stock && !farm.stock);
   live(s, 60);
   assert.ok(!s.builds.some(b => b.type === 'sapling'), '묘목은 자라서 없어진다');
   const grown = s.at.get(ty * MAP + tx - 2);
@@ -790,11 +790,11 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   s.tools.bag = 0;
   assert.ok(!RE.craft(s, 'axe1') && s.inv.stone === 99, '넘친 재료는 그대로');
   s.tools.bag = 0;
-  Object.assign(s.inv, { grass: 4, berry: 2, compost: 15 });
-  assert.strictEqual(RE.craft(s, 'compost'), false, '가득 찬 물건은 못 만든다');
-  s.inv.compost = 0;
-  assert.ok(RE.craft(s, 'compost'));
-  assert.strictEqual(s.inv.compost, 1);
+  Object.assign(s.inv, { grass: 4, bandage: 15 });
+  assert.strictEqual(RE.craft(s, 'bandage'), false, '가득 찬 물건은 못 만든다');
+  s.inv.bandage = 0;
+  assert.ok(RE.craft(s, 'bandage'));
+  assert.strictEqual(s.inv.bandage, 1);
 }
 
 // 손에 들기: 가진 도구만 들고, 싸움은 든 것으로
@@ -835,7 +835,7 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.strictEqual(s.wear, 'raincoat');
 }
 
-// 개간·흙 푸기·강 메우기, 저장과 협동
+// 땅 파기·강 메우기, 저장과 협동
 {
   const s = RE.create(3);
   clearing(s, 64, 64, 6);
@@ -845,16 +845,13 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   s.face = [1, 0];
   assert.strictEqual(RE.groundCheck(s, 'till', 65, 64), '괭이를 들어야 한다');
   RE.command(s, 0, 'equip', 'hoe');
-  assert.ok(/퇴비/.test(RE.groundCheck(s, 'till', 65, 64)));
-  s.inv.compost = 1;
+  assert.strictEqual(RE.groundCheck(s, 'till', 65, 64), null, '조건 없이 판다');
   assert.strictEqual(RE.nearby(s).kind, 'till');
   RE.interact(s);
-  step(s, 2.5);
-  assert.deepStrictEqual([s.soil[k(65, 64)], s.inv.compost], [1, 0]);
-  s.inv.compost = 1;
+  step(s, 2);
+  assert.strictEqual(s.soil[k(65, 64)], 1);
   assert.strictEqual(RE.groundCheck(s, 'till', 65, 64), '이미 비옥한 땅이다');
   s.water[k(68, 64)] = 0;
-  assert.ok(/물에서/.test(RE.groundCheck(s, 'till', 64, 66)), '물이 멀면 못 한다');
   assert.strictEqual(JSON.stringify(RE.pack(s, { kind: 'till', tx: 65, ty: 64 })), '{"kind":"till","tx":65,"ty":64}');
 
   // 비옥한 땅의 밭은 두 배 빨리 자란다
@@ -866,7 +863,7 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   const [rich1, plain] = [65, 66].map((_, i) => s.builds.find(b => b.tx === 65 && b.ty === (i ? 66 : 64)));
   assert.ok(Math.abs(rich1.grow - plain.grow * 2) < 0.01, `두 배: ${rich1.grow} / ${plain.grow}`);
 
-  // 바위산에서 흙을 푸고, 굴착기는 더 많이 푼다
+  // 바위산을 파면 흙이 나오고 땅이 바뀐다. 굴착기는 더 많이 푼다
   s.inv.dirt = 0;
   s.biome[k(63, 64)] = 2;
   s.tools.shovel = 1;
@@ -875,10 +872,11 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.strictEqual(RE.nearby(s).kind, 'dig');
   RE.interact(s);
   step(s, 2.5);
-  assert.strictEqual(s.inv.dirt, 2);
+  assert.deepStrictEqual([s.inv.dirt, s.soil[k(63, 64)]], [2, 1]);
   s.tools.shovel = 2;
-  RE.interact(s, { kind: 'dig', tx: 63, ty: 64 });
-  step(s, 1.5);
+  s.biome[k(63, 65)] = 2;
+  RE.interact(s, { kind: 'dig', tx: 63, ty: 65 });
+  step(s, 2);
   assert.strictEqual(s.inv.dirt, 10, '굴착기');
 
   // 원래 강이던 칸을 메운다
@@ -895,6 +893,17 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
 
   const copy = RE.load(RE.save(s));
   assert.deepStrictEqual([copy.water[wet], copy.soil[k(65, 64)], copy.held, copy.tools.shovel], [0, 1, 'shovel', 2]);
+
+  // 메운 땅은 시간이 지나면 비옥해진다. 저장해도 이어지고, 예전에 메운 칸도 마찬가지
+  const later = t => { t.t += 121; t.mobs = []; t.raid = []; t.popups.length = 0; RE.update(t, 0.05); return t.soil[wet]; };
+  assert.strictEqual(copy.soil[wet], 0, '바로는 아니다');
+  assert.strictEqual(later(copy), 1, '2분 뒤');
+  assert.strictEqual(copy.curing.length, 0);
+  const before = JSON.parse(RE.save(s));
+  delete before.curing;
+  const aged = RE.load(JSON.stringify(before));
+  assert.deepStrictEqual([aged.soil[wet], aged.curing.length], [0, 1]);
+  assert.strictEqual(later(aged), 1);
 
   // 예전 저장에는 새 항목이 없다
   const d = JSON.parse(RE.save(s));
@@ -913,6 +922,85 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.deepStrictEqual([guest.held, guest.wear, guest.mate.held, guest.mate.wear], ['', '', 'shovel', 'coat']);
   assert.ok(RE.command(s, 1, 'equip', 'hoe'));
   assert.deepStrictEqual([s.held, s.mate.held], ['shovel', 'hoe']);
+}
+
+// 모래 파기 · 열매 3종 · 설원 추위 · 화산 피해
+{
+  const k = (tx, ty) => ty * MAP + tx;
+  const s = RE.create(3);
+  clearing(s, 64, 64, 6);
+  rich(s);
+  Object.assign(s.tools, { shovel: 1, hammer: 1 });
+  RE.command(s, 0, 'equip', 'shovel');
+  s.face = [1, 0];
+  s.biome[k(65, 64)] = 4;
+  assert.strictEqual(RE.nearby(s).label, '모래 파기');
+  assert.strictEqual(RE.placeCheck(s, 'sapling', 65, 64), '모래땅은 삽이나 괭이로 파야 나무가 자란다');
+  RE.interact(s);
+  step(s, 2.5);
+  assert.strictEqual(s.soil[k(65, 64)], 0, '모래는 오래 걸린다');
+  step(s, 1);
+  assert.strictEqual(s.soil[k(65, 64)], 1);
+  assert.strictEqual(RE.placeCheck(s, 'sapling', 65, 64), null);
+  assert.strictEqual(RE.nearby(s), null, '판 자리는 다시 안 판다');
+
+  // 덤불: 자리에 따라 종류가 정해지고, 따면 사라져 다시 나지 않는다
+  assert.strictEqual(new Set(s.nodes.filter(n => n.type === 'bush').map(RE.berryOf)).size, 3);
+  const b = s.nodes.find(n => n.type === 'bush');
+  b.gone = 0;
+  Object.assign(s.inv, { berry: 0, grape: 0, ember: 0, grass: 0 });
+  Object.assign(s.player, { x: b.x, y: b.y + 14 });
+  assert.strictEqual(RE.nearby(s).label, `${RE.ITEMS[RE.berryOf(b)]} 따기`);
+  RE.interact(s, { kind: 'node', ref: b });
+  step(s, 2);
+  assert.deepStrictEqual([s.inv[RE.berryOf(b)], s.inv.grass, b.gone], [2, 2, -1]);
+  assert.strictEqual(RE.NODES.bush.back, -1, '다시 안 난다');
+
+  // 비용의 '열매'는 섞어서 낸다
+  Object.assign(s.inv, { berry: 1, grape: 1, ember: 0, grass: 9 });
+  assert.ok(RE.has(s, { berry: 2 }) && !RE.has(s, { berry: 3 }));
+  assert.strictEqual(RE.costText({ berry: 2 }), '열매 2');
+  s.inv.ember = 2;
+  s.inv.cooked = 0;
+  s.tools.bag = 3;
+  clearing(s, 64, 64, 6);
+  assert.ok(RE.place(s, 'campfire', 64, 66) && RE.craft(s, 'cooked'));
+  assert.deepStrictEqual([s.inv.berry, s.inv.grape, s.inv.ember, s.inv.cooked], [0, 0, 1, 1]);
+
+  // 먹기: 추우면 불꽃열매, 목마르면 머루, 아니면 있는 것부터
+  Object.assign(s.inv, { cooked: 0, grilled: 0, stew: 0, berry: 1, grape: 1, ember: 1 });
+  Object.assign(s, { temp: 40, hydration: 40, food: 40 });
+  RE.eat(s);
+  assert.deepStrictEqual([s.inv.ember, s.temp, s.food], [0, 55, 45]);
+  s.temp = 100;
+  RE.eat(s);
+  assert.deepStrictEqual([s.inv.grape, s.hydration], [0, 58]);
+  RE.eat(s);
+  assert.deepStrictEqual([s.inv.berry, s.food], [0, 60]);
+
+  // 설원은 춥고, 화산은 조금씩 다친다. 집 둘레는 괜찮다
+  const stay = (biome, sec, near = false) => {
+    const t = RE.create(3);
+    clearing(t, 64, 64, 6);
+    for (const r of [t.cabin, t.bunker]) Object.assign(r, { x: 0, y: 0 });
+    if (near) Object.assign(t.cabin, { x: 64 * TILE, y: 63 * TILE });
+    for (let y = 58; y <= 70; y++) for (let x = 58; x <= 70; x++) t.biome[y * MAP + x] = biome;
+    t.hp = 60;
+    for (let i = 0; i < sec * 20; i++) { t.mobs = []; t.popups.length = 0; RE.update(t, 0.05); }
+    return t;
+  };
+  const meadow = stay(0, 30), snow = stay(6, 30), lava = stay(8, 30);
+  assert.ok(meadow.temp === 100 && snow.temp < 85, `설원 체온 ${snow.temp}`);
+  assert.ok(meadow.hp > 60 && lava.hp < 45 && lava.hp > 30, `화산 체력 ${lava.hp}`);
+  assert.ok(stay(8, 30, true).hp > 60 && stay(6, 30, true).temp === 100, '집 둘레');
+  assert.deepStrictEqual([RE.land(lava).hazard, RE.land(snow).hazard, RE.land(meadow).hazard], ['뜨겁다', '춥다', undefined]);
+
+  // 들어서는 순간 알린다
+  const t = stay(0, 1);
+  for (let x = 66; x <= 70; x++) t.biome[64 * MAP + x] = 8;
+  t.fx.length = 0;
+  for (let i = 0; i < 20; i++) RE.update(t, 0.05, { x: 1, y: 0 });
+  assert.strictEqual(t.fx.filter(e => e.type === 'toast' && /화산/.test(e.text)).length, 1, '들어설 때 한 번');
 }
 
 console.log('OK: 모든 규칙 검사 통과');

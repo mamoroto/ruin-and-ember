@@ -10,7 +10,7 @@ const UI = (() => {
     build: Object.keys(RE.BUILDS).filter(id => RE.BUILDS[id].study),
   };
   const BASIC = ['wood', 'stone', 'grass', 'iron', 'berry', 'fish'];
-  const EXTRA = ['hide', 'hardwood', 'rope', 'ingot', 'steel', 'compost', 'dirt', 'page'];
+  const EXTRA = ['grape', 'ember', 'hide', 'hardwood', 'rope', 'ingot', 'steel', 'dirt', 'page'];
   // 가진 수/한도. 설계도 조각은 한도가 없다
   const amount = (s, k) => (k === 'page' ? `<b>${s.inv[k]}</b>` : `<b>${s.inv[k]}<i>/${RE.cap(s)}</i></b>`);
   const slot = (s, k) => `${s.inv[k] ? '' : ' none'}${k !== 'page' && s.inv[k] >= RE.cap(s) ? ' full' : ''}`;
@@ -26,7 +26,7 @@ const UI = (() => {
   const mmss = t => { const n = Math.max(0, Math.ceil(t)); return `${(n / 60) | 0}:${String(n % 60).padStart(2, '0')}`; };
 
   const costs = (s, cost) => Object.entries(cost)
-    .map(([k, n]) => `<span class="cost${s.inv[k] < n ? ' lack' : ''}">${icon(ART[k], 'mini')}${RE.ITEMS[k]} ${s.inv[k]}/${n}</span>`).join('');
+    .map(([k, n]) => `<span class="cost${RE.owns(s, k) < n ? ' lack' : ''}">${icon(ART[k], 'mini')}${k === 'berry' ? '열매' : RE.ITEMS[k]} ${RE.owns(s, k)}/${n}</span>`).join('');
   const short = cost => Object.entries(cost).map(([k, n]) => `<span>${icon(ART[k], 'mini')}${n}</span>`).join('');
 
   const percent = (s, k) => Math.ceil(RE.condition(s, k) * 100); // 0 = 다 닳음
@@ -56,7 +56,7 @@ const UI = (() => {
     $('raid').hidden = !foes;
     put($('raidText'), foes);
     const here = RE.land(s);
-    put($('land'), s.inside ? '' : `${here.name} · ${here.owned ? '개척함' : '미개척'}`);
+    put($('land'), s.inside ? '' : `${here.name}${here.hazard ? ` · ${here.hazard}` : ''} · ${here.owned ? '개척함' : '미개척'}`);
     document.body.classList.toggle('paused', !!s.paused);
     if ($('pause').hidden === !!s.paused) { // 멈추거나 풀리는 순간
       $('pause').hidden = !s.paused;
@@ -78,7 +78,7 @@ const UI = (() => {
     const meals = s.inv.cooked + s.inv.grilled + s.inv.stew;
     const wrap = s.bleed > 0 && s.inv.bandage > 0; // 피가 날 때는 같은 버튼이 붕대 감기
     put($('eatName'), wrap ? '붕대' : '먹기');
-    put($('eatInfo'), wrap ? `남은 ${s.inv.bandage}` : meals ? `요리 ${meals}` : `열매 ${s.inv.berry}`);
+    put($('eatInfo'), wrap ? `남은 ${s.inv.bandage}` : meals ? `요리 ${meals}` : `열매 ${RE.owns(s, 'berry')}`);
 
     const site = !mode.build && RE.repairSite(s), busy = s.action && s.action.kind === 'work';
     const rescue = s.over ? '' : s.down > 0 ? `쓰러졌다 · ${Math.ceil(s.down)}초 안에 동료가 살려야 한다` : s.mate && s.mate.down > 0 ? `동료가 쓰러졌다 · 곁에 가서 살리기` : '';

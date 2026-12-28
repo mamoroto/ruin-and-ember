@@ -113,7 +113,9 @@ const View = (() => {
         case 'chat': UI.chat(s, e); if (e.by !== (s.me || 0)) SFX.play('ping'); continue;
         case 'panel': UI.open(e.name); continue;
         case 'gain': floatText(e.text, e.x, e.y); break;
-        case 'hit':
+        case 'hit': {
+          const actor = e.who === (s.me || 0) ? s : s.mate;
+          if ((e.mat === 'dirt' || e.mat === 'splash') && s.tools.shovel > 1 && ['dig', 'fill'].includes(actor?.action?.kind)) continue;
           SFX.play(e.mat !== 'mob' ? e.mat : e.blade >= 2 ? 'slash' : e.blade ? 'stab' : 'mob');
           if (e.crit || e.team) SFX.play('crit');
           burst(e.x, e.y, CHIPS[e.mat] || CHIPS.build, 9);
@@ -131,6 +133,7 @@ const View = (() => {
             }
           }
           continue;
+        }
         case 'miss': floatText('회피!', e.x, e.y, 'miss', 68); break;
         case 'heal': case 'bandage': burst(e.x, e.y, ['#ff8fb0', '#ffd0dc'], 6, 0.5, 44); break;
         case 'revive': burst(e.x, e.y, ['#ff8fb0', '#ffd25e', '#fff3b0'], 40, 1, 44); break;
@@ -150,6 +153,7 @@ const View = (() => {
         case 'place': burst(e.x, e.y, ['#d6a768', '#9a663a', '#f6f1df'], 10, 0.6, 4); break;
         case 'break': burst(e.x, e.y, ['#9a663a', '#857b6c', '#6b4327'], 22); break;
         case 'boom': burst(e.x, e.y, ['#ffe27a', '#f7a531', '#dd5a1f', '#3c2b2c'], 44, 1.3, 12); break;
+        case 'sear': burst(e.x, e.y, ['#ffe27a', '#f7a531', '#dd5a1f'], 6, 0.5, 6); break;
         case 'fuse': burst(e.x, e.y, ['#ffe27a', '#f6f1df'], 8, 0.5, 20); break;
         case 'snap': burst(spot(s).x, spot(s).y, ['#b9c2d2', '#f6f1df', '#9a663a'], 18, 0.8, 30); break;
         case 'bash':
@@ -334,7 +338,7 @@ const View = (() => {
   function turn(q) {
     const p = q.player, face = q.face;
     let v = turns.get(q);
-    if (!v) turns.set(q, v = { x: p.x, y: p.y, left: false, up: false, face: '' });
+    if (!v) turns.set(q, v = { x: p.x, y: p.y, left: false, up: false, face: '', shift: [0, 0], dp: 0 });
     const dx = p.x - v.x, dy = p.y - v.y, step = Math.hypot(dx, dy), ref = q.action && q.action.ref;
     let to = null;
     if (ref) { const at = ref.tx === undefined ? ref : itemPos(ref); to = [at.x - p.x, at.y - p.y]; }
@@ -360,7 +364,7 @@ const View = (() => {
     if (!a) return null;
     const u = ((a.tick || 0) % 0.35) / 0.35;
     if (a.kind === 'till') return { name: 'chop', tool: 'hoe', u };
-    if (a.kind === 'dig' || a.kind === 'fill') return s.tools.shovel > 1 ? { name: 'reach', tool: null, u, digger: a } : { name: 'dig', tool: 'shovel', u };
+    if (a.kind === 'dig' || a.kind === 'fill') return s.tools.shovel > 1 ? { name: 'reach', tool: null, u, digger: true } : { name: 'dig', tool: 'shovel', u };
     const need = a.ref && a.ref.type in RE.NODES && RE.NODES[a.ref.type].tool;
     const tool = a.kind === 'revive' || a.kind === 'crop' ? null : !a.ref ? 'hammer' : need || null;
     return { name: !tool ? 'reach' : tool === 'hammer' ? 'hammer' : 'chop', tool, u };
@@ -405,42 +409,150 @@ const View = (() => {
     if (!calm && busy.tool) trail(busy.name, v.up, busy.u);
     ctx.restore();
   }
-  // 굴착기: 사람 자리에 몸통, 운전석에 얼굴, 팔은 일하는 칸까지
-  function excavator(s, q, sc, busy) {
-    const [x, y] = iso(q.player.x, q.player.y), a = busy.digger;
-    const [bx, by] = iso(a.tx * T + 8, a.ty * T + 8), dir = bx < x ? -1 : 1;
-    const up = calm ? 0 : (1 - Pose.amount(busy.u)) * 22; // 바가지를 들었다 내리꽂는다
-    const pivot = [x + dir * 16, y - 26], tip = [bx, by - 6 - up];
-    const elbow = [(pivot[0] + tip[0]) / 2 + dir * 6, Math.min(pivot[1], tip[1]) - 30];
-    sc.shadow(x, y, 34, 13);
-    sc.custom(Math.max(y, by), () => {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(dir, 1);
-      ctx.drawImage(ART.digger, -36, -58);
-      ctx.restore();
-      ctx.drawImage(ART.faces[q.outfit], x + dir * 6 - 10, y - 50, 20, 20);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const [color, w] of [[HD.OUT, 10], ['#e2b654', 5]]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.moveTo(...pivot);
-        ctx.lineTo(...elbow);
-        ctx.lineTo(...tip);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#7d828c';
+  // ── 굴착기 ──
+  // 손에 든 동안 타고 다닌다. 팔은 길이가 정해진 붐·스틱·바가지를 관절로 풀어 긋는다
+  // 동작표: [진행 0~1, 바가지 끝 앞거리, 높이, 바가지 각도(도: 0 앞, -90 아래), 담긴 흙]. R = 붐 밑에서 일하는 칸까지
+  const RIG = {
+    rest: () => [[0, 22, 14, -130, 0], [1, 22, 14, -130, 0]],
+    // 파기: 뻗기 → 이빨 박기 → 끌어당기며 담기 → 들기 → 앞에 쏟기
+    dig: R => [[0, 22, 14, -130, 0], [0.18, R + 9, 13, -45, 0], [0.3, R + 8, -3, -80, 0], [0.5, R - 4, -3, -150, 0.6],
+      [0.62, R - 7, 5, -185, 1], [0.76, R, 30, -180, 1], [0.9, R + 10, 24, -55, 0], [1, 22, 14, -130, 0]],
+    // 메우기: 발치의 흙 담기 → 들어 올려 뻗기 → 물 위에 쏟기
+    fill: R => [[0, 22, 14, -130, 0], [0.16, 20, -1, -90, 0], [0.32, 10, 0, -170, 1], [0.5, 16, 29, -180, 1],
+      [0.66, R + 2, 24, -172, 1], [0.82, R + 6, 14, -50, 0], [1, 22, 14, -130, 0]],
+    swing: () => [[0, 30, 34, -20, 0], [0.4, 42, 3, -105, 0], [1, 22, 14, -130, 0]],
+  };
+  function sample(keys, p) {
+    let i = 1;
+    while (i < keys.length - 1 && keys[i][0] < p) i++;
+    const a = keys[i - 1], b = keys[i], u = Math.max(0, Math.min(1, (p - a[0]) / (b[0] - a[0] || 1)));
+    const t = u * u * (3 - 2 * u); // 유압답게 천천히 떼고 천천히 멈춘다
+    return a.map((v, k) => v + (b[k] - v) * t);
+  }
+  function path(pts, width, color) { // 테두리를 두른 굵은 선
+    for (const [c, w] of [[HD.OUT, width + 3], [color, width]]) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.stroke();
+    }
+  }
+  const ram = (a, b) => { // 유압 실린더: 굵은 통에서 가는 반짝이는 봉이 나온다
+    const mid = [a[0] + (b[0] - a[0]) * 0.55, a[1] + (b[1] - a[1]) * 0.55];
+    path([mid, b], 1.6, '#dfe6f2');
+    path([a, mid], 3.4, '#6b7280');
+  };
+  // at(h, z) = 팔이 움직이는 세로 면의 점을 화면 좌표로. side = 바가지 폭 방향
+  function digArm(at, side, tipH, tipZ, deg, load) {
+    const BOOM = 26, STICK = 21, BUCKET = 12, P = [0, 13];
+    const a = (deg * Math.PI) / 180, d = [Math.cos(a), Math.sin(a)], n = [-d[1], d[0]];
+    let vx = tipH - d[0] * BUCKET - P[0], vz = tipZ - d[1] * BUCKET - P[1];
+    const far = Math.hypot(vx, vz) || 1, len = Math.max(BOOM - STICK + 2, Math.min(BOOM + STICK - 0.5, far));
+    vx *= len / far; vz *= len / far;
+    const W = [P[0] + vx, P[1] + vz];
+    const lift = Math.atan2(vz, vx) + Math.acos(Math.max(-1, Math.min(1, (BOOM * BOOM + len * len - STICK * STICK) / (2 * BOOM * len))));
+    const E = [P[0] + BOOM * Math.cos(lift), P[1] + BOOM * Math.sin(lift)];
+    const knee = [(P[0] + E[0]) / 2 - Math.sin(lift) * 5, (P[1] + E[1]) / 2 + Math.cos(lift) * 5]; // 굽은 붐
+    const along = (from, to, t, up = 0) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + up];
+    const tail = along(E, W, -0.26); // 스틱 뒤끝: 실린더가 미는 곳
+    const bit = (u, v) => [W[0] + d[0] * u + n[0] * v, W[1] + d[1] * u + n[1] * v]; // 바가지 안 좌표: u 이빨 쪽, v 등 쪽
+    const S = q => at(q[0], q[1]);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ram(at(6, 6), S(along(knee, E, 0.15)));
+    path([S(P), S(knee), S(E)], 6, '#e2b654');
+    path([S(along(P, knee, 0.2, 1.4)), S(knee), S(along(knee, E, 0.8, 1.4))], 1.2, '#f9dc8a');
+    ram(S(along(P, knee, 0.85, 5)), S(tail));
+    path([S(tail), S(E), S(W)], 4, '#d8a843');
+    ram(S(along(E, W, 0.25, 3)), S(bit(1, 5)));
+    const bowl = [[-2, -1.5], [1, 5], [6.5, 6.5], [10.5, 4], [BUCKET + 1, 0], [9, -1], [5, -2.5], [1, -2.5]];
+    const shape = (offset, color) => {
+      ctx.fillStyle = color;
       ctx.strokeStyle = HD.OUT;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); // 톱니 달린 바가지
-      ctx.moveTo(tip[0] - 9, tip[1] - 3);
-      ctx.lineTo(tip[0] + 9, tip[1] - 3);
-      for (const [dx, dy] of [[8, 9], [4, 6], [0, 10], [-4, 6], [-8, 9]]) ctx.lineTo(tip[0] + dx, tip[1] + dy);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (const [u, v] of bowl) { const [x, y] = S(bit(u, v)); ctx.lineTo(x + side[0] * offset, y + side[1] * offset); }
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+    };
+    shape(-4, '#4d525e'); // 먼 옆판
+    if (load > 0.05) { // 담긴 흙
+      const [x, y] = S(bit(5.5, -0.5));
+      for (const [dx, dy, r, c] of [[0, 0, 5.5, '#6e4526'], [-2.5, -1.5, 3, '#a06a40'], [2.5, -1, 2.6, '#8a5c35']]) {
+        ctx.fillStyle = c;
+        ellipse(x + dx, y + dy * load, r * (0.5 + load / 2), r * 0.7 * load);
+      }
+    }
+    shape(3, '#8b919e');
+    for (const u of [0, 3.4]) { // 이빨
+      const [x, y] = S(bit(BUCKET + 0.5, u - 0.5)), [x2, y2] = S(bit(BUCKET + 4, u - 1.5));
+      path([[x, y], [x2, y2]], 1.4, '#dfe6f2');
+    }
+    for (const q of [P, E, W]) { // 핀
+      const [x, y] = S(q);
+      ctx.fillStyle = HD.OUT; ellipse(x, y, 2.4, 2.4);
+      ctx.fillStyle = '#b9c2d2'; ellipse(x, y, 1.1, 1.1);
+    }
+    return S(bit(8, -1)); // 흙이 쏟아지는 곳
+  }
+  function excavator(s, q, sc, v, busy) {
+    const a = q.action && (q.action.kind === 'dig' || q.action.kind === 'fill') ? q.action : null;
+    const [x, y] = iso(q.player.x, q.player.y);
+    const target = a && iso(a.tx * T + 8, a.ty * T + 8);
+    const left = target && target[0] !== x ? target[0] < x : v.left, back = (target ? target[1] < y : v.up) ? 1 : 0;
+    const body = ART.excavator[back], mirror = left ? -1 : 1;
+    let e = [(left ? -2 : 2) / Math.sqrt(5), (back ? -1 : 1) / Math.sqrt(5)], R = 0;
+    // 일할 때는 조금 물러나 앉아 바가지가 궤도 앞에서 움직이게
+    for (const i of [0, 1]) v.shift[i] += ((a ? e[i] * 11 : 0) - v.shift[i]) * (calm ? 1 : 0.2);
+    const ox = x - Math.round(v.shift[0]), oy = y - Math.round(v.shift[1]);
+    const foot = [ox + body.foot[0] * mirror, oy + body.foot[1]];
+    if (target) { // 팔은 일하는 칸을 똑바로 향한다
+      const dx = target[0] - foot[0], dy = target[1] - foot[1], far = Math.hypot(dx, dy) || 1;
+      e = [dx / far, dy / far];
+      R = Math.max(14, Math.min(40, far));
+    }
+    const p = a ? Math.max(0, Math.min(1, 1 - a.left / a.total)) : q.swing > 0 ? 1 - q.swing / 0.3 : 0;
+    const move = a ? a.kind : q.swing > 0 ? 'swing' : 'rest';
+    const [, tipH, tipZ, deg, load] = sample(RIG[move](R), p);
+    const walking = q.player.walk > 0, shiver = !calm && a && a.kind === 'dig' && p > 0.28 && p < 0.6 ? Math.round(Math.sin(time * 45)) : 0;
+    const by = oy + shiver;
+    const at = (h, z) => [foot[0] + e[0] * h, foot[1] + shiver + e[1] * h - z];
+    const side = [-e[0] * 0.9, Math.abs(e[0]) * 0.45];
+    let pour = null;
+    const arm = () => { pour = digArm(at, side, tipH, tipZ, deg, load); };
+    const machine = () => {
+      ctx.save();
+      ctx.translate(ox, by);
+      ctx.scale(mirror, 1);
+      ctx.drawImage(body.img[walking ? ((q.player.walk * 10) | 0) % 2 : 0], -body.ax, -body.ay);
+      ctx.restore();
+      const head = (back ? ART.backFaces : ART.faces)[q.outfit], [sx, sy] = body.seat;
+      ctx.drawImage(head, ox + sx * mirror - 8, by + sy - 9, 16, 16);
+      if (calm || (!a && !walking)) return; // 배기 연기
+      const [px, py] = body.pipe;
+      for (let i = 0; i < 3; i++) {
+        const age = (time * 1.4 + i / 3) % 1;
+        ctx.fillStyle = `rgba(120,116,112,${0.45 * (1 - age)})`;
+        ellipse(ox + px * mirror + age * 5, by + py - age * 18, 2 + age * 4, 2 + age * 3);
+      }
+    };
+    sc.shadow(ox, oy, 42, 17);
+    // 등 돌린 팔은 몸 뒤에, 이쪽을 보는 팔은 몸 앞에
+    sc.custom(y, () => {
+      if (back) { arm(); machine(); } else { machine(); arm(); }
+      if (!a) { v.dp = 0; return; }
+      const dump = a.kind === 'dig' ? 0.84 : 0.74, bite = a.kind === 'dig' ? 0.28 : 0.2;
+      if (v.dp < bite && p >= bite) { // 이빨이 땅에 박히는 순간
+        burst(a.kind === 'dig' ? a.tx * T + 8 : q.player.x, a.kind === 'dig' ? a.ty * T + 8 : q.player.y, CHIPS.dirt, 10, 0.55, 3);
+        SFX.play('dirt');
+      }
+      if (v.dp < dump && p >= dump) { // 쏟는 순간
+        for (let i = 0; i < 16; i++) spark(pour[0] + (Math.random() - 0.5) * 8, pour[1] + Math.random() * 5, CHIPS.dirt[i % 3], (Math.random() - 0.5) * 44, Math.random() * 40, 0.42, 520, i % 3 ? 4 : 2);
+        SFX.play(a.kind === 'fill' ? 'splash' : 'dirt');
+      }
+      v.dp = p;
     });
   }
   function hero(s, q, sc, wading) {
@@ -457,7 +569,9 @@ const View = (() => {
       });
     }
     const v = turn(q), side = set[v.up ? 'back' : 'front'], busy = working(s, q);
-    if (busy && busy.digger) return excavator(s, q, sc, busy);
+    // 파고 메울 때, 그리고 굴착기를 손에 든 동안 탄다 (나무 베기처럼 다른 일을 할 때는 내린다)
+    const rides = busy?.digger || (q.held === 'shovel' && s.tools.shovel > 1 && (!busy || q.swing > 0));
+    if (rides && !q.inside) return excavator(s, q, sc, v, busy);
     const img = busy ? side.work : p.walk ? side.walk[((p.walk * 8) | 0) % 4] : !v.up && time % 3.7 < 0.13 ? side.blink : side.idle[((time * 1.5) | 0) % 2];
     if (!wading) sc.shadow(x, y, 20, 8);
     const at = y + (wading ? 12 : 0);
@@ -585,7 +699,7 @@ const View = (() => {
         sc.shadow(x + 3, y, 28, 11);
         sc.add(o.img, x + hit, y, o.ax, o.ay);
       } else if (n.type === 'bush') {
-        const o = ART.bushes[v % ART.bushes.length][frost][n.gone ? 1 : 0];
+        const o = ART.bushes[RE.berryOf(n)][frost][n.gone ? 1 : 0];
         sc.shadow(x + 2, y, 24, 9);
         sc.add(o.img, x + hit, y, o.ax, o.ay);
       } else if (!n.gone) {
