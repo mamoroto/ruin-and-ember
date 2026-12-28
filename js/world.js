@@ -321,6 +321,24 @@
     face(g, [p(-16, 16, 122), p(16, 16, 122), p(0, 0, 148)], C.cloth[0], 2);
     face(g, [p(16, -16, 122), p(16, 16, 122), p(0, 0, 148)], C.cloth[1], 2);
   }).img;
+  const ballista = sprite(112, 104, 56, 80, g => { // 큰 쇠뇌: 돌 받침 위의 나무 활
+    const p = at(56, 80);
+    box(g, p, -10, -10, 10, 10, 0, 10, C.stone, 1.8);
+    post(g, p, 0, 0, 10, 26, 3.4, C.deep);
+    box(g, p, -12, -3, 14, 3, 26, 32, C.wood, 1.8);
+    for (const [c, w] of [[OUT, 8], [C.wood[2], 4.6]]) line(g, c, w, p(6, -18, 30), p(13, -8, 33), p(14, 0, 34), p(13, 8, 33), p(6, 18, 30));
+    line(g, C.bone[2], 1.6, p(6, -18, 30), p(-8, 0, 34), p(6, 18, 30));
+    strap(g, C.steel[0], 2.6, p(-9, 0, 34), p(17, 0, 34));
+    face(g, [p(23, 0, 34), p(16, -3, 34), p(16, 3, 34)], C.steel[2], 1.2);
+    dot(g, C.red[0], ...p(-9, 0, 37), 4, 3);
+  }).img;
+  const firepot = sprite(64, 64, 32, 46, g => { // 기름 항아리와 심지
+    cel(g, P('M20 30 Q16 46 26 50 L38 50 Q48 46 44 30 Q42 24 38 24 L26 24 Q22 24 20 30 Z'), C.rust, 4, 2.2);
+    cel(g, oval(32, 24, 9, 4), C.coal, 1.4, 1.8);
+    line(g, C.canvas[2], 3, [21, 34], [43, 34]);
+    line(g, C.canvas[1], 2, [32, 23], [35, 15]);
+    cel(g, P('M35 16 Q29 12 34 5 Q35 9 38 10 Q41 12 39 16 Z'), C.fire, 2, 1.2);
+  }).img;
   const bridge = sprite(72, 48, 36, 24, g => {
     const p = at(36, 24);
     for (let k = -8; k < 8; k += 4) box(g, p, k, -8.4, k + 3.6, 8.4, 0, 3, k % 8 ? C.plank : C.wood, 1.2);
@@ -526,7 +544,99 @@
     for (const x of [86, 101]) { cel(g, oval(x, 52 + bob, 5, 5.4), C.coal, 1, 1.4); dot(g, C.fire[0], x - 1, 51 + bob, 4, 4); }
     for (const x of [86, 92, 98]) line(g, OUT, 1.6, [x, 64 + bob], [x, 71 + bob]);
   }));
+  const bat = walk(f => sprite(80, 72, 40, 64, g => { // 땅에서 떠 있다
+    const up = [-10, 0, 9, 0][f], y = [28, 30, 33, 30][f];
+    for (const s of [-1, 1]) {
+      cel(g, poly([[40 + s * 6, y - 3], [40 + s * 22, y - 8 + up], [40 + s * 36, y + up * 1.3], [40 + s * 27, y + 3 + up * 0.6], [40 + s * 21, y + 1 + up * 0.5], [40 + s * 15, y + 9 + up * 0.3], [40 + s * 6, y + 7]]), C.charcoal, 3, 2);
+      line(g, C.charcoal[1], 1.4, [40 + s * 7, y], [40 + s * 22, y - 5 + up], [40 + s * 35, y + up * 1.3]);
+    }
+    for (const s of [-1, 1]) cel(g, poly([[40 + s * 2, y - 8], [40 + s * 9, y - 17], [40 + s * 9, y - 5]]), C.charcoal, 1.4, 1.6);
+    cel(g, oval(40, y + 1, 9, 10), C.charcoal, 3, 2);
+    for (const x of [36, 43]) dot(g, C.red[2], x, y - 3, 3, 3);
+    for (const x of [38, 42]) line(g, C.bone[2], 1.4, [x, y + 5], [x, y + 8]);
+  }));
+  const archer = walk((f, step, bob) => sprite(72, 92, 36, 82, g => {
+    for (const [x, dx] of [[29, -step], [39, step]]) strap(g, C.bone[0], 3.4, [x + 2, 58], [x + 1 + dx, 70], [x + dx, 80], [x + 5 + dx, 80]);
+    strap(g, C.leather[0], 7, [27, 36 + bob], [23, 56 + bob]); // 화살통
+    for (const x of [21, 25, 29]) line(g, C.red[2], 2.4, [x, 29 + bob], [x + 1, 35 + bob]);
+    strap(g, C.bone[0], 3.2, [36, 34 + bob], [36, 58 + bob]);
+    for (const y of [41, 47, 53]) strap(g, C.bone[0], 2.4, [29, y + bob - 2], [36, y + bob + 1], [44, y + bob - 2]);
+    strap(g, C.rot[1], 4, [30, 58 + bob], [42, 58 + bob]);
+    cel(g, oval(37, 22 + bob, 12, 12), C.bone, 4, 2);
+    cel(g, P(`M31 ${30 + bob} L45 ${30 + bob} L43 ${36 + bob} L34 ${36 + bob} Z`), C.bone, 1.4, 1.4);
+    for (const x of [38, 45]) { cel(g, oval(x, 21 + bob, 2.8, 3.2), C.coal, 0.6, 1); dot(g, '#ffb14a', x - 1, 20 + bob, 2, 2); }
+    cel(g, P(`M24 ${16 + bob} Q37 ${4 + bob} 50 ${17 + bob} L47 ${20 + bob} Q37 ${12 + bob} 28 ${21 + bob} Z`), C.slate, 3, 1.8);
+    for (const [c, w] of [[OUT, 6], [C.wood[2], 3]]) line(g, c, w, [50, 27 + bob], [61, 36 + bob], [63, 48 + bob], [61, 60 + bob], [50, 69 + bob]);
+    line(g, C.bone[2], 1.2, [50, 27 + bob], [46, 48 + bob], [50, 69 + bob]);
+    strap(g, C.bone[0], 3, [36, 38 + bob], [50, 46 + bob], [62, 47 + bob]);
+    line(g, C.wood[0], 1.8, [46, 47 + bob], [68, 47 + bob]);
+    cel(g, poly([[71, 47 + bob], [65, 44 + bob], [65, 50 + bob]]), C.steel, 1, 1);
+  }));
+  const bomber = walk((f, step, bob) => sprite(80, 64, 40, 52, g => {
+    for (const [x, dx] of [[24, -step], [36, step], [48, -step]]) strap(g, C.coal[0], 3, [x, 40], [x + dx, 46], [x + dx + 4, 52]);
+    cel(g, oval(34, 32 + bob, 22, 17), C.rust, 6, 2.4);
+    cel(g, oval(27, 29 + bob, 8, 8), C.fire, 3, 1.8); // 부풀어 빛나는 배
+    cel(g, oval(42, 37 + bob, 5, 5), C.fire, 2, 1.4);
+    line(g, C.rust[1], 1.8, [36, 16 + bob], [38, 32 + bob], [34, 48 + bob]);
+    cel(g, oval(58, 36 + bob, 10, 9), C.coal, 3, 2);
+    for (const y of [32, 38]) dot(g, '#ffe27a', 61, y + bob, 3, 3);
+    line(g, C.coal[0], 2.4, [60, 28 + bob], [66, 18 + bob], [72, 20 + bob]);
+    line(g, C.coal[0], 2.4, [55, 28 + bob], [54, 17 + bob], [59, 14 + bob]);
+  }));
+  const spider = walk((f, step, bob) => sprite(112, 72, 56, 56, g => {
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const x = 46 + i * 7, d = (i + (s > 0)) % 2 ? step : -step;
+      strap(g, s > 0 ? C.charcoal[0] : C.charcoal[1], 3, [x, 38 + bob], [x + (i - 1.5) * 11 + d * 0.6, 22 + (s > 0 ? 8 : 0) + bob], [x + (i - 1.5) * 18 + d, s > 0 ? 58 : 50]);
+    }
+    cel(g, oval(40, 35 + bob, 19, 15), C.charcoal, 6, 2.4);
+    cel(g, poly([[40, 27 + bob], [46, 35 + bob], [40, 44 + bob], [34, 35 + bob]]), C.moss, 2, 1.4);
+    cel(g, oval(66, 39 + bob, 11, 10), C.charcoal, 3, 2);
+    for (const [x, y, r] of [[71, 36, 4], [65, 34, 3], [75, 41, 3]]) dot(g, C.red[2], x - 1, y + bob - 1, r, r);
+    for (const x of [70, 76]) line(g, C.bone[2], 1.8, [x, 46 + bob], [x - 1, 51 + bob]);
+  }));
+  const deer = walk((f, step, bob) => sprite(104, 104, 48, 90, g => {
+    const leg = (x, dx, c) => strap(g, c, 4, [x, 62 + bob], [x + dx * 0.5, 76], [x + dx, 89]);
+    leg(32, -step, C.tan[1]);
+    leg(58, step, C.tan[1]);
+    cel(g, P(`M22 ${52 + bob} Q14 ${46 + bob} 18 ${42 + bob} L26 ${50 + bob} Z`), C.cream, 2, 1.8);
+    cel(g, oval(44, 58 + bob, 24, 13), C.tan, 6, 2.2);
+    cel(g, oval(27, 55 + bob, 6, 7), C.cream, 2, 1);
+    cel(g, P(`M56 ${52 + bob} L66 ${32 + bob} L77 ${36 + bob} L68 ${64 + bob} Z`), C.tan, 4, 2);
+    for (const [c, x] of [[C.wood[1], 66], [C.wood[2], 72]]) {
+      strap(g, c, 3, [x, 26 + bob], [x - 4, 14 + bob], [x - 12, 8 + bob]);
+      strap(g, c, 2.4, [x - 4, 14 + bob], [x + 3, 5 + bob]);
+      strap(g, c, 2.4, [x - 8, 11 + bob], [x - 9, 2 + bob]);
+    }
+    cel(g, poly([[66, 27 + bob], [59, 20 + bob], [70, 24 + bob]]), C.tan, 2, 1.6);
+    cel(g, P(`M66 ${28 + bob} Q76 ${22 + bob} 82 ${30 + bob} L93 ${38 + bob} Q93 ${43 + bob} 87 ${43 + bob} L72 ${41 + bob} Q66 ${38 + bob} 66 ${28 + bob} Z`), C.tan, 3, 2);
+    dot(g, OUT, 79, 31 + bob, 3, 3);
+    dot(g, OUT, 90, 37 + bob, 3, 3);
+    leg(27, step, C.tan[0]);
+    leg(52, -step, C.tan[0]);
+  }));
+  const boar = walk((f, step, bob) => sprite(96, 72, 48, 62, g => {
+    const leg = (x, dx, c) => strap(g, c, 5, [x, 46 + bob], [x + dx, 61]);
+    leg(32, -step, C.boot[1]);
+    leg(60, step, C.boot[1]);
+    cel(g, P(`M20 ${30 + bob} Q10 ${26 + bob} 12 ${18 + bob} L16 ${28 + bob} Z`), C.boot, 1.4, 1.6);
+    cel(g, oval(42, 38 + bob, 27, 18, -0.08), C.boot, 8, 2.4);
+    for (let i = 0; i < 7; i++) cel(g, poly([[24 + i * 6, 23 + bob], [28 + i * 6, 12 + bob - (i % 2) * 2], [31 + i * 6, 23 + bob]]), C.coal, 1, 1.2);
+    cel(g, P(`M60 ${27 + bob} Q76 ${24 + bob} 82 ${36 + bob} L90 ${42 + bob} L88 ${52 + bob} Q70 ${56 + bob} 60 ${48 + bob} Z`), C.boot, 4, 2);
+    cel(g, poly([[64, 28 + bob], [61, 16 + bob], [72, 26 + bob]]), C.coal, 1.4, 1.6);
+    cel(g, oval(89, 47 + bob, 4, 6), C.coral, 2, 1.6);
+    dot(g, C.red[2], 76, 34 + bob, 3, 3);
+    for (const x of [78, 84]) strap(g, C.bone[2], 2.4, [x, 52 + bob], [x + 4, 50 + bob], [x + 5, 43 + bob]);
+    leg(26, step, C.boot[0]);
+    leg(52, -step, C.boot[0]);
+  }));
+  const beast = (frames, ax, ay, shadow, top, eye, eyes = []) => ({ frames: frames.map(v => v.img), ax, ay, shadow, top, eye, eyes });
   const mobs = { // eyes = 밤에 빛나는 눈의 자리
+    bat: beast(bat, 40, 64, 14, 48, '#ff5a4d', [[37, 27], [44, 27]]),
+    archer: beast(archer, 36, 82, 18, 74, '#ffb14a', [[38, 21], [45, 21]]),
+    bomber: beast(bomber, 40, 52, 22, 40, '#ffe27a', [[62, 33], [62, 39]]),
+    spider: beast(spider, 56, 56, 34, 40, '#ff5a4d', [[72, 37], [66, 35]]),
+    deer: beast(deer, 48, 90, 24, 86, ''),
+    boar: beast(boar, 48, 62, 28, 50, ''),
     wolf: { frames: wolf.map(v => v.img), ax: 48, ay: 62, shadow: 26, top: 56, eye: '#ff5a4d', eyes: [[72, 27]] },
     ghoul: { frames: ghoul.map(v => v.img), ax: 36, ay: 82, shadow: 18, top: 72, eye: '#c6ff6a', eyes: [[39, 20], [48, 21]] },
     golem: { frames: golem.map(v => v.img), ax: 64, ay: 122, shadow: 40, top: 104, eye: C.fire[2], eyes: [[64, 32], [78, 32]] },
@@ -920,13 +1030,13 @@
   const place = {
     road: at2(roads[10], 36, 20), bridge: at2(bridge, 36, 24), spikes: at2(spikes, 40, 32), farm: at2(farm[2], 36, 34),
     fence: at2(rails[10], 42, 48), wall: at2(wall[10], 42, 46), gate: at2(gate[0][0], 42, 48), flag: at2(flag[0], 24, 90), sapling: at2(sapling[0], 28, 52),
-    quarry: at2(quarry[1], 48, 76), campfire: at2(fire[0], 32, 50), torch: at2(torch[0], 16, 70), tower: at2(tower, 64, 150),
+    quarry: at2(quarry[1], 48, 76), ballista: at2(ballista, 56, 80), firepot: at2(firepot, 32, 46), campfire: at2(fire[0], 32, 50), torch: at2(torch[0], 16, 70), tower: at2(tower, 64, 150),
     bench: at2(bench, 48, 52), furnace: at2(furnace[0], 42, 66), bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
   };
   const build = Object.fromEntries(Object.entries(place).map(([k, v]) => [k, crop(v.img)]));
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
-    rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, bridge, roads, flag, sapling, farm, quarry, crate,
+    rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
     place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces, doll, soilTile, fillTile, digger,
   });
 })();

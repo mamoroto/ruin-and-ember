@@ -149,6 +149,9 @@ const View = (() => {
         case 'learn': burst(e.x, e.y, ['#ffd25e', '#fff3b0', '#8fb8ff'], 40, 1, 44); break;
         case 'place': burst(e.x, e.y, ['#d6a768', '#9a663a', '#f6f1df'], 10, 0.6, 4); break;
         case 'break': burst(e.x, e.y, ['#9a663a', '#857b6c', '#6b4327'], 22); break;
+        case 'boom': burst(e.x, e.y, ['#ffe27a', '#f7a531', '#dd5a1f', '#3c2b2c'], 44, 1.3, 12); break;
+        case 'fuse': burst(e.x, e.y, ['#ffe27a', '#f6f1df'], 8, 0.5, 20); break;
+        case 'snap': burst(spot(s).x, spot(s).y, ['#b9c2d2', '#f6f1df', '#9a663a'], 18, 0.8, 30); break;
         case 'bash':
           burst(e.x, e.y, ['#d6a768', '#b9c2d2'], 4, 0.7);
           if (time - bashAt < 0.3) continue;
@@ -506,6 +509,8 @@ const View = (() => {
       case 'bench': shadow(30, 13); return add(ART.bench);
       case 'furnace': shadow(30, 13); return add(ART.furnace[flicker % 2]);
       case 'tower': shadow(40, 18); return add(ART.tower);
+      case 'ballista': shadow(34, 15); return add(ART.ballista);
+      case 'firepot': shadow(14, 6); return add(ART.firepot);
       case 'flag': shadow(14, 6); return add(ART.flag[((time * 3 + b.tx) | 0) % 2]);
       case 'sapling': shadow(12, 5); return add(ART.sapling[b.half ? 1 : 0]);
       case 'quarry': shadow(32, 14); return add(ART.quarry[b.stock ? 1 : 0]);
@@ -622,14 +627,32 @@ const View = (() => {
       if (!t) mobTurns.set(m.id, t = { x: m.x, y: m.y, left: m.flip });
       const sx = (m.x - t.x) - (m.y - t.y);
       if (Math.abs(sx) > 0.05) t.left = sx < 0;
+      else if (m.type === 'archer' || m.type === 'spider') { // 서서 쏠 때는 사람 쪽을 본다
+        const aim = people(s).map(spot).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0];
+        t.left = aim.x - aim.y < m.x - m.y;
+      }
+      if (Math.abs(m.x - t.x) + Math.abs(m.y - t.y) > 0.05) t.moved = time;
       t.x = m.x;
       t.y = m.y;
       if (!known(m.x, m.y)) continue;
       const k = ART.mobs[m.type], [x, y] = iso(m.x, m.y);
       sc.shadow(x, y, k.shadow, Math.round(k.shadow * 0.4));
-      const lift = m.type === 'boss' ? Math.round(Math.sin(time * 2.5) * 4) - 4 : 0;
-      const frame = k.frames[((m.walk * 8) | 0) % k.frames.length];
-      sc.add(flashes.get(m.id) > 0 ? whiteOf(frame) : frame, x, y + lift, k.ax, k.ay, { flip: t.left, base: y });
+      const lift = m.type === 'boss' ? Math.round(Math.sin(time * 2.5) * 4) - 4 : m.type === 'bat' ? Math.round(Math.sin(time * 7 + m.id) * 4) : 0;
+      const going = m.type === 'bat' || time - (t.moved || 0) < 0.15; // 서 있는 것은 다리를 젓지 않는다
+      const frame = k.frames[going ? ((m.walk * 8) | 0) % k.frames.length : 1];
+      const lit = flashes.get(m.id) > 0 || (m.fuse > 0 && Math.sin(time * 30) > 0); // 터지기 직전에는 깜빡인다
+      sc.add(lit ? whiteOf(frame) : frame, x, y + lift, k.ax, k.ay, { flip: t.left, base: y });
+    }
+    for (const pile of s.drops) { // 가득 차서 남긴 자원: 자루와 가장 많은 것
+      if (!known(pile.x, pile.y)) continue;
+      const [x, y] = iso(pile.x, pile.y), most = Object.entries(pile.items).sort((a, b) => b[1] - a[1])[0];
+      if (!most) continue;
+      const bob = Math.round(Math.sin(time * 4 + pile.x) * 3);
+      sc.shadow(x, y, 16, 6);
+      sc.custom(y, () => {
+        ctx.drawImage(ART.bag1, x - 16, y - 27, 32, 32);
+        ctx.drawImage(ART[most[0]], x - 12, y - 52 + bob, 24, 24);
+      });
     }
     const drop = s.crate;
     let smoke = null;
@@ -674,13 +697,45 @@ const View = (() => {
       ctx.stroke();
     }
     if (s.fishing) line(s);
-    for (const q of s.shots) { // 감시탑 화살
-      const k = 1 - q.t / 0.15, [ax, ay] = iso(q.x, q.y, 96), [bx, by] = iso(q.tx, q.ty, 30);
-      for (let i = 0; i < 6; i++) {
+    for (const q of s.shots) { // 감시탑·쇠뇌의 살
+      const k = 1 - q.t / 0.15, [ax, ay] = iso(q.x, q.y, q.z), [bx, by] = iso(q.tx, q.ty, 30), w = q.big ? 6 : 4;
+      for (let i = 0; i < (q.big ? 10 : 6); i++) {
         const j = Math.max(0, k - i * 0.05);
-        ctx.fillStyle = i ? '#d6a768' : '#f6f1df';
-        ctx.fillRect(Math.round(ax + (bx - ax) * j), Math.round(ay + (by - ay) * j), 4, 4);
+        ctx.fillStyle = i ? (q.big ? '#b9c2d2' : '#d6a768') : '#f6f1df';
+        ctx.fillRect(Math.round(ax + (bx - ax) * j), Math.round(ay + (by - ay) * j), w, w);
       }
+    }
+    for (const a of s.arrows) { // 적이 쏜 화살·거미줄
+      const [x, y] = iso(a.x, a.y, 24), [bx, by] = iso(a.x - a.vx * 0.09, a.y - a.vy * 0.09, 24);
+      if (a.web) {
+        ctx.fillStyle = 'rgba(246,241,223,.95)';
+        ellipse(x, y, 6, 5);
+        ctx.fillStyle = 'rgba(246,241,223,.5)';
+        ellipse((x + bx) / 2, (y + by) / 2, 3, 3);
+        continue;
+      }
+      for (const [c, w] of [[HD.OUT, 5], ['#ddd6c0', 2]]) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+    }
+    for (const q of out) { // 발에 감긴 거미줄
+      if (!(q.web > 0)) continue;
+      const [x, y] = iso(q.player.x, q.player.y);
+      ctx.strokeStyle = 'rgba(246,241,223,.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.moveTo(x, y - 14);
+        ctx.lineTo(x + Math.cos(a) * 22, y + Math.sin(a) * 9);
+      }
+      ctx.ellipse(x, y - 5, 14, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     ctx.fillStyle = '#fff3b0';

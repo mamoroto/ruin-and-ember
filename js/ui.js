@@ -29,6 +29,9 @@ const UI = (() => {
     .map(([k, n]) => `<span class="cost${s.inv[k] < n ? ' lack' : ''}">${icon(ART[k], 'mini')}${RE.ITEMS[k]} ${s.inv[k]}/${n}</span>`).join('');
   const short = cost => Object.entries(cost).map(([k, n]) => `<span>${icon(ART[k], 'mini')}${n}</span>`).join('');
 
+  const percent = (s, k) => Math.ceil(RE.condition(s, k) * 100); // 0 = 다 닳음
+  const state4 = (s, k) => (percent(s, k) === 100 ? '' : ` <i class="pct">${percent(s, k) ? `${percent(s, k)}%` : '다 닳음'}</i>`);
+
   // ── HUD ──
   function hud(s, c) {
     for (const [name, max] of [['hp', RE.maxHp(s)], ['food', 100], ['hydration', 100], ['temp', 100]]) {
@@ -49,6 +52,9 @@ const UI = (() => {
       $('sky').setAttribute('aria-label', c.night ? '밤' : '낮');
     }
     put($('goalText'), RE.goalText(s));
+    const foes = c.night || s.over ? '' : Object.entries(RE.forecast(s)).map(([t, n]) => `${RE.MOBS[t].name} ${n}`).join(' · ');
+    $('raid').hidden = !foes;
+    put($('raidText'), foes);
     const here = RE.land(s);
     put($('land'), s.inside ? '' : `${here.name} · ${here.owned ? '개척함' : '미개척'}`);
     document.body.classList.toggle('paused', !!s.paused);
@@ -64,8 +70,8 @@ const UI = (() => {
     // 도구 칸: 누르면 손에 들고, 다시 누르면 자동. 번호는 도구마다 고정
     html($('belt'), RE.HAND.map((k, i) => {
       if (!s.tools[k]) return '';
-      const name = RE.TOOLS[k][s.tools[k]];
-      return `<button type="button" class="tool" data-equip="${k}" aria-pressed="${s.held === k}" title="${name} (${i + 1})" aria-label="${name} 들기" style="${bg(ART[k + s.tools[k]])}"><small>${i + 1}</small></button>`;
+      const name = RE.TOOLS[k][s.tools[k]], left = percent(s, k);
+      return `<button type="button" class="tool${left ? '' : ' broken'}" data-equip="${k}" aria-pressed="${s.held === k}" title="${name} (${i + 1}) · 내구도 ${left}%" aria-label="${name} 들기, 내구도 ${left}%" style="${bg(ART[k + s.tools[k]])}"><small>${i + 1}</small>${left < 100 ? `<i class="wear${left <= 25 ? ' low' : ''}"><u style="width:${left}%"></u></i>` : ''}</button>`;
     }).join(''));
     html($('inv'), [...BASIC, ...EXTRA.filter(k => s.inv[k])]
       .map(k => `<div class="slot${slot(s, k)}" title="${RE.ITEMS[k]}">${icon(ART[k])}${amount(s, k)}<small>${RE.ITEMS[k]}</small></div>`).join(''));
@@ -112,7 +118,11 @@ const UI = (() => {
     const st = RE.recipeState(s, id);
     const img = build ? ART.build[id] : r.tool ? ART[r.tool[0] + r.tool[1]] : ART[r.give];
     let lines, button;
-    if (!st.known) {
+    if (r.tool && RE.LIFE[r.tool[0]] && r.tool[1] === s.tools[r.tool[0]] && s.used[r.tool[0]]) { // 연구 여부와 상관없이 가진 것은 고친다
+      const k = r.tool[0], mend = RE.mendState(s, k), left = percent(s, k);
+      lines = `<small class="why">${left ? `내구도 ${left}%` : '다 닳아 쓸 수 없다'}</small><div class="costs"><em>수리</em>${costs(s, mend.cost)}</div>${mend.why ? `<small class="why">${mend.why}</small>` : ''}`;
+      button = `<button type="button" data-mend="${k}"${mend.ok ? '' : ' disabled'}>수리</button>`;
+    } else if (!st.known) {
       lines = `<div class="costs"><em>연구</em>${costs(s, r.study)}</div>${st.why ? `<small class="why">${st.why}</small>` : ''}`;
       button = `<button type="button" class="learn" data-learn="${id}"${st.learn ? '' : ' disabled'}>연구</button>`;
     } else if (build) {
@@ -129,7 +139,11 @@ const UI = (() => {
     return `<li class="${st.owned ? 'owned' : ''}">${icon(img, 'thumb')}<div class="what"><strong>${r.name}</strong>${lines}</div>${button}</li>`;
   }
   function craftList(s) {
-    html($('craftList'), TABS[tab].map(id => row(s, id)).join(''));
+    const urgent = id => { // 거의 닳은 것은 맨 위로
+      const t = RE.RECIPES[id]?.tool;
+      return !!t && !!RE.LIFE[t[0]] && t[1] === s.tools[t[0]] && percent(s, t[0]) <= 25;
+    };
+    html($('craftList'), [...TABS[tab]].sort((a, b) => urgent(b) - urgent(a)).map(id => row(s, id)).join(''));
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   }
 
@@ -143,12 +157,12 @@ const UI = (() => {
     put($('bagName'), `${s.tools.bag ? RE.TOOLS.bag[s.tools.bag] : '가방 없음'} · 재료마다 ${RE.cap(s)}개까지`);
     const owned = RE.HAND.filter(k => s.tools[k]);
     html($('bagTools'), owned.length
-      ? owned.map(k => `<button type="button" class="chip" data-equip="${k}" aria-pressed="${s.held === k}">${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}</button>`).join('')
+      ? owned.map(k => `<button type="button" class="chip" data-equip="${k}" aria-pressed="${s.held === k}">${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}${state4(s, k)}</button>`).join('')
       : '<span class="chip">아직 도구가 없다</span>');
     const clothes = RE.CLOTHES.filter(k => s.tools[k]);
     html($('wears'), clothes.length
       ? [['', '기본 옷'], ...clothes.map(k => [k, RE.TOOLS[k][1]])]
-        .map(([k, name]) => `<button type="button" class="chip" data-wear="${k}" aria-pressed="${s.wear === k}">${k ? icon(ART[`${k}1`]) : ''}${name}</button>`).join('')
+        .map(([k, name]) => `<button type="button" class="chip" data-wear="${k}" aria-pressed="${s.wear === k}">${k ? icon(ART[`${k}1`]) : ''}${name}${k ? state4(s, k) : ''}</button>`).join('')
       : '<span class="chip">제작(C)의 옷·가방에서 만든다</span>');
     put($('comfort'), `아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
     html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].front.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
@@ -293,6 +307,7 @@ const UI = (() => {
     });
     on('craftList', (b, s) => {
       if (b.dataset.make) actions.cmd('craft', b.dataset.make);
+      else if (b.dataset.mend) actions.cmd('mend', b.dataset.mend);
       else actions.cmd('research', b.dataset.learn);
       craftList(s); // 다음 프레임을 기다리지 않는다
     });

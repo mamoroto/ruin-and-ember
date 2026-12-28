@@ -40,14 +40,14 @@ ul { list-style: none; }
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #outfits) button:active:not(:disabled), .secondary:active, .close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 1px 0 var(--edge); }
 
 /* 상단 */
-#top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "stats . clock" "inv inv inv" "goal goal goal" "toast toast toast"; align-items: start; gap: 8px; pointer-events: none; }
+#top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "stats . clock" "inv inv inv" "goal goal goal" "raid raid raid" "toast toast toast"; align-items: start; gap: 8px; pointer-events: none; }
 /* 재료: 위쪽 가운데에 늘 보인다 */
 #inv { grid-area: inv; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; padding: 5px; }
 #inv .slot { min-width: 60px; padding: 2px 4px; }
 #inv .ico { width: 30px; height: 30px; }
 #inv b { font-size: 18px; }
 @media (min-width: 900px) and (min-height: 501px) {
-  #top { grid-template-areas: "stats inv clock" "stats goal clock" "stats toast clock"; grid-template-rows: auto auto 1fr; }
+  #top { grid-template-areas: "stats inv clock" "stats goal clock" "stats raid clock" "stats toast clock"; grid-template-rows: auto auto auto 1fr; }
 }
 #stats { grid-area: stats; display: grid; gap: 5px; padding: 8px 10px; }
 .bar { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; line-height: 1; text-shadow: 0 1px 0 var(--edge); }
@@ -81,7 +81,10 @@ body.touch #zoom button { height: 30px; }
 #land { color: #c5e59a; }
 #goal { grid-area: goal; justify-self: center; display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 12px; font-size: 13px; font-weight: 700; line-height: 1.4; word-break: keep-all; background: rgba(26, 19, 23, .88); border: 2px solid var(--wood-lo); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge); }
 #goal b { flex: none; color: var(--gold); font-weight: 800; }
-#hud.building #goal { visibility: hidden; }
+#hud.building :is(#goal, #raid) { visibility: hidden; }
+#raid { grid-area: raid; justify-self: center; display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 4px 12px; font-size: 12px; font-weight: 700; line-height: 1.4; word-break: keep-all; background: rgba(60, 20, 26, .9); border: 2px solid var(--edge); border-radius: 3px; }
+#raid b { flex: none; color: #ff9a6b; font-weight: 800; }
+#raid[hidden] { display: none; }
 
 #toast { grid-area: toast; justify-self: center; max-width: 100%; padding: 9px 16px; font-size: 14px; font-weight: 800; text-align: center; word-break: keep-all; background: var(--panel); border: 2px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge); opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.on { opacity: 1; }
@@ -111,6 +114,11 @@ body.touch #zoom button { height: 30px; }
 .tool small { position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: 800; line-height: 1; color: var(--dim); }
 .tool[aria-pressed="true"] { background-color: #5a4322; border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .tool[aria-pressed="true"] small { color: var(--gold); }
+.tool .wear { position: absolute; left: 3px; right: 3px; bottom: 2px; height: 3px; background: var(--edge); }
+.tool .wear u { display: block; height: 100%; background: #8fd46a; }
+.tool .wear.low u { background: #ff8095; }
+.tool.broken { border-color: #ff8095; background-color: #47202a; }
+.pct { font-style: normal; font-size: 11px; font-weight: 800; color: #ffb56b; }
 body.touch .tool { width: 40px; height: 40px; }
 body.touch .tool small { display: none; }
 #actions { display: grid; grid-template-columns: repeat(4, 64px); gap: 4px; }
@@ -279,8 +287,9 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
   #clock { padding: 5px 10px; }
   #sky { width: 32px; height: 32px; }
   #clock strong { font-size: 18px; }
-  #top { grid-template-areas: "stats inv clock" "stats goal clock" "stats toast clock"; grid-template-rows: auto auto 1fr; gap: 4px 8px; }
+  #top { grid-template-areas: "stats inv clock" "stats goal clock" "stats raid clock" "stats toast clock"; grid-template-rows: auto auto auto 1fr; gap: 4px 8px; }
   #goal { font-size: 12px; }
+  #raid { gap: 6px; padding: 2px 8px; font-size: 11px; }
   #toast { align-self: start; font-size: 13px; padding: 6px 12px; }
   #bottom { bottom: calc(8px + env(safe-area-inset-bottom)); gap: 5px; }
   #tray { flex-direction: column; flex-wrap: nowrap; gap: 3px; padding: 4px 5px; }

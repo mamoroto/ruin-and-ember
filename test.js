@@ -221,7 +221,7 @@ assert.ok(watered > 190, `물 있는 지도 ${watered}/200`);
   const hide = s.inv.hide;
   RE.interact(s);
   assert.strictEqual(s.mobs.length, 0);
-  assert.strictEqual(s.inv.hide, hide + 1);
+  assert.strictEqual(s.inv.hide, hide + 2);
 }
 
 // 집 단계 → 들어가기 → 가구 → 아늑함 → 확장 → 잠
@@ -917,6 +917,202 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
 
 console.log('OK: 모든 규칙 검사 통과');
 
+// ── 바닥에 남긴 자원 · 사냥감 · 새 적 · 방어 시설 · 내구도 ──
+const mk = (s, type, dx, dy = 0, extra = {}) => ({ id: ++s.mobId, type, x: s.player.x + dx, y: s.player.y + dy, hp: 1, max: 1, cd: 99, stun: 99, kx: 0, ky: 0, walk: 0, flip: false, side: 1, ...extra });
+const awake = hp => ({ cd: 0, stun: 0, hp, max: hp });
+const field = seed => { // 넓은 평지에 선 밤 검사용
+  const s = RE.create(seed);
+  clearing(s, 64, 64, 8);
+  rich(s);
+  s.tools.hammer = 1;
+  s.learned = { wall: 1, spikes: 1, ballista: 1, firepot: 1 };
+  return s;
+};
+const night = s => { s.t = RE.DAY + 5; step(s, 0.05); s.raid = []; s.mobs = []; };
+const box = (s, type) => { for (const [x, y] of [[63, 63], [64, 63], [65, 63], [63, 64], [65, 64], [63, 65], [64, 65], [65, 65]]) assert.ok(RE.place(s, type, x, y)); };
+
+{ // 가득 차면 넘친 만큼 바닥에 남고, 자리가 나면 지나가며 줍는다
+  const s = RE.create(21);
+  clearing(s);
+  s.tools.sword = 3;
+  s.inv.hide = RE.cap(s) - 1;
+  s.mobs = [mk(s, 'wolf', 20)];
+  RE.interact(s);
+  assert.strictEqual(s.inv.hide, RE.cap(s));
+  assert.deepStrictEqual(s.drops.map(d => d.items), [{ hide: 1 }], '넘친 가죽은 바닥에');
+  s.atkCd = 0;
+  s.mobs = [mk(s, 'wolf', 22)];
+  RE.interact(s);
+  assert.deepStrictEqual(s.drops.map(d => d.items), [{ hide: 3 }], '가까우면 한 더미로');
+  s.player.x += 12;
+  step(s, 0.2);
+  assert.deepStrictEqual(s.drops[0].items, { hide: 3 }, '가득 차 있으면 그대로');
+  assert.deepStrictEqual(RE.load(RE.save(s)).drops, s.drops);
+  s.inv.hide = RE.cap(s) - 2;
+  step(s, 0.2);
+  assert.deepStrictEqual([s.inv.hide, s.drops[0].items], [RE.cap(s), { hide: 1 }], '들어가는 만큼만');
+  s.inv.hide = 0;
+  step(s, 0.2);
+  assert.deepStrictEqual([s.inv.hide, s.drops], [1, []]);
+}
+
+{ // 낮에는 사냥감, 밤에는 숨고, 사냥감은 먼저 덤비지 않는다
+  const s = RE.create(22);
+  clearing(s, 64, 64, 20);
+  s.wildT = 0;
+  step(s, 0.1);
+  assert.ok(s.mobs.length === 1 && ['deer', 'boar'].includes(s.mobs[0].type), '낮에 사냥감이 나온다');
+  s.mobs = [mk(s, 'deer', 20, 0, awake(6))];
+  assert.strictEqual(RE.nearby(s).label, '사냥');
+  const gap = () => Math.hypot(s.mobs[0].x - s.player.x, s.mobs[0].y - s.player.y);
+  step(s, 0.6);
+  assert.ok(gap() > 35, `사슴은 달아난다 ${gap()}`);
+  s.mobs = [mk(s, 'boar', 20, 0, awake(14))];
+  step(s, 0.5);
+  assert.strictEqual(s.hp, 100, '건드리지 않은 멧돼지는 덤비지 않는다');
+  s.mobs[0].x = s.player.x + 18;
+  s.mobs[0].y = s.player.y;
+  RE.interact(s);
+  step(s, 3);
+  assert.ok(s.hp < 100, '맞은 멧돼지는 돌진한다');
+  s.hp = 100;
+  s.t = RE.DAY - 0.01;
+  step(s, 0.1);
+  assert.ok(s.mobs.every(RE.hostile), '밤에는 사냥감이 없다');
+  s.raid = [];
+  s.t = RE.CYCLE - 0.01;
+  s.mobs = [mk(s, 'deer', 100)];
+  step(s, 0.1);
+  assert.deepStrictEqual(s.mobs.map(m => m.type), ['deer'], '아침에도 남는다');
+}
+
+{ // 습격 예고, 박쥐, 해골 궁수
+  const s = field(23);
+  assert.deepStrictEqual(RE.forecast(s), { wolf: 1 });
+  s.t = RE.CYCLE + 1;
+  assert.deepStrictEqual(RE.forecast(s), { wolf: 1, ghoul: 1, bat: 2 });
+  night(s);
+  box(s, 'wall');
+  s.mobs = [mk(s, 'archer', 80, 0, awake(8))];
+  step(s, 4);
+  assert.deepStrictEqual([s.hp, s.arrows.length], [100, 0], '돌담이 화살을 막는다');
+  s.mobs = [mk(s, 'bat', 40, 0, awake(3))];
+  step(s, 4);
+  assert.ok(s.hp < 100, '박쥐는 담을 넘는다');
+  s.builds = [];
+  s.grid.clear();
+  s.hp = 100;
+  s.mobs = [mk(s, 'archer', 80, 0, awake(8))];
+  step(s, 3);
+  assert.ok(s.hp < 100, '막는 것이 없으면 화살에 맞는다');
+}
+
+{ // 폭발 벌레는 건물에 붙어 터지고, 거미줄은 느리게 한다
+  const s = field(24);
+  night(s);
+  assert.ok(RE.place(s, 'fence', 67, 64));
+  s.mobs = [mk(s, 'bomber', 90, 0, awake(5))];
+  step(s, 4);
+  assert.strictEqual(s.mobs.length, 0, '터지면 사라진다');
+  assert.ok(s.builds[0].hp < 60 - 40, `울타리가 크게 부서진다 ${s.builds[0].hp}`);
+  s.mobs = [mk(s, 'spider', 50, 0, awake(9))];
+  step(s, 2);
+  assert.ok(s.web > 0, '거미줄에 걸린다');
+  s.mobs = [];
+  const run = () => { const x = s.player.x; RE.update(s, 0.1, { x: -1, y: 0 }); return x - s.player.x; };
+  const slow = run();
+  s.web = 0;
+  assert.ok(run() > slow * 1.8, '거미줄에 걸리면 절반 빠르기');
+}
+
+{ // 쇠뇌는 세게, 화염 항아리는 한꺼번에, 가시 덫은 나는 것을 못 잡는다
+  const s = field(25);
+  night(s);
+  assert.ok(RE.place(s, 'ballista', 67, 64));
+  s.mobs = [mk(s, 'golem', 90, 0, { hp: 34, max: 34 })];
+  step(s, 1);
+  assert.strictEqual(s.mobs[0].hp, 20);
+  s.builds = [];
+  s.grid.clear();
+  s.mobs = [];
+  assert.ok(RE.place(s, 'firepot', 67, 64));
+  s.mobs = [0, 6, 12].map(d => mk(s, 'wolf', 48 + d, 0, { hp: 6, max: 6 }));
+  step(s, 0.1);
+  assert.strictEqual(s.mobs.length, 0, '항아리가 터져 셋 다 쓰러진다');
+  s.builds = [];
+  s.grid.clear();
+  assert.ok(RE.place(s, 'spikes', 67, 64));
+  s.mobs = [mk(s, 'bat', 56, 0, { hp: 3, max: 3 })];
+  step(s, 1);
+  assert.strictEqual(s.mobs[0].hp, 3);
+}
+
+{ // 내구도: 쓰면 닳고, 다 닳으면 못 쓰고, 수리하면 다시 쓴다
+  const s = RE.create(26);
+  rich(s);
+  s.tools.axe = 1;
+  const tree = s.nodes.find(n => n.type === 'tree' && !n.gone);
+  Object.assign(s.player, { x: tree.x - 14, y: tree.y });
+  s.used.axe = RE.LIFE.axe[0] - 1;
+  s.inv.wood = 0;
+  RE.interact(s, { kind: 'node', ref: tree });
+  step(s, 4);
+  assert.strictEqual(s.used.axe, RE.LIFE.axe[0], '한 번 캘 때마다 닳는다');
+  assert.ok(RE.broken(s, 'axe') && RE.level(s, 'axe') === 0);
+  assert.strictEqual(s.tools.axe, 1, '사라지지는 않는다');
+  const other = s.nodes.find(n => n.type === 'tree' && !n.gone && n !== tree) || tree;
+  Object.assign(s.player, { x: other.x - 14, y: other.y });
+  RE.interact(s, { kind: 'node', ref: other });
+  assert.strictEqual(s.action, null, '다 닳으면 못 벤다');
+  assert.strictEqual(RE.command(s, 0, 'mend', 'axe'), false, '작업대 없이는 못 고친다');
+  clearing(s, 40, 40);
+  rich(s);
+  s.tools.hammer = 1;
+  assert.ok(RE.place(s, 'bench', 41, 40));
+  const wood = s.inv.wood = 9;
+  assert.ok(RE.command(s, 0, 'mend', 'axe'));
+  assert.deepStrictEqual([s.used.axe, s.inv.wood], [0, wood - RE.mendCost(s, 'axe').wood]);
+  s.builds = [];
+  s.grid.clear();
+  s.used.hammer = RE.LIFE.hammer[0];
+  assert.strictEqual(RE.place(s, 'fence', 41, 40), false, '망치가 다 닳으면 못 짓는다');
+  assert.ok(RE.command(s, 0, 'mend', 'hammer'), '망치는 어디서나 고친다');
+}
+
+{ // 옷도 닳고, 옛 저장은 새것으로 연다
+  const s = RE.create(27);
+  clearing(s);
+  s.tools.coat = 1;
+  s.wear = 'coat';
+  s.t = RE.CYCLE - 0.01;
+  step(s, 0.1);
+  assert.strictEqual(s.used.coat, 1, '방한복은 밤마다 닳는다');
+  s.tools.armor = 1;
+  s.wear = 'armor';
+  s.mobs = [mk(s, 'ghoul', 8, 0, awake(10))];
+  step(s, 0.1);
+  assert.strictEqual(s.used.armor, 1, '갑옷은 맞을 때 닳는다');
+  const d = JSON.parse(RE.save(s));
+  delete d.used;
+  delete d.drops;
+  const back = RE.load(JSON.stringify(d));
+  assert.deepStrictEqual([Object.values(back.used).every(n => n === 0), back.drops], [true, []]);
+}
+{ // 둘이 할 때 바닥 자원·내구도·화살·거미줄이 손님에게도 간다
+  const s = pair(28);
+  s.drops = [{ x: 1, y: 2, items: { wood: 3 } }];
+  s.used.axe = 5;
+  s.arrows = [{ x: 1, y: 2, vx: 0, vy: 0, t: 1, dmg: 0, web: 0 }];
+  s.mate.web = 2;
+  const guest = RE.create(s.seed);
+  RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
+  assert.deepStrictEqual([guest.drops, guest.used.axe, guest.arrows.length, guest.web], [s.drops, 5, 1, 2]);
+  s.tools.axe = 1;
+  assert.strictEqual(RE.command(s, 1, 'mend', 'nothing'), false);
+}
+console.log('OK: 생존·방어 검사 통과');
+
+
 // 지도 판: 올려둔 버전의 저장(판 표시 없음)은 다섯 땅 지도 그대로, 새 게임은 아홉 땅
 {
   const old = RE.create(77, 1), d = JSON.parse(RE.save(old));
@@ -936,7 +1132,7 @@ console.log('OK: 모든 규칙 검사 통과');
   const fake = { currentTime: 0, sampleRate: 8000, destination: {}, resume() {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createDynamicsCompressor: node, createBuffer: (c, n, rate) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) }) };
   const SFX = new Function('window', require('node:fs').readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;')({ AudioContext: function () { return fake; } });
   SFX.unlock();
-  for (const name of ['tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', 'die', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat']) {
+  for (const name of ['tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', 'die', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat', 'shot', 'arrow', 'web', 'fuse', 'boom', 'snap']) {
     const before = started;
     SFX.play(name);
     assert.ok(started > before, `${name} 소리 없음`);

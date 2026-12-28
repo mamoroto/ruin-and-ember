@@ -296,8 +296,9 @@ function pick(x, y) {
     if (kind) return { kind, tx, ty };
   }
   if (s.water[ty * RE.MAP + tx] === RE.WATER && !s.grid.has(ty * RE.MAP + tx) && explored(x, y)) {
-    if (s.hydration < (s.tools.rod ? 60 : 95)) return { kind: 'drink', tx, ty };
-    if (s.tools.rod) return { kind: 'cast', tx, ty };
+    const rod = RE.level(s, 'rod');
+    if (s.hydration < (rod ? 60 : 95)) return { kind: 'drink', tx, ty };
+    if (rod) return { kind: 'cast', tx, ty };
   }
   return null;
 }

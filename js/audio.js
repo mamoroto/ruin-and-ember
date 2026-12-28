@@ -172,6 +172,11 @@ const SFX = (() => {
     break: () => { noise(0.25, { freq: 700, vol: 0.35 }); tone(120, 0.2, { type: 'sawtooth', vol: 0.08, to: 50 }); },
     bash: () => { noise(0.06, { freq: 500, vol: 0.25 }); tone(110, 0.08, { type: 'triangle', vol: 0.2, to: 70 }); },
     shot: () => tone(700, 0.08, { type: 'sawtooth', vol: 0.05, to: 200 }),
+    arrow: () => { noise(0.14, { freq: 2600, to: 900, q: 2, vol: 0.16, attack: 0.02 }); tone(230, 0.06, { type: 'triangle', vol: 0.12, to: 150 }); }, // 시위 '퉁'과 바람
+    web: () => { noise(0.16, { freq: 1500, to: 400, q: 4, vol: 0.2, attack: 0.04 }); tone(320, 0.1, { type: 'sine', vol: 0.08, to: 180 }); }, // 끈적한 '퓻'
+    fuse: () => { noise(0.8, { freq: 4200, to: 6500, q: 1.2, vol: 0.14, attack: 0.2 }); [0, 0.3, 0.55, 0.72].forEach(delay => tone(1100, 0.05, { vol: 0.05, delay })); }, // 치직 + 삑
+    boom: () => { noise(0.5, { freq: 900, to: 90, vol: 0.6, kind: 'lowpass' }); tone(95, 0.45, { type: 'sine', vol: 0.5, to: 30 }); crackle(9, 0.3, { freq: 2200, vol: 0.2, delay: 0.05 }); },
+    snap: () => { noise(0.03, { freq: 3600, vol: 0.4, kind: 'highpass' }); crackle(6, 0.1, { freq: 1800, vol: 0.3, delay: 0.02 }); jingle([330, 220], 0.11, { type: 'square', vol: 0.07 }); }, // 뚝 부러지는 느낌
     splash: () => { noise(0.18, { freq: 1800, vol: 0.18 }); noise(0.1, { freq: 700, vol: 0.12, delay: 0.06 }); },
     bite: () => jingle([988, 988, 1319], 0.08, { vol: 0.09 }),
     eat: () => { noise(0.06, { freq: 1300, vol: 0.15 }); noise(0.06, { freq: 1100, vol: 0.15, delay: 0.1 }); },
