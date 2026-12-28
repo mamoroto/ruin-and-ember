@@ -76,7 +76,86 @@
     }
   };
 
+  const shirt = (g, path, c) => body(g, P(path), c, 5);
+  const hoe = icon(g => {
+    haft(g, [8, 43], [33, 13]);
+    body(g, P('M28 8 L36 6 Q46 16 41 31 L32 27 Q36 19 30 15 Z'), C.metal, 3);
+  });
+  const spade = icon(g => {
+    haft(g, [12, 36], [31, 17]);
+    strap(g, C.wood[0], 4.6, [6, 34], [14, 42]);
+    body(g, P('M26 13 L35 4 Q46 4 44 15 L35 23 Z'), C.metal, 3);
+    line(g, C.metal[1], 1.6, [31, 18], [40, 9]);
+  });
+  const digger = icon(g => {
+    body(g, P('M3 36 Q3 31 9 31 L31 31 Q37 31 37 37 Q37 43 31 43 L9 43 Q3 43 3 36 Z'), C.coal, 3);
+    for (const x of [10, 20, 30]) body(g, oval(x, 37, 3.2), C.metal, 1.4);
+    body(g, poly([[7, 14], [21, 14], [24, 31], [7, 31]]), C.gold, 3);
+    body(g, poly([[10, 17], [19, 17], [20, 24], [10, 24]]), C.glass, 2);
+    strap(g, C.gold[0], 3.6, [23, 26], [33, 8], [41, 22]);
+    body(g, P('M35 21 L46 21 L44 31 L41 28 L39 32 L37 28 L35 29 Z'), C.metal, 2);
+  });
+  const sack = icon(g => {
+    body(g, P('M17 16 Q4 27 8 37 Q11 45 24 45 Q37 45 40 37 Q44 27 31 16 Z'), C.canvas, 6);
+    body(g, P('M16 17 L12 6 Q18 10 24 6 Q30 10 36 6 L32 17 Z'), C.canvas, 3);
+    strap(g, C.leather[0], 3.4, [15, 17], [33, 17]);
+    body(g, poly([[18, 27], [30, 27], [29, 36], [19, 36]]), C.tan, 2);
+  });
+  const rucksack = icon(g => {
+    body(g, P('M6 13 Q6 4 24 4 Q42 4 42 13 Q42 19 36 18 L12 18 Q6 19 6 13 Z'), C.olive, 4);
+    for (const x of [14, 34]) strap(g, C.leather[1], 2.4, [x, 5], [x, 18]);
+    body(g, P('M9 20 Q11 15 24 15 Q37 15 39 20 L42 41 Q42 45 36 45 L12 45 Q6 45 6 41 Z'), C.pack, 6);
+    body(g, P('M10 20 Q24 13 38 20 L38 28 Q24 33 10 28 Z'), C.leather, 3);
+    for (const x of [2, 39]) body(g, poly([[x, 29], [x + 7, 29], [x + 7, 40], [x, 40]]), C.leather, 2);
+    body(g, poly([[16, 33], [32, 33], [31, 43], [17, 43]]), C.pack, 2);
+    body(g, poly([[21, 25], [27, 25], [27, 32], [21, 32]]), C.gold, 1.4);
+  });
+  const parka = icon(g => {
+    shirt(g, 'M14 11 L34 11 L45 22 L42 33 L36 30 L37 43 L11 43 L12 30 L6 33 L3 22 Z', C.navy);
+    line(g, C.navy[1], 2.2, [24, 17], [24, 41]);
+    body(g, P('M12 12 Q14 3 24 3 Q34 3 36 12 Q31 20 24 15 Q17 20 12 12 Z'), C.bone, 2.4);
+    body(g, poly([[11, 39], [37, 39], [38, 45], [10, 45]]), C.bone, 2);
+  });
+  const vest = icon(g => {
+    shirt(g, 'M13 9 L20 6 Q24 12 28 6 L35 9 L38 22 L36 43 L12 43 L10 22 Z', C.leather);
+    line(g, C.leather[1], 2, [13, 30], [24, 34], [35, 30]);
+    for (const x of [8, 40]) body(g, oval(x, 13, 7, 6), C.metal, 2.4);
+    for (const [x, y] of [[17, 20], [30, 20], [17, 38], [30, 38]]) dot(g, C.gold[2], x, y, 3, 3);
+  });
+  const cape = icon(g => {
+    shirt(g, 'M16 13 L32 13 Q40 20 45 43 Q24 49 3 43 Q8 20 16 13 Z', C.straw);
+    body(g, P('M14 14 Q12 2 24 2 Q36 2 34 14 Q24 22 14 14 Z'), C.gold, 3);
+    cel(g, oval(24, 11, 5.4, 5), [OUT], 0, 0);
+    line(g, C.straw[1], 2, [24, 20], [24, 44]);
+    for (const y of [26, 33, 40]) dot(g, OUT, 27, y, 3, 3);
+  });
+  const bibs = icon(g => {
+    for (const [a, b] of [[[14, 4], [17, 20]], [[34, 4], [31, 20]]]) strap(g, C.navy[0], 4, a, b);
+    shirt(g, 'M15 18 L33 18 L33 26 L37 26 L40 45 L27 45 L24 33 L21 45 L8 45 L11 26 L15 26 Z', C.navy);
+    for (const x of [18, 30]) dot(g, C.gold[2], x - 2, 19, 3, 3);
+    body(g, poly([[18, 23], [30, 23], [29, 29], [19, 29]]), C.navy, 1.6);
+  });
+  const mound = (g, c) => body(g, P('M4 42 Q8 26 18 24 Q22 14 30 19 Q40 22 44 42 Q24 46 4 42 Z'), c, 6);
+
   const icons = {
+    hoe1: hoe, shovel1: spade, shovel2: digger, bag1: sack, bag3: rucksack, coat1: parka, armor1: vest, raincoat1: cape, overalls1: bibs,
+    dirt: icon(g => {
+      mound(g, ['#a06a40', '#6e4526', '#c2915c']);
+      for (const [x, y, r] of [[15, 34, 3], [31, 30, 2.4], [27, 38, 2], [36, 37, 2.6]]) cel(g, oval(x, y, r), C.stone, 1, 1.4);
+    }),
+    compost: icon(g => {
+      mound(g, ['#5f3d25', '#3d2616', '#7d5434']);
+      body(g, P('M14 27 Q6 18 10 9 Q20 13 20 25 Z'), C.leaf2, 3);
+      body(g, P('M28 22 Q34 6 44 8 Q44 20 31 25 Z'), C.leaf, 3);
+      for (const [x, y] of [[20, 33], [33, 36]]) body(g, oval(x, y, 4), C.red, 2);
+    }),
+    kit: icon(g => { // 소지품: 나무 상자 (가방은 만들기 전에 없다)
+      body(g, poly([[6, 19], [42, 19], [40, 43], [8, 43]]), C.wood, 5);
+      body(g, poly([[4, 11], [44, 11], [42, 20], [6, 20]]), C.plank, 3);
+      for (const x of [15, 33]) strap(g, C.metal[0], 3, [x, 12], [x, 42]);
+      body(g, poly([[20, 17], [28, 17], [28, 27], [20, 27]]), C.gold, 1.6);
+      for (const y of [31, 37]) line(g, C.wood[1], 2, [18, y], [30, y]);
+    }),
     heart: icon(g => { body(g, P('M24 43 C11 33 4 26 4 17 C4 9 10 5 15.5 5 C19.5 5 22.5 8 24 12 C25.5 8 28.5 5 32.5 5 C38 5 44 9 44 17 C44 26 37 33 24 43 Z'), C.red, 6); glint(g, 13, 14, 4.4, 2.8); }),
     hunger: icon(g => {
       strap(g, C.bone[0], 4.6, [11, 37], [22, 26]);
@@ -181,7 +260,7 @@
       strap(g, C.steel[0], 2.6, [24, 17], [24, 33]);
       body(g, oval(24, 25, 4.4, 3.4), C.steel, 1.4);
     }),
-    bag: icon(g => {
+    bag2: icon(g => {
       body(g, P('M17 13 Q17 4 24 4 Q31 4 31 13 L27 13 Q27 8 24 8 Q21 8 21 13 Z'), C.leather, 1.6);
       body(g, P('M9 17 Q11 11 24 11 Q37 11 39 17 L42 39 Q42 44 36 44 L12 44 Q6 44 6 39 Z'), C.pack, 6);
       body(g, P('M10 17 Q24 8 38 17 L38 25 Q24 31 10 25 Z'), C.leather, 3);

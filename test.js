@@ -5,7 +5,7 @@ const RE = require('./js/game.js');
 const { TILE, MAP, WATER } = RE;
 
 const step = (s, sec) => { for (let i = 0; i < sec * 20 && !s.over; i++) { s.popups.length = 0; RE.update(s, 0.05); } };
-const rich = s => { for (const k in s.inv) s.inv[k] = 99; };
+const rich = s => { for (const k in s.inv) s.inv[k] = 99; s.tools.bag = 3; }; // 99개를 담으려면 큰 배낭
 const at = (s, tx, ty) => { s.player.x = tx * TILE + 8; s.player.y = ty * TILE + 8; };
 const tools = (s, n = 1) => Object.assign(s.tools, { axe: n, pick: n, sword: n, hammer: 1, rod: 1 });
 // 주변 5×5 를 평지로 만든다
@@ -764,6 +764,155 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.strictEqual(s.fx[0].text.length, RE.CHAT_MAX);
   RE.part(s);
   assert.strictEqual(RE.command(s, 0, 'chat', '혼잣말'), false);
+}
+
+// 가방: 재료마다 한도. 가득 차면 캐지 않고 남겨 두고, 이미 가진 것은 줄이지 않는다
+{
+  const s = RE.create(3);
+  assert.strictEqual(RE.cap(s), 15);
+  tools(s, 1);
+  const [a, b] = s.nodes.filter(n => n.type === 'tree' && !n.gone);
+  s.inv.wood = 14;
+  Object.assign(s.player, { x: a.x, y: a.y + 14 });
+  RE.interact(s, { kind: 'node', ref: a });
+  step(s, 4);
+  assert.strictEqual(s.inv.wood, 15, '한도까지만 담는다');
+  Object.assign(s.player, { x: b.x, y: b.y + 14 });
+  RE.interact(s, { kind: 'node', ref: b });
+  assert.strictEqual(s.action, null, '가득 차면 캐지 않는다');
+  assert.ok(!b.gone);
+  Object.assign(s.inv, { grass: 9, rope: 2 });
+  assert.ok(RE.craft(s, 'bag1'), '작업대 없이 천 가방');
+  assert.strictEqual(RE.cap(s), 40);
+  RE.interact(s, { kind: 'node', ref: b });
+  assert.ok(s.action, '가방을 메면 다시 캔다');
+  s.inv.stone = 99;
+  s.tools.bag = 0;
+  assert.ok(!RE.craft(s, 'axe1') && s.inv.stone === 99, '넘친 재료는 그대로');
+  s.tools.bag = 0;
+  Object.assign(s.inv, { grass: 4, berry: 2, compost: 15 });
+  assert.strictEqual(RE.craft(s, 'compost'), false, '가득 찬 물건은 못 만든다');
+  s.inv.compost = 0;
+  assert.ok(RE.craft(s, 'compost'));
+  assert.strictEqual(s.inv.compost, 1);
+}
+
+// 손에 들기: 가진 도구만 들고, 싸움은 든 것으로
+{
+  const s = RE.create(3);
+  assert.strictEqual(RE.command(s, 0, 'equip', 'hoe'), false, '없는 도구는 못 든다');
+  assert.strictEqual(RE.command(s, 0, 'equip', 'bag'), false, '가방은 손에 드는 것이 아니다');
+  tools(s, 1);
+  assert.strictEqual(RE.attackPower(s), 3, '자동은 더 센 검');
+  assert.ok(RE.command(s, 0, 'equip', 'axe'));
+  assert.strictEqual(RE.attackPower(s), 2);
+  assert.ok(RE.command(s, 0, 'equip', ''));
+  assert.strictEqual(RE.attackPower(s), 3);
+  assert.strictEqual(RE.command(s, 0, 'wear', 'coat'), undefined);
+  assert.strictEqual(s.wear, '', '안 만든 옷은 못 입는다');
+  s.tools.coat = 1;
+  RE.command(s, 0, 'wear', 'coat');
+  assert.strictEqual(s.wear, 'coat');
+}
+
+// 옷: 방한복은 밤에 덜 춥고, 만들면 바로 입는다
+{
+  const cold = wear => {
+    const s = RE.create(3);
+    clearing(s);
+    s.t = 200;
+    s.wear = wear;
+    step(s, 20);
+    return s.temp;
+  };
+  assert.ok(cold('coat') > cold(''), '방한복');
+  const s = RE.create(3);
+  rich(s);
+  clearing(s);
+  s.tools.hammer = 1;
+  assert.ok(RE.place(s, 'bench', 65, 64));
+  assert.ok(RE.craft(s, 'raincoat'));
+  assert.strictEqual(s.wear, 'raincoat');
+}
+
+// 개간·흙 푸기·강 메우기, 저장과 협동
+{
+  const s = RE.create(3);
+  clearing(s, 64, 64, 6);
+  const k = (tx, ty) => ty * MAP + tx;
+  s.water[k(68, 64)] = WATER;
+  s.tools.hoe = 1;
+  s.face = [1, 0];
+  assert.strictEqual(RE.groundCheck(s, 'till', 65, 64), '괭이를 들어야 한다');
+  RE.command(s, 0, 'equip', 'hoe');
+  assert.ok(/퇴비/.test(RE.groundCheck(s, 'till', 65, 64)));
+  s.inv.compost = 1;
+  assert.strictEqual(RE.nearby(s).kind, 'till');
+  RE.interact(s);
+  step(s, 2.5);
+  assert.deepStrictEqual([s.soil[k(65, 64)], s.inv.compost], [1, 0]);
+  s.inv.compost = 1;
+  assert.strictEqual(RE.groundCheck(s, 'till', 65, 64), '이미 비옥한 땅이다');
+  s.water[k(68, 64)] = 0;
+  assert.ok(/물에서/.test(RE.groundCheck(s, 'till', 64, 66)), '물이 멀면 못 한다');
+  assert.strictEqual(JSON.stringify(RE.pack(s, { kind: 'till', tx: 65, ty: 64 })), '{"kind":"till","tx":65,"ty":64}');
+
+  // 비옥한 땅의 밭은 두 배 빨리 자란다
+  rich(s);
+  s.tools.hammer = 1;
+  assert.ok(RE.place(s, 'farm', 65, 64) && RE.place(s, 'farm', 65, 66));
+  s.biome[k(65, 66)] = s.biome[k(65, 64)];
+  step(s, 5);
+  const [rich1, plain] = [65, 66].map((_, i) => s.builds.find(b => b.tx === 65 && b.ty === (i ? 66 : 64)));
+  assert.ok(Math.abs(rich1.grow - plain.grow * 2) < 0.01, `두 배: ${rich1.grow} / ${plain.grow}`);
+
+  // 바위산에서 흙을 푸고, 굴착기는 더 많이 푼다
+  s.inv.dirt = 0;
+  s.biome[k(63, 64)] = 2;
+  s.tools.shovel = 1;
+  RE.command(s, 0, 'equip', 'shovel');
+  s.face = [-1, 0];
+  assert.strictEqual(RE.nearby(s).kind, 'dig');
+  RE.interact(s);
+  step(s, 2.5);
+  assert.strictEqual(s.inv.dirt, 2);
+  s.tools.shovel = 2;
+  RE.interact(s, { kind: 'dig', tx: 63, ty: 64 });
+  step(s, 1.5);
+  assert.strictEqual(s.inv.dirt, 10, '굴착기');
+
+  // 원래 강이던 칸을 메운다
+  const wet = s.water.findIndex((v, i) => v === WATER && i % MAP > 1 && i > MAP * 2 && !s.water[i - 1]);
+  const wx = wet % MAP, wy = (wet / MAP) | 0;
+  at(s, wx - 1, wy);
+  s.face = [1, 0];
+  s.inv.dirt = 4;
+  assert.ok(/흙 5/.test(RE.groundCheck(s, 'fill', wx, wy)));
+  s.inv.dirt = 7;
+  RE.interact(s, { kind: 'fill', tx: wx, ty: wy });
+  step(s, 1.5);
+  assert.deepStrictEqual([s.water[wet], s.filled[wet], s.inv.dirt], [0, 1, 2]);
+
+  const copy = RE.load(RE.save(s));
+  assert.deepStrictEqual([copy.water[wet], copy.soil[k(65, 64)], copy.held, copy.tools.shovel], [0, 1, 'shovel', 2]);
+
+  // 예전 저장에는 새 항목이 없다
+  const d = JSON.parse(RE.save(s));
+  for (const key of ['soil', 'filled', 'held', 'wear']) delete d[key];
+  delete d.tools.bag;
+  delete d.inv.dirt;
+  const old = RE.load(JSON.stringify(d));
+  assert.deepStrictEqual([old.tools.bag, old.inv.dirt, old.held, old.wear, old.soil[k(65, 64)]], [0, 0, '', '', 0]);
+
+  // 손님 화면: 땅은 같이 바뀌고, 든 것과 옷은 사람마다
+  RE.join(s, 4);
+  s.wear = 'coat';
+  const guest = RE.create(s.seed);
+  RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
+  assert.deepStrictEqual([guest.water[wet], guest.filled[wet], guest.soil[k(65, 64)]], [0, 1, 1]);
+  assert.deepStrictEqual([guest.held, guest.wear, guest.mate.held, guest.mate.wear], ['', '', 'shovel', 'coat']);
+  assert.ok(RE.command(s, 1, 'equip', 'hoe'));
+  assert.deepStrictEqual([s.held, s.mate.held], ['shovel', 'hoe']);
 }
 
 console.log('OK: 모든 규칙 검사 통과');

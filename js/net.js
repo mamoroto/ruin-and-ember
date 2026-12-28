@@ -5,7 +5,7 @@ const Net = (() => {
   const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
   const PREFIX = 'ruin-ember-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
-  const PROTO = 3, SILENT = 12000; // 이만큼 소식이 없으면 끊긴 것으로 본다
+  const PROTO = 4, SILENT = 12000; // 이만큼 소식이 없으면 끊긴 것으로 본다
   let peer = null, conn = null, role = null, code = '', on = {}, drop = () => {};
   let mate = { x: 0, y: 0, held: false }, outfit = 3, world = null, sent = {}, queue = [], wait = 0, heard = 0, state = null, last = '', again = 0;
 

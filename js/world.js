@@ -542,6 +542,15 @@
     axe: (g, c) => { haft(g, 10); cel(g, P('M25 9 Q38 6 40 4 Q45 17 40 28 Q36 22 25 21 Z'), c, 3, 1.8); },
     pick: (g, c) => { haft(g, 12); cel(g, P('M6 20 Q12 8 24 8 Q36 8 42 20 Q33 15 24 15 Q15 15 6 20 Z'), c, 2.4, 1.8); },
     sword: (g, c) => { haft(g, 34); cel(g, poly([[20, 34], [20, 10], [24, 3], [28, 10], [28, 34]]), c, 2.4, 1.6); strap(g, C.gold[0], 2.6, [17, 35], [31, 35]); },
+    hoe: g => { haft(g, 9); cel(g, P('M21 8 L38 9 Q42 14 40 22 L34 20 L33 14 L21 14 Z'), C.metal, 2.4, 1.8); },
+    shovel: g => { haft(g, 18); cel(g, P('M17 18 L17 9 Q24 -2 31 9 L31 18 Q24 21 17 18 Z'), C.metal, 2.6, 1.8); },
+    rod: g => { strap(g, C.plank[0], 2, [24, 52], [24, 2]); line(g, '#f6f1df', 1.2, [24, 3], [30, 20]); cel(g, oval(27, 40, 3, 3), C.metal, 1.4, 1.3); },
+  };
+  // 걷거나 서 있을 때 손에 든 모습: 손 = (0, 0)
+  const inHand = (tool, tier) => g => {
+    g.scale(0.8, 0.8);
+    g.translate(-24, -46);
+    TOOLS[tool](g, METALS[tier] || C.metal);
   };
   function limb(g, L, [s, e, h]) { // 어깨 → 팔꿈치 → 손
     const coat = C[L.coat], turn = Math.atan2(h[1] - e[1], h[0] - e[0]) + Math.PI / 2;
@@ -554,11 +563,11 @@
     cel(g, oval(...h, 4.2, 4.2), C.glove, 1.6);
   }
   const arms = new Map();
-  function armFrame(look, up, name, tool, tier, step) {
-    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step}`;
+  function armFrame(look, up, name, tool, tier, step, wear = '') {
+    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step} ${wear}`;
     let f = arms.get(key);
     if (f) return f;
-    const L = HD.LOOKS[look], pose = Pose.pose(name, up, step / Pose.STEPS);
+    const L = HD.dress(HD.LOOKS[look], wear), pose = Pose.pose(name, up, step / Pose.STEPS);
     const draw = fn => sprite(128, 112, 64, 104, g => { g.translate(64, 104); fn(g); });
     f = {
       pose,
@@ -854,11 +863,51 @@
   }
 
   // ── 사람: 그림만 뽑아 두고, 얼굴은 따로 오려 둔다 ──
-  const player = HD.LOOKS.map(look => {
-    const h = HD.hero(look);
+  const hero = (look, o) => {
+    const h = HD.hero(HD.LOOKS[look], o);
     for (const v of [h.front, h.back]) Object.assign(v, { walk: v.walk.map(f => f.img), idle: v.idle.map(f => f.img), blink: v.blink.img, work: v.work.img, bare: v.bare.img });
     return h;
-  });
+  };
+  const player = HD.LOOKS.map((_, i) => hero(i)); // 가방도 옷도 없는 기본 모습
+  // 옷·가방·손에 든 것이 다른 모습은 처음 쓸 때 만든다
+  const dolls = new Map();
+  function doll(look, wear = '', bag = 0, tool = '', tier = 0) {
+    if (!wear && !bag && !tool) return player[look];
+    const key = `${look} ${wear} ${bag} ${tool} ${tier}`;
+    let d = dolls.get(key);
+    if (!d) dolls.set(key, d = hero(look, { wear, bag, hold: tool && inHand(tool, tier) }));
+    return d;
+  }
+
+  // ── 고친 땅: 마름모 한 칸(64×32) 위에 덧그린다 ──
+  const diamond = poly([[32, 0], [64, 16], [32, 32], [0, 16]]);
+  const patch = draw => sprite(64, 32, 32, 16, g => { g.clip(diamond); draw(g); }, false).img;
+  const soilTile = [0, 1].map(v => patch(g => { // 개간한 비옥한 땅: 검은 흙 이랑
+    cel(g, diamond, ['#5b3a24'], 0, 0);
+    for (let k = -3; k <= 3; k++) {
+      const x = 32 + k * 9, y = 16 - k * 4.5;
+      line(g, '#3d2616', 3.4, [x - 18, y - 9], [x + 18, y + 9]);
+      line(g, '#7d5434', 1.4, [x - 18, y - 12], [x + 18, y + 6]);
+    }
+    for (let i = 0; i < 9; i++) dot(g, '#9a7048', 10 + rnd(i, v, 71) * 44, 6 + rnd(i, v, 72) * 20, 2, 2);
+  }));
+  const fillTile = [0, 1].map(v => patch(g => { // 흙으로 메운 땅: 다진 흙과 자갈
+    cel(g, diamond, ['#a67648'], 0, 0);
+    for (let i = 0; i < 22; i++) {
+      const x = 4 + rnd(i, v, 73) * 56, y = 2 + rnd(i, v, 74) * 28;
+      dot(g, rnd(i, v, 75) > 0.5 ? '#8a5c35' : '#c2955f', x, y, rnd(i, v, 76) > 0.7 ? 4 : 2, 2);
+    }
+  }));
+  // 굴착기 몸통 (오른쪽을 본 모습, 발바닥 36,58). 팔과 바가지는 화면에서 따로 긋는다
+  const digger = sprite(72, 64, 36, 58, g => {
+    cel(g, P('M8 46 Q8 40 16 40 L56 40 Q64 40 64 48 Q64 58 54 58 L18 58 Q8 58 8 46 Z'), C.coal, 3, 2);
+    for (const x of [18, 32, 46, 56]) cel(g, oval(x, 50, 5, 5), C.metal, 1.6, 1.3);
+    cel(g, P('M10 26 Q10 20 16 20 L30 20 L30 40 L10 40 Z'), C.gold, 3, 1.8);
+    cel(g, P('M30 8 Q30 5 34 5 L52 5 Q56 5 56 10 L58 40 L30 40 Z'), C.gold, 3, 1.8);
+    cel(g, poly([[34, 10], [52, 10], [53, 29], [34, 29]]), C.glass, 2.4, 1.6);
+    line(g, C.gold[1], 2, [12, 30], [28, 30]);
+    strap(g, C.metal[0], 3, [16, 20], [16, 12]);
+  }).img;
   const faces = player.map(h => {
     const c = make(40, 40);
     c.getContext('2d').drawImage(h.front.idle[0], -13, 4);
@@ -878,6 +927,6 @@
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces,
+    place, tank, fixtures: { pump, barrel, hearth }, mobs, armFrame, build, room, drips, player, faces, doll, soilTile, fillTile, digger,
   });
 })();

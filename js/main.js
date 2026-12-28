@@ -232,6 +232,10 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyC') UI.open('craft');
   else if (e.code === 'KeyI') UI.open('bag');
   else if (e.code === 'KeyB') UI.setBuild(!UI.mode.build);
+  else if (!UI.mode.build && /^Digit[1-7]$/.test(e.code)) { // 도구 들기, 다시 누르면 자동
+    const k = RE.HAND[Number(e.code.slice(5)) - 1];
+    if (!e.repeat && s.tools[k]) cmd('equip', s.held === k ? '' : k);
+  }
   else if (e.code === 'KeyF') cmd('eat');
   else if (e.code === 'KeyR') cmd('repair');
   else if (e.code === 'KeyQ') cmd('ping');
@@ -286,6 +290,11 @@ function pick(x, y) {
     .sort((a, b) => b.x + b.y - a.x - a.y)[0];
   if (node) return { kind: 'node', ref: node };
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
+  if (s.water[ty * RE.MAP + tx] && s.held === 'shovel' && s.hydration >= 35 && !RE.groundCheck(s, 'fill', tx, ty) && explored(x, y)) return { kind: 'fill', tx, ty };
+  if (explored(x, y)) { // 괭이·삽을 든 채 빈 땅을 누르면 그 칸에서 일한다
+    const kind = ['till', 'dig'].find(k => !RE.groundCheck(s, k, tx, ty));
+    if (kind) return { kind, tx, ty };
+  }
   if (s.water[ty * RE.MAP + tx] === RE.WATER && !s.grid.has(ty * RE.MAP + tx) && explored(x, y)) {
     if (s.hydration < (s.tools.rod ? 60 : 95)) return { kind: 'drink', tx, ty };
     if (s.tools.rod) return { kind: 'cast', tx, ty };
@@ -299,7 +308,7 @@ function spot(tg) {
     case 'enter': return RE.doorOut(s, tg.where);
     case 'exit': return RE.doorIn(s);
     case 'site': return { x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 };
-    case 'cast': case 'drink': return cell(tg.tx, tg.ty);
+    case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return cell(tg.tx, tg.ty);
     case 'tap': case 'hearth': return { x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 };
     case 'revive': return s.mate.player;
     default: return tg.ref.tx === undefined ? tg.ref : cell(tg.ref.tx, tg.ref.ty);

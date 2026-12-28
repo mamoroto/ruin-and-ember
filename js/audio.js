@@ -145,6 +145,9 @@ const SFX = (() => {
     rock: () => { noise(0.05, { freq: 3200, vol: 0.3 }); tone(520, 0.06, { vol: 0.05, to: 300 }); },
     bush: () => noise(0.12, { freq: 2200, vol: 0.12 }),
     debris: () => { noise(0.1, { freq: 900, vol: 0.2 }); tone(140, 0.08, { to: 100 }); },
+    dirt: () => { noise(0.11, { freq: 650, q: 0.8, vol: 0.3 }); tone(130, 0.07, { type: 'triangle', vol: 0.16, to: 80 }); }, // 흙에 꽂는 소리
+    till: () => { noise(0.2, { freq: 900, to: 400, vol: 0.2 }); jingle([392, 523], 0.09, { type: 'triangle', vol: 0.1 }); },
+    fill: () => { noise(0.22, { freq: 500, vol: 0.34 }); tone(100, 0.18, { type: 'triangle', vol: 0.22, to: 55 }); },
     build: () => { // 뚝-딱
       tone(220, 0.07, { type: 'triangle', vol: 0.3, to: 110 });
       noise(0.05, { freq: 1500, vol: 0.2 });

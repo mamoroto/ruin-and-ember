@@ -31,6 +31,7 @@ const RE = (() => {
     wood: '목재', stone: '돌', grass: '풀', iron: '철 조각', berry: '열매', fish: '생선',
     hide: '가죽', hardwood: '단단한 목재', rope: '밧줄', ingot: '철괴', steel: '강철괴',
     page: '설계도 조각', cooked: '열매구이', grilled: '생선구이', stew: '생선 스튜', bandage: '붕대',
+    compost: '퇴비', dirt: '흙',
   };
   const TOOLS = {
     axe: ['', '돌도끼', '철도끼', '강철도끼'],
@@ -38,7 +39,19 @@ const RE = (() => {
     sword: ['', '돌창', '철검', '강철검'],
     hammer: ['', '망치'],
     rod: ['', '낚싯대', '철 낚싯대'],
+    hoe: ['', '괭이'],
+    shovel: ['', '삽', '굴착기'],
+    bag: ['', '천 가방', '가죽 배낭', '큰 배낭'],
+    coat: ['', '방한복'],
+    armor: ['', '가죽 갑옷'],
+    raincoat: ['', '우비'],
+    overalls: ['', '작업복'],
   };
+  const HAND = ['axe', 'pick', 'sword', 'hammer', 'rod', 'hoe', 'shovel']; // 손에 들 수 있는 것
+  const CLOTHES = ['coat', 'armor', 'raincoat', 'overalls'];
+  const CAPS = [15, 40, 80, 150]; // 가방 단계마다 재료 한 가지를 담는 한도
+  const FILL = { [WATER]: 5, [FORD]: 3 }; // 물 한 칸을 메우는 흙
+  const NEAR_WATER = 6; // 개간하려면 이 칸 안에 물이 있어야 한다
   // study = 작업대 연구 비용 (없으면 처음부터 아는 제작법), pages = 필요한 설계도 조각
   const RECIPES = {
     axe1: { tool: ['axe', 1], cost: { wood: 3, stone: 3 } },
@@ -46,6 +59,8 @@ const RE = (() => {
     hammer: { tool: ['hammer', 1], cost: { wood: 4, stone: 2 } },
     sword1: { tool: ['sword', 1], cost: { wood: 4, stone: 2, rope: 1 }, station: 'bench', study: { wood: 4, stone: 2 } },
     rod1: { tool: ['rod', 1], cost: { wood: 3, rope: 2 }, station: 'bench', study: { wood: 3, grass: 4 } },
+    hoe: { tool: ['hoe', 1], cost: { wood: 4, stone: 3, rope: 1 }, station: 'bench' },
+    shovel1: { tool: ['shovel', 1], cost: { wood: 4, stone: 4 }, station: 'bench' },
     axe2: { tool: ['axe', 2], cost: { ingot: 3, wood: 3, rope: 1 }, station: 'bench', study: { ingot: 1, wood: 4 } },
     pick2: { tool: ['pick', 2], cost: { ingot: 3, wood: 3, rope: 1 }, station: 'bench', study: { ingot: 1, wood: 4 } },
     sword2: { tool: ['sword', 2], cost: { ingot: 3, hide: 1, wood: 2 }, station: 'bench', study: { ingot: 2 } },
@@ -57,11 +72,20 @@ const RE = (() => {
     bandage: { name: '붕대', cat: 'mat', cost: { grass: 4 }, give: 'bandage' },
     ingot: { name: '철괴', cat: 'mat', cost: { iron: 2, wood: 1 }, give: 'ingot', station: 'furnace' },
     steel: { name: '강철괴', cat: 'mat', cost: { ingot: 2, hardwood: 1 }, give: 'steel', station: 'furnace', study: { ingot: 3 } },
+    shovel2: { tool: ['shovel', 2], cost: { steel: 2, ingot: 4, hardwood: 4, rope: 3 }, station: 'bench', study: { steel: 1 }, pages: 2 },
+    bag1: { tool: ['bag', 1], cost: { grass: 9, rope: 2 } },
+    bag2: { tool: ['bag', 2], cost: { hide: 4, rope: 3, wood: 4 }, station: 'bench', study: { hide: 2 } },
+    bag3: { tool: ['bag', 3], cost: { hide: 8, ingot: 3, rope: 5 }, station: 'bench', study: { ingot: 1, hide: 3 } },
+    coat: { tool: ['coat', 1], cost: { hide: 4, grass: 6, rope: 2 }, station: 'bench' },
+    armor: { tool: ['armor', 1], cost: { hide: 6, ingot: 2, rope: 2 }, station: 'bench', study: { hide: 2, ingot: 1 } },
+    raincoat: { tool: ['raincoat', 1], cost: { grass: 12, rope: 3 }, station: 'bench' },
+    overalls: { tool: ['overalls', 1], cost: { grass: 8, rope: 2, wood: 2 }, station: 'bench' },
+    compost: { name: '퇴비', cat: 'mat', cost: { grass: 4, berry: 2 }, give: 'compost' },
     cooked: { name: '열매구이', cat: 'food', cost: { berry: 3 }, give: 'cooked', station: 'fire' },
     grilled: { name: '생선구이', cat: 'food', cost: { fish: 1 }, give: 'grilled', station: 'fire' },
     stew: { name: '생선 스튜', cat: 'food', cost: { fish: 1, berry: 2, grass: 1 }, give: 'stew', station: 'fire', study: { fish: 3 } },
   };
-  for (const r of Object.values(RECIPES)) if (r.tool) Object.assign(r, { name: TOOLS[r.tool[0]][r.tool[1]], cat: 'tool' });
+  for (const r of Object.values(RECIPES)) if (r.tool) Object.assign(r, { name: TOOLS[r.tool[0]][r.tool[1]], cat: r.tool[0] === 'bag' || CLOTHES.includes(r.tool[0]) ? 'wear' : 'tool' });
 
   // out = 야외, in = 실내, cozy = 아늑함, floor = 바닥에 깔려 겹칠 수 있음
   const BUILDS = {
@@ -170,15 +194,29 @@ const RE = (() => {
   const has = (s, cost) => Object.entries(cost).every(([k, n]) => s.inv[k] >= n);
   const pay = (s, cost) => { for (const [k, n] of Object.entries(cost)) s.inv[k] -= n; };
   const costText = cost => Object.entries(cost).map(([k, n]) => `${ITEMS[k]} ${n}`).join(' · ');
-  const gain = (s, items, at = s.player) => {
-    for (const [k, n] of Object.entries(items)) s.inv[k] += n;
-    emit(s, 'gain', { text: Object.entries(items).map(([k, n]) => `+${n} ${ITEMS[k]}`).join('  '), x: at.x, y: at.y });
+  const cap = s => CAPS[s.tools.bag] || CAPS[0];
+  const full = (s, k) => k !== 'page' && s.inv[k] >= cap(s); // 설계도 조각은 한도가 없다
+  const fullText = (s, k) => `${ITEMS[k]} ${s.inv[k]}/${cap(s)} · ${s.tools.bag < CAPS.length - 1 ? '가방을 만들면 더 담는다' : '더 담을 수 없다'}`;
+  // free = 보물·돌려받기처럼 한 번뿐인 것은 한도를 넘겨서라도 받는다. 이미 넘친 것은 줄이지 않는다
+  const gain = (s, items, at = s.player, free = false) => {
+    const got = [];
+    for (const [k, n] of Object.entries(items)) {
+      const take = free || k === 'page' ? n : Math.max(0, Math.min(n, cap(s) - s.inv[k]));
+      s.inv[k] += take;
+      if (take) got.push(`+${take} ${ITEMS[k]}`);
+      if (take < n) toast(s, fullText(s, k));
+    }
+    if (got.length) emit(s, 'gain', { text: got.join('  '), x: at.x, y: at.y });
   };
+  // 손에 든 것이 없으면(자동) 가진 것 가운데 더 센 무기
+  const power = (tools, kind) => ({ sword: [0, 3, 5, 8][tools.sword], axe: tools.axe && tools.axe + 1, pick: tools.pick, hammer: tools.hammer && 2 }[kind] || 1);
+  const weapon = (tools, held) => (held && tools[held] ? held
+    : tools.sword && power(tools, 'sword') >= power(tools, 'axe') ? 'sword' : tools.axe ? 'axe' : '');
 
   // ── 두 사람 ───────────────────────────────────────────
   // 규칙은 "지금 움직이는 사람" 하나만 본다. 다른 사람의 몫은 s.mate 에 두고 차례마다 맞바꾼다.
   const OWN = ['player', 'hp', 'food', 'temp', 'face', 'inside', 'out', 'action', 'goal', 'fishing',
-    'atkCd', 'swing', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'down', 'hydration', 'bleed'];
+    'atkCd', 'swing', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed'];
   function as(s, who, fn) {
     if (who && !s.mate) return;
     const turn = s.turn, world = s.world;
@@ -200,7 +238,7 @@ const RE = (() => {
     s.mate = {
       player: { x: at.x + 12, y: at.y, walk: 0 }, hp: maxHp(s), food: 100, temp: 100, hydration: 100, bleed: 0, face: [0, 1], inside: null, out: null,
       action: null, goal: null, fishing: null, atkCd: 0, swing: 0, dash: null, dodgeCd: 0, safe: 3, combo: 0, comboT: 0,
-      outfit: outfitOk(outfit) ? outfit : 3, down: 0,
+      outfit: outfitOk(outfit) ? outfit : 3, held: '', wear: '', down: 0,
     };
   }
   function part(s) {
@@ -262,7 +300,7 @@ const RE = (() => {
     const s = {
       seed: seed >>> 0, map, rs: (seed ^ 0x9e3779b9) >>> 0, t: 0, paused: false, hp: 100, food: 100, temp: 100, hydration: 100, bleed: 0,
       inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])),
-      tools: { axe: 0, pick: 0, sword: 0, hammer: 0, rod: 0 },
+      tools: Object.fromEntries(Object.keys(TOOLS).map(k => [k, 0])),
       learned: {},
       player: { x: mid, y: mid, walk: 0 }, face: [0, 1],
       cabin: { ...site(angle, 15, 48), stage: 1, hp: 0, level: 1, items: [], floor: 0, wallc: 0 },
@@ -276,7 +314,8 @@ const RE = (() => {
       dash: null, dodgeCd: 0, safe: 0, combo: 0, comboT: 0, crate: null, crateDay: 0,
       bag: [], events: 0,
       stats: { kills: 0, fish: 0, fences: 0, ingots: 0, hardwood: 0, crafted: 0, crates: 0 },
-      step: 0, won: false, outfit: 0,
+      step: 0, won: false, outfit: 0, held: '', wear: '',
+      soil: new Uint8Array(MAP * MAP), filled: new Uint8Array(MAP * MAP), // 개간한 칸, 흙으로 메운 칸
       popups: [], fx: [], over: null,
       mate: null, turn: 0, world: false, down: 0, ping: null,
     };
@@ -370,7 +409,7 @@ const RE = (() => {
 
   const vacant = (s, tx, ty) => { // 자원이 설 수 있는 땅
     const p = cell(tx, ty);
-    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[key(tx, ty)]
+    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[key(tx, ty)] && !s.soil[key(tx, ty)]
       && Math.hypot(p.x - SIZE / 2, p.y - SIZE / 2) > 36 && rectDist(p, s.cabin) > 28 && rectDist(p, s.bunker) > 28;
   };
   const canSeed = (s, tx, ty) => !s.at.has(key(tx, ty)) && vacant(s, tx, ty);
@@ -446,7 +485,7 @@ const RE = (() => {
     for (const b of [...s.builds]) {
       const d = BUILDS[b.type];
       if (!d.every || b.stock >= d.max) continue;
-      b.grow += dt * (s.biome[key(b.tx, b.ty)] === d.likes ? 1.5 : 1);
+      b.grow += dt * (s.biome[key(b.tx, b.ty)] === d.likes ? 1.5 : 1) * (s.soil[key(b.tx, b.ty)] ? 2 : 1);
       b.half = b.grow >= d.every / 2 ? 1 : 0;
       if (b.grow < d.every) continue;
       if (d.into) {
@@ -462,9 +501,12 @@ const RE = (() => {
   }
 
   function reap(s, b) {
-    if (!b.stock) return;
-    gain(s, BUILDS[b.type].get(b.stock));
-    Object.assign(b, { stock: 0, grow: 0, half: 0 });
+    // 채석장은 담을 수 있는 만큼만 가져가고 나머지는 남는다
+    const n = b.type === 'quarry' ? Math.min(b.stock, Math.max(0, cap(s) - s.inv.stone)) : b.stock;
+    if (!n) return;
+    gain(s, BUILDS[b.type].get(n));
+    b.stock -= n;
+    if (!b.stock) Object.assign(b, { grow: 0, half: 0 });
   }
 
   function reveal(s, x, y, r) {
@@ -566,6 +608,70 @@ const RE = (() => {
   };
   const itemPos = i => cell(i.tx, i.ty);
 
+  // ── 땅 고치기: 개간·흙 푸기·메우기 ──
+  const ahead = s => { const p = s.player, [fx, fy] = s.face; return { tx: ((p.x + fx * 14) / TILE) | 0, ty: ((p.y + fy * 14) / TILE) | 0 }; };
+  const clearGround = (s, tx, ty) => { // 아무것도 없는 맨땅
+    const k = key(tx, ty), n = s.at.get(k), c = cell(tx, ty);
+    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[k] && !s.grid.has(k) && (!n || n.gone < 0)
+      && ![s.cabin, s.bunker].some(r => rectDist(c, r) < 10);
+  };
+  const nearWater = (s, tx, ty) => {
+    for (let dy = -NEAR_WATER; dy <= NEAR_WATER; dy++) {
+      for (let dx = -NEAR_WATER; dx <= NEAR_WATER; dx++) {
+        if (Math.hypot(dx, dy) <= NEAR_WATER && tx + dx >= 0 && tx + dx < MAP && s.water[key(tx + dx, ty + dy)]) return true;
+      }
+    }
+    return false;
+  };
+  // 못 하는 까닭 (할 수 있으면 null)
+  function groundCheck(s, kind, tx, ty) {
+    const k = key(tx, ty);
+    if (kind === 'fill') {
+      if (!s.tools.shovel || s.held !== 'shovel') return '삽을 들어야 한다';
+      if (!s.water[k] || tx < 1 || ty < 1 || tx > MAP - 2 || ty > MAP - 2) return '메울 물이 없다';
+      if (s.grid.has(k)) return '다리를 먼저 빼자';
+      if (s.inv.dirt < FILL[s.water[k]]) return `흙 ${FILL[s.water[k]]} 필요. 바위산 땅에서 삽으로 푼다`;
+      return null;
+    }
+    if (!clearGround(s, tx, ty)) return '빈 땅에서만 할 수 있다';
+    if (kind === 'dig') {
+      if (!s.tools.shovel || s.held !== 'shovel') return '삽을 들어야 한다';
+      if (s.biome[k] !== ROCKY) return '흙은 바위산 땅에서 푼다';
+      return full(s, 'dirt') ? fullText(s, 'dirt') : null;
+    }
+    if (!s.tools.hoe || s.held !== 'hoe') return '괭이를 들어야 한다';
+    if (s.soil[k]) return '이미 비옥한 땅이다';
+    if (!owned(s, s.region[k])) return '개척한 땅이 아니다. 깃발을 먼저 꽂자';
+    if (!nearWater(s, tx, ty)) return `물에서 ${NEAR_WATER}칸 안이어야 한다`;
+    return s.inv.compost ? null : '퇴비가 필요하다 (제작 C: 풀 4 · 열매 2)';
+  }
+  function groundAction(s) { // 손에 든 것으로 바라보는 칸에 할 수 있는 일
+    const { tx, ty } = ahead(s);
+    if (s.held === 'shovel' && s.tools.shovel) {
+      const w = waterBeside(s) || (s.water[key(tx, ty)] ? { tx, ty } : null);
+      if (w && s.hydration >= 35) return { kind: 'fill', ...w, label: '메우기' };
+      if (clearGround(s, tx, ty) && s.biome[key(tx, ty)] === ROCKY) return { kind: 'dig', tx, ty, label: '흙 푸기' };
+    }
+    if (s.held === 'hoe' && s.tools.hoe && clearGround(s, tx, ty) && !s.soil[key(tx, ty)]) return { kind: 'till', tx, ty, label: '개간' };
+    return null;
+  }
+  const workTime = (s, kind) => ({ till: 2, dig: s.tools.shovel > 1 ? 1.2 : 2, fill: s.tools.shovel > 1 ? 0.8 : 2 })[kind];
+  function reshape(s, kind, tx, ty) {
+    if (groundCheck(s, kind, tx, ty)) return;
+    const k = key(tx, ty), at = cell(tx, ty);
+    if (kind === 'dig') return gain(s, { dirt: s.tools.shovel > 1 ? 8 : 2 }, at);
+    if (kind === 'till') {
+      s.inv.compost--;
+      s.soil[k] = 1;
+      toast(s, '비옥한 땅이 되었다. 밭과 묘목이 두 배 빨리 자란다');
+    } else {
+      s.inv.dirt -= FILL[s.water[k]];
+      s.water[k] = 0;
+      s.filled[k] = 1;
+    }
+    emit(s, kind, at);
+  }
+
   function nearby(s) {
     const p = s.player;
     if (s.down) return null;
@@ -593,8 +699,10 @@ const RE = (() => {
     if (crop) return { kind: 'crop', ref: crop, label: BUILDS[crop.type].verb };
     const post = closest(s.builds.filter(b => b.type === 'bench' || b.type === 'furnace' || b.type === 'campfire'), p, 25, itemPos);
     if (post) return { kind: 'station', ref: post, label: '제작' };
-    const w = waterBeside(s);
-    if (w && s.hydration < (s.tools.rod ? 60 : 95)) return { kind: 'drink', ...w, label: '물 마시기' }; // 목이 마르면 낚시보다 먼저
+    const soil = groundAction(s);
+    if (soil) return soil;
+    const w = waterBeside(s), angling = s.held === 'rod' && s.tools.rod;
+    if (w && s.hydration < (angling ? 25 : s.tools.rod ? 60 : 95)) return { kind: 'drink', ...w, label: '물 마시기' }; // 목이 마르면 낚시보다 먼저
     if (w && s.tools.rod) return { kind: 'cast', ...w, label: '낚시' };
     const site = repairSite(s);
     return site ? { kind: 'site', where: site.where, ref: site.ref, label: site.name } : null; // 건축물 수리는 where 대신 ref
@@ -611,7 +719,7 @@ const RE = (() => {
       case 'exit': return dist(p, doorIn(s)) < 12;
       case 'bed': case 'station': return dist(p, itemPos(tg.ref)) < 23;
       case 'crop': return dist(p, itemPos(tg.ref)) < 22;
-      case 'cast': case 'drink': return dist(p, cell(tg.tx, tg.ty)) < 28;
+      case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return dist(p, cell(tg.tx, tg.ty)) < 28;
       case 'tap': case 'hearth': return !!fixtureAt(s);
       case 'site': { const where = tg.where; return rectDist(p, s[where]) < 14; }
       default: return true;
@@ -623,6 +731,7 @@ const RE = (() => {
     s.face = Math.abs(dx) >= Math.abs(dy) * 0.8 ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy)];
   };
 
+  const YIELD = { tree: ['wood'], oldtree: ['hardwood'], rock: ['stone'], ore: ['iron'], bush: ['berry', 'grass'], branch: ['wood'], pebble: ['stone'], reed: ['grass'] };
   function interact(s, tg = nearby(s)) {
     if (s.over || s.popups.length || !tg || s.down) return;
     if (tg.kind === 'reel') return reel(s);
@@ -642,6 +751,14 @@ const RE = (() => {
       case 'tap': if (fixtureAt(s)) drink(s, true); return;
       case 'drink': if (s.water[key(tg.tx, tg.ty)] === WATER) { faceTo(s, cell(tg.tx, tg.ty)); s.goal = null; drink(s, false); } return;
       case 'cast': return cast(s, tg.tx, tg.ty);
+      case 'till': case 'dig': case 'fill': {
+        const why = groundCheck(s, tg.kind, tg.tx, tg.ty);
+        if (why) return deny(s, why);
+        faceTo(s, cell(tg.tx, tg.ty));
+        const time = workTime(s, tg.kind);
+        s.action = { kind: tg.kind, tx: tg.tx, ty: tg.ty, left: time, total: time, tick: 0.2 };
+        return;
+      }
       case 'site': return repair(s);
       case 'fuel':
         if (s.inv.wood < 2) return;
@@ -652,6 +769,8 @@ const RE = (() => {
       case 'crop': {
         const b = tg.ref, d = BUILDS[b.type];
         if (!b.stock) return;
+        const [first] = Object.keys(d.get(b.stock));
+        if (full(s, first)) return deny(s, fullText(s, first));
         faceTo(s, itemPos(b));
         s.action = { kind: 'crop', build: b, left: d.time, total: d.time, tick: 0.2 };
         return;
@@ -662,6 +781,9 @@ const RE = (() => {
         const tier = d.tool ? s.tools[d.tool] : 0;
         faceTo(s, n);
         if (d.tool && tier < d.tier) return deny(s, `${TOOLS[d.tool][d.tier]}${d.tier > 1 ? ' 이상' : ''}가 필요하다 (제작 C)`);
+        // 가득 차 있으면 캐지 않고 남겨 둔다 (덤불은 둘 다 찼을 때만: 다시 난다)
+        const wants = YIELD[n.type];
+        if (wants && wants.every(k => full(s, k))) return deny(s, fullText(s, wants[0]));
         const time = d.tool ? d.time / (1 + 0.5 * (tier - d.tier)) : d.time;
         s.action = { kind: 'node', ref: n, left: time * (1 - (n.dug || 0)), total: time, tick: 0.2 }; // 캐다 만 만큼은 남아 있다
       }
@@ -738,17 +860,20 @@ const RE = (() => {
     const a = s.action;
     if (!a) return;
     const reviving = a.kind === 'revive';
-    const stale = a.kind === 'crop' ? !a.build.stock || !s.builds.includes(a.build) : a.ref && a.ref.gone;
+    const ground = a.tx !== undefined;
+    const stale = ground ? !!groundCheck(s, a.kind, a.tx, a.ty)
+      : a.kind === 'crop' ? !a.build.stock || !s.builds.includes(a.build) : a.ref && a.ref.gone;
     if (reviving ? !(s.mate && s.mate.down > 0 && beside(s, 26)) : stale) { s.action = null; return; } // 동료가 먼저 끝냈다
     const buddy = !reviving && s.mate && !s.mate.down && beside(s, HELP);
     const theirs = buddy && buddy.action;
     const both = !!theirs && (a.ref ? theirs.ref === a.ref : !!a.site && !!theirs.site && theirs.site.kind === a.site.kind);
-    a.left -= dt * (both ? 2 : buddy ? 1.5 : 1) * (weak(s) ? 0.7 : 1); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 두 배
+    a.left -= dt * (both ? 2 : buddy ? 1.5 : 1) * (weak(s) ? 0.7 : 1) * (!reviving && s.wear === 'overalls' ? 1.35 : 1); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 두 배
     if (a.kind === 'node') a.ref.dug = Math.max(a.ref.dug || 0, Math.min(1, 1 - a.left / a.total)); // 손을 떼도 자원에 남는다
     a.tick += dt;
     if (a.tick >= 0.35) {
       a.tick = 0;
       if (reviving) emit(s, 'heal', { x: s.mate.player.x, y: s.mate.player.y });
+      else if (ground) emit(s, 'hit', { ...cell(a.tx, a.ty), mat: a.kind === 'fill' ? 'splash' : 'dirt' });
       else {
         const at = a.ref || (a.build ? itemPos(a.build) : a.site.ref ? itemPos(a.site.ref) : { x: center(s[a.site.where]).x, y: s[a.site.where].y + s[a.site.where].h - 8 });
         emit(s, 'hit', { x: at.x, y: at.y, mat: a.ref ? a.ref.type : a.build && a.build.type === 'farm' ? 'bush' : a.build ? 'rock' : 'build' });
@@ -757,6 +882,7 @@ const RE = (() => {
     if (a.left > 0) return;
     s.action = null;
     if (reviving) standUp(s);
+    else if (ground) reshape(s, a.kind, a.tx, a.ty);
     else if (a.kind === 'node') harvest(s, a.ref, both);
     else if (a.kind === 'crop') reap(s, a.build);
     else applyRepair(s, a.site);
@@ -785,21 +911,21 @@ const RE = (() => {
     s.events++;
     if (kind === 'safe') {
       const loot = { ...[{ iron: 4 }, { ingot: 2 }, { iron: 2, stone: 4 }][(rand(s) * 3) | 0], page: 1 };
-      gain(s, loot);
+      gain(s, loot, s.player, true);
       popup(s, { art: 'treasure', title: '보물 상자 발견', body: `녹슨 자물쇠를 비틀어 열었다.\n획득: ${costText(loot)}` });
     } else if (kind === 'trap') {
       s.hp = Math.max(1, s.hp - 15);
-      gain(s, { iron: 3 });
+      gain(s, { iron: 3 }, s.player, true);
       emit(s, 'hurt');
       s.bleed = 20;
       popup(s, { art: 'trap', title: '낡은 덫', body: '발밑에서 덫이 입을 다물었다!\n체력 -15 · 피가 난다 · 철 조각 3 획득' });
     } else if (kind === 'crate') {
       const loot = { cooked: 2, rope: 2, bandage: 2 };
-      gain(s, loot);
+      gain(s, loot, s.player, true);
       popup(s, { art: 'treasure', title: '보물 상자', body: `누군가 남긴 상자다.\n획득: ${costText(loot)}` });
     } else {
       const loot = { berry: 3, ...(rand(s) < 0.6 ? { page: 1 } : {}) };
-      gain(s, loot);
+      gain(s, loot, s.player, true);
       const unknown = !s.known.cabin ? 'cabin' : !s.known.bunker ? 'bunker' : null;
       let hint = '“설계도 조각 세 장이면 강철 도구를 연구할 수 있다.”';
       if (unknown) {
@@ -813,7 +939,7 @@ const RE = (() => {
   function hiddenHatch(s) {
     s.events++;
     const loot = { page: 2, stew: 2 };
-    gain(s, loot);
+    gain(s, loot, s.player, true);
     if (!s.bunker.open) mark(s, 'bunker');
     popup(s, {
       art: 'note', title: '숨겨진 지하 해치',
@@ -835,6 +961,7 @@ const RE = (() => {
       if (s.tools[kind] < tier - 1) return { known: true, why: `${TOOLS[kind][tier - 1]} 먼저` };
     }
     if (r.station && !station(s, r.station)) return { known: true, why: `${STATION_NAME[r.station]} 곁에서` };
+    if (r.give && full(s, r.give)) return { known: true, why: '더 담을 수 없다' };
     if (!has(s, r.cost)) return { known: true, why: '재료 부족' };
     return { known: true, ok: true };
   }
@@ -857,10 +984,14 @@ const RE = (() => {
     pay(s, r.cost);
     if (r.tool) s.tools[r.tool[0]] = r.tool[1];
     else s.inv[r.give]++;
+    if (r.tool && CLOTHES.includes(r.tool[0])) s.wear = r.tool[0]; // 만든 옷은 바로 입는다
     if (id === 'ingot') s.stats.ingots++;
     s.stats.crafted++;
     emit(s, 'craft', { x: s.player.x, y: s.player.y });
-    tell(s, `${r.name} 완성`);
+    const [kind, tier] = r.tool || [];
+    tell(s, kind === 'bag' ? `${r.name} 완성 · 재료마다 ${CAPS[tier]}개까지`
+      : CLOTHES.includes(kind) ? `${r.name} 완성 · 바로 입었다`
+        : kind === 'hoe' || kind === 'shovel' ? `${r.name} 완성 · 아래 도구 칸에서 들고 E` : `${r.name} 완성`);
     return true;
   }
 
@@ -909,6 +1040,7 @@ const RE = (() => {
   // ── 낚시 ──────────────────────────────────────────────
   function cast(s, tx, ty) {
     if (!s.tools.rod || s.water[key(tx, ty)] !== WATER) return;
+    if (full(s, 'fish')) return deny(s, fullText(s, 'fish'));
     faceTo(s, cell(tx, ty));
     s.goal = null;
     s.fishing = { phase: 'wait', t: (2 + rand(s) * 4) / s.tools.rod, tx, ty };
@@ -1011,7 +1143,7 @@ const RE = (() => {
       const at = items.filter(i => i.tx === tx && i.ty === ty).sort((a, b) => !!BUILDS[a.type].floor - !!BUILDS[b.type].floor)[0];
       if (!at) return deny(s, '치울 가구가 없다');
       items.splice(items.indexOf(at), 1);
-      gain(s, BUILDS[at.type].cost); // 실내 가구는 전부 돌려받는다
+      gain(s, BUILDS[at.type].cost, s.player, true); // 실내 가구는 전부 돌려받는다
       s.hp = Math.min(s.hp, maxHp(s));
     } else {
       const b = s.grid.get(key(tx, ty));
@@ -1020,7 +1152,7 @@ const RE = (() => {
       if (b.type === 'bridge' && bodies(s).some(q => !q.inside && tileKey(q.player) === key(tx, ty))) return deny(s, '밟고 선 다리는 뺄 수 없다');
       dropBuild(s, b);
       const half = Object.fromEntries(Object.entries(BUILDS[b.type].cost).map(([k, n]) => [k, n >> 1]).filter(([, n]) => n));
-      if (Object.keys(half).length) gain(s, half);
+      if (Object.keys(half).length) gain(s, half, s.player, true);
     }
     emit(s, 'break', cell(tx, ty));
     return true;
@@ -1090,7 +1222,7 @@ const RE = (() => {
   }
 
   // ── 전투 ──────────────────────────────────────────────
-  const attackPower = s => Math.max(1, [0, 3, 5, 8][s.tools.sword], s.tools.axe ? s.tools.axe + 1 : 0);
+  const attackPower = s => power(s.tools, weapon(s.tools, s.held));
 
   function hurtMob(s, m, damage) {
     m.hp -= damage;
@@ -1118,7 +1250,7 @@ const RE = (() => {
     m.stun = (heavy ? 0.08 : 0.35) * (crit ? 1.6 : 1);
     m.kx = ((m.x - s.player.x) / d) * push;
     m.ky = ((m.y - s.player.y) / d) * push;
-    emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, id: m.id, blade: s.tools.sword });
+    emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, id: m.id, blade: weapon(s.tools, s.held) === 'sword' ? s.tools.sword : 0 });
     hurtMob(s, m, damage);
   }
 
@@ -1183,10 +1315,10 @@ const RE = (() => {
           const who = q === s ? s.turn : 1 - s.turn;
           if (q.safe > 0) emit(s, 'miss', { who, x: q.player.x, y: q.player.y });
           else {
-            q.hp = clamp(q.hp - d.dmg, 0, maxHp(s));
+            q.hp = clamp(q.hp - d.dmg * (q.wear === 'armor' ? 0.65 : 1), 0, maxHp(s));
             q.fishing = null;
             emit(s, 'hurt', { who });
-            if (rand(s) < 0.35) {
+            if (rand(s) < (q.wear === 'armor' ? 0.2 : 0.35)) {
               if (!(q.bleed > 0)) emit(s, 'toast', { text: '피가 난다! 붕대를 감자 (F)', who });
               q.bleed = 20;
             }
@@ -1308,7 +1440,9 @@ const RE = (() => {
     const worn = s.cabin.hp < HOUSE_HP[s.cabin.stage] * 0.4 ? 0.25 : 0;
     const shelter = s.inside === 'cabin' ? LEAK[s.cabin.stage] : home ? 0 : nearHouse ? Math.min(1, SHELTER[s.cabin.stage] + worn) : 1;
     let cold = c.storm ? 2.6 : c.night ? 0.7 : 0;
-    if (c.rain) cold += 0.4;
+    if (c.rain && s.wear !== 'raincoat') cold += 0.4;
+    if (s.wear === 'coat') cold *= 0.5;
+    if (s.wear === 'raincoat' && c.storm) cold *= 0.75;
     let heat = 0;
     if (litFire(s)) heat = c.storm && shelter === 1 ? 1.6 : 5; // 폭풍 속 노천 불은 약해진다
     if (home) heat = station(s, 'fire') ? 6 : s.inside === 'bunker' ? 2 : [0, 0, 1.5, 3, 3][s.cabin.stage];
@@ -1325,7 +1459,7 @@ const RE = (() => {
     if (s.bleed > 0) { s.bleed = Math.max(0, s.bleed - dt); hp -= 0.6; }
     if (s.temp <= 0) hp -= 4; else if (s.temp < 25) hp -= 0.5;
     if (s.food <= 0) hp -= 1.2;
-    if (c.storm) hp -= 1.7 * shelter;
+    if (c.storm) hp -= 1.7 * shelter * (s.wear === 'raincoat' ? 0.6 : 1);
     const soaked = c.storm && s.inside === 'cabin' && shelter > 0.3; // 폭풍이 새는 집에서는 낫지 않는다
     if (s.temp > 50 && s.food > 40 && s.hydration > 30 && !s.bleed && !soaked) hp += home ? 1.2 : 0.4;
     s.hp = clamp(s.hp + hp * dt, 0, max);
@@ -1421,7 +1555,7 @@ const RE = (() => {
     if (together) for (const k in loot) loot[k] *= 2;
     s.stats.crates = (s.stats.crates || 0) + 1; // 이전 저장에는 없는 값
     emit(s, 'open', { x: c.x, y: c.y });
-    gain(s, loot);
+    gain(s, loot, s.player, true);
     const how = together ? '둘이 함께 뚜껑을 열어 두 배를 건졌다.' : s.mate ? '낙하산에 실린 상자를 열었다.\n동료가 곁에 있었다면 두 배였다.' : '낙하산에 실린 상자를 열었다.';
     popup(s, { art: 'treasure', title: '하늘에서 온 보물 상자', body: `${how}\n획득: ${costText(loot)}` });
   }
@@ -1430,6 +1564,7 @@ const RE = (() => {
   const GOALS = [
     ['나뭇가지와 조약돌을 주워 모으기', s => s.tools.axe || (s.inv.wood >= 3 && s.inv.stone >= 3)],
     ['제작(C)에서 돌도끼 만들기', s => s.tools.axe],
+    ['풀과 밧줄로 천 가방 만들어 담는 양 늘리기', s => s.tools.bag],
     ['돌곡괭이 만들기', s => s.tools.pick],
     ['안개 속의 낡은 오두막 찾기', s => s.known.cabin],
     ['오두막에 임시 지붕 올리기', s => s.cabin.stage >= 2],
@@ -1554,14 +1689,14 @@ const RE = (() => {
       return ref ? { kind, ref } : null;
     }
     if (kind === 'enter' || kind === 'site') return where === 'cabin' || where === 'bunker' ? { kind, where } : null;
-    return (kind === 'cast' || kind === 'drink') && Number.isInteger(tx) && Number.isInteger(ty) ? { kind, tx, ty } : null;
+    return ['cast', 'drink', 'till', 'dig', 'fill'].includes(kind) && Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && ty >= 0 && tx < MAP && ty < MAP ? { kind, tx, ty } : null;
   }
 
   const COMMANDS = {
     act: s => interact(s),
     hold: s => { // 행동 버튼을 누르고 있을 때: 되풀이해도 되는 일만 (문을 들락거리지 않게)
       const tg = nearby(s);
-      if (tg && ['node', 'mob', 'site', 'revive', 'crop'].includes(tg.kind)) interact(s, tg);
+      if (tg && ['node', 'mob', 'site', 'revive', 'crop', 'till', 'dig', 'fill'].includes(tg.kind)) interact(s, tg);
     },
     reel: s => interact(s, { kind: 'reel' }),
     goal: (s, x, y, desc) => {
@@ -1580,6 +1715,13 @@ const RE = (() => {
     expand: s => expand(s),
     restyle: (s, what) => (what === 'floor' || what === 'wallc') && restyle(s, what),
     outfit: (s, i) => { if (outfitOk(i)) s.outfit = i; },
+    equip: (s, kind) => { // '' = 자동. 든 것을 바꾸면 하던 일은 멈춘다
+      if (kind !== '' && !(HAND.includes(kind) && s.tools[kind])) return false;
+      s.held = kind;
+      s.action = s.goal = s.fishing = null;
+      return true;
+    },
+    wear: (s, kind) => { if (kind === '' || (CLOTHES.includes(kind) && s.tools[kind])) s.wear = kind; },
     ping: s => ping(s),
     ok: s => { s.popups.shift(); },
     pause: (s, on) => { // 둘이면 둘 다 멈추고, 누구든 다시 시작한다
@@ -1595,7 +1737,7 @@ const RE = (() => {
       return !!line;
     },
   };
-  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'keep', 'chat', 'pause'], WHILE_PAUSED = ['pause', 'chat'];
+  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'wear', 'keep', 'chat', 'pause'], WHILE_PAUSED = ['pause', 'chat'];
   function command(s, who, name, ...args) {
     if (!Object.hasOwn(COMMANDS, name) || (s.paused && !WHILE_PAUSED.includes(name))) return false;
     return as(s, who, () => (s.down && !WHILE_DOWN.includes(name) ? false : COMMANDS[name](s, ...args)));
@@ -1605,7 +1747,7 @@ const RE = (() => {
   // 계산은 방장이 한다. 손님은 같은 seed 의 세계에 결과만 덮어쓰고, 제 걸음만 미리 그린다.
   const person = (s, q) => ({
     ...pick(q, OWN), goal: null,
-    action: q.action && { kind: q.action.kind, left: q.action.left, total: q.action.total, tick: q.action.tick, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
+    action: q.action && { kind: q.action.kind, left: q.action.left, total: q.action.total, tick: q.action.tick, tx: q.action.tx, ty: q.action.ty, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
   });
   const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known'];
   // 캐다 만 자원 [번호, 캔 비율]
@@ -1617,8 +1759,9 @@ const RE = (() => {
     mobs: s.mobs, extra: s.extra,
     gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.sign(n.gone)]] : [])),
     dug: dugs(s),
-    explored: packBits(s.explored),
+    explored: packBits(s.explored), soil: packBits(s.soil), filled: packBits(s.filled),
   });
+  const drain = s => { for (let k = 0; k < MAP * MAP; k++) if (s.filled[k]) s.water[k] = 0; }; // 메운 칸은 물이 아니다
 
   function overlay(s, q, d) { // 한 사람을 덮어쓴다. 위치는 목표로만 두고 follow() 가 따라간다
     const { player, face, action, ...rest } = d;
@@ -1646,6 +1789,8 @@ const RE = (() => {
       s.nodes.forEach((n, i) => { n.dug = dug.get(i) || 0; });
     }
     if (d.explored) s.explored = unpackBits(d.explored);
+    if (d.soil) s.soil = unpackBits(d.soil);
+    if (d.filled) { s.filled = unpackBits(d.filled); drain(s); }
     if (d.mobs) {
       const old = new Map(s.mobs.map(m => [m.id, m]));
       s.mobs = d.mobs.filter(m => Object.hasOwn(MOBS, m.type)).map(m => {
@@ -1683,7 +1828,7 @@ const RE = (() => {
 
   // ── 저장 ──────────────────────────────────────────────
   const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
-    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'crate', 'crateDay'];
+    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay'];
   const HOME = ['stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
 
@@ -1692,7 +1837,7 @@ const RE = (() => {
       v: 4, seed: s.seed, map: s.map, ...pick(s, SAVED), ...(s.down ? { hp: 1 } : {}), cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
       gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.round(n.gone) || Math.sign(n.gone)]] : [])),
       dug: dugs(s),
-      explored: packBits(s.explored),
+      explored: packBits(s.explored), soil: packBits(s.soil), filled: packBits(s.filled),
     });
   }
 
@@ -1701,22 +1846,25 @@ const RE = (() => {
     try { d = JSON.parse(text); } catch { return null; }
     if (!d || d.v !== 4) return null; // 3 이전은 작은 지도라 이어 갈 수 없다
     const s = create(d.seed, d.map === 2 ? 2 : 1);
-    const blank = s.inv;
+    const blank = s.inv, none = s.tools;
     Object.assign(s, pick(d, SAVED));
-    s.inv = { ...blank, ...s.inv }; // 예전 저장에 없는 물건은 0
+    s.inv = { ...blank, ...s.inv }; // 예전 저장에 없는 물건·도구는 0
+    s.tools = { ...none, ...s.tools };
     Object.assign(s.cabin, d.cabin);
     Object.assign(s.bunker, d.bunker);
     for (const e of s.extra) addNode(s, e.type, e.tx, e.ty);
     for (const [i, gone] of d.gone) if (s.nodes[i]) s.nodes[i].gone = gone;
     for (const [i, v] of d.dug || []) if (s.nodes[i]) s.nodes[i].dug = v;
     s.explored = unpackBits(d.explored);
+    if (d.soil) s.soil = unpackBits(d.soil);
+    if (d.filled) { s.filled = unpackBits(d.filled); drain(s); }
     s.grid = new Map(s.builds.map(b => [key(b.tx, b.ty), b]));
     return s;
   }
 
   return {
     TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land,
+    ITEMS, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck,
     clock, vision, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
     comfort, maxHp, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,

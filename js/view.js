@@ -13,6 +13,7 @@ const View = (() => {
     bush: ['#96bb44', '#557f2a', '#bd3b2e'], reed: ['#96bb44', '#6a9130', '#96653c'],
     branch: ['#d6a768', '#9a663a', '#6a9130'], pebble: ['#b4afa2', '#857b6c', '#8f8a80'],
     debris: ['#e2b654', '#9a663a', '#b9c2d2'], build: ['#e2b654', '#d6a768', '#f6f1df'], mob: ['#bd3b2e', '#7d8290', '#f6f1df'],
+    dirt: ['#a67648', '#7d5434', '#c2955f'], splash: ['#cdeae6', '#a67648', '#4f93a2'],
   };
   const LINKS = new Set(['fence', 'wall', 'gate']), PATHS = new Set(['road', 'bridge']);
   const FLAT = new Set(['bridge', 'spikes', 'road', 'farm']); // 바닥에 깔려 사람 밑에 그린다
@@ -155,6 +156,7 @@ const View = (() => {
           break;
         case 'die': burst(e.x, e.y, ['#553a78', '#bd3b2e', '#b9c2d2', '#2c1d45'], 26); break;
         case 'splash': burst(e.x, e.y, ['#cdeae6', '#f6f1df', '#4f93a2'], 12, 0.7, 4); break;
+        case 'till': case 'fill': burst(e.x, e.y, CHIPS.dirt, 20, 0.7, 4); break;
         case 'hurt': shake = 2; flash = 0.3; break;
         case 'sleep': fade = 1.6; break;
         case 'enter': fade = 0.45; parts = []; prints = []; ghosts = []; break;
@@ -218,6 +220,23 @@ const View = (() => {
     }
     return c;
   }
+  // 고친 땅: 1 개간, 2 메움. 메운 칸은 물이 사라졌으므로 둘레의 바닥 조각을 버려 다시 그린다
+  function mend(s) {
+    for (let k = 0; k < M * M; k++) {
+      const v = (s.soil[k] ? 1 : 0) | (s.filled[k] ? 2 : 0);
+      if (v === map.patched[k]) continue;
+      if ((v ^ map.patched[k]) & 2) {
+        const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
+        for (const kept of map.ground) {
+          for (let cy = Math.floor((y - 40) / CH); cy <= Math.floor((y + 40) / CH); cy++) {
+            for (let cx = Math.floor((x - 70) / CH); cx <= Math.floor((x + 70) / CH); cx++) kept.delete(`${cx},${cy}`);
+          }
+        }
+      }
+      map.patched[k] = v;
+      if (v) map.patches.add(k); else map.patches.delete(k);
+    }
+  }
   // 화면에 걸친 바닥 조각 (pad = 둘레를 몇 겹 더)
   function overView(pad, fn) {
     for (let cy = Math.floor(oy / CH) - pad; cy <= Math.floor((oy + canvas.height) / CH) + pad; cy++) {
@@ -230,7 +249,7 @@ const View = (() => {
     return { x0: unIso(ox, oy).x, x1: unIso(ox + W, oy + H).x, y0: unIso(ox + W, oy).y, y1: unIso(ox, oy + H).y };
   }
   function build(s) {
-    map = { state: s, ground: [new Map(), new Map()], fog: new Map(), shown: new Uint8Array(M * M) };
+    map = { state: s, ground: [new Map(), new Map()], fog: new Map(), shown: new Uint8Array(M * M), patched: new Uint8Array(M * M), patches: new Set() };
     parts = [];
     prints = [];
     ghosts = [];
@@ -330,14 +349,18 @@ const View = (() => {
   // 지금 하는 동작(Pose 의 이름), 든 것, 한 바퀴 중 어디(u, 0 = 맞는 순간)
   function working(s, q) {
     if (q.swing > 0) {
-      const tool = s.tools.sword ? 'sword' : s.tools.axe ? 'axe' : null;
-      return { name: tool === 'sword' ? 'slash' : tool ? 'chop' : 'punch', tool, u: Pose.attack(1 - q.swing / 0.3) };
+      const held = RE.weapon(s.tools, q.held);
+      const tool = held === 'rod' || (held === 'shovel' && s.tools.shovel > 1) ? null : held || null;
+      return { name: tool === 'sword' ? 'slash' : tool === 'hammer' ? 'hammer' : tool ? 'chop' : 'punch', tool, u: Pose.attack(1 - q.swing / 0.3) };
     }
     const a = q.action;
     if (!a) return null;
+    const u = ((a.tick || 0) % 0.35) / 0.35;
+    if (a.kind === 'till') return { name: 'chop', tool: 'hoe', u };
+    if (a.kind === 'dig' || a.kind === 'fill') return s.tools.shovel > 1 ? { name: 'reach', tool: null, u, digger: a } : { name: 'dig', tool: 'shovel', u };
     const need = a.ref && a.ref.type in RE.NODES && RE.NODES[a.ref.type].tool;
     const tool = a.kind === 'revive' || a.kind === 'crop' ? null : !a.ref ? 'hammer' : need || null;
-    return { name: !tool ? 'reach' : tool === 'hammer' ? 'hammer' : 'chop', tool, u: ((a.tick || 0) % 0.35) / 0.35 };
+    return { name: !tool ? 'reach' : tool === 'hammer' ? 'hammer' : 'chop', tool, u };
   }
   // 휘두른 자리에 남는 잔상: 꼬리는 가늘고 날 쪽은 굵게
   function trail(name, up, u) {
@@ -357,9 +380,9 @@ const View = (() => {
   }
   // 휘두르는 사람: 먼 팔 → 기울어진 몸 → 가까운 팔과 도구 (등지고 내리칠 때는 몸 뒤)
   function striking(s, q, busy, v, x, y, wading) {
-    const set = ART.player[q.outfit][v.up ? 'back' : 'front'];
+    const set = ART.doll(q.outfit, q.wear, s.tools.bag)[v.up ? 'back' : 'front'];
     const tier = busy.tool && busy.tool !== 'hammer' ? s.tools[busy.tool] || 1 : 0;
-    const f = ART.armFrame(q.outfit, v.up, busy.name, busy.tool, tier, ((busy.u * Pose.STEPS) | 0) % Pose.STEPS);
+    const f = ART.armFrame(q.outfit, v.up, busy.name, busy.tool, tier, ((busy.u * Pose.STEPS) | 0) % Pose.STEPS, q.wear);
     const p = f.pose, draw = img => ctx.drawImage(img.img, -img.ax, -img.ay);
     ctx.save();
     ctx.translate(x, y);
@@ -379,8 +402,47 @@ const View = (() => {
     if (!calm && busy.tool) trail(busy.name, v.up, busy.u);
     ctx.restore();
   }
+  // 굴착기: 사람 자리에 몸통, 운전석에 얼굴, 팔은 일하는 칸까지
+  function excavator(s, q, sc, busy) {
+    const [x, y] = iso(q.player.x, q.player.y), a = busy.digger;
+    const [bx, by] = iso(a.tx * T + 8, a.ty * T + 8), dir = bx < x ? -1 : 1;
+    const up = calm ? 0 : (1 - Pose.amount(busy.u)) * 22; // 바가지를 들었다 내리꽂는다
+    const pivot = [x + dir * 16, y - 26], tip = [bx, by - 6 - up];
+    const elbow = [(pivot[0] + tip[0]) / 2 + dir * 6, Math.min(pivot[1], tip[1]) - 30];
+    sc.shadow(x, y, 34, 13);
+    sc.custom(Math.max(y, by), () => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(dir, 1);
+      ctx.drawImage(ART.digger, -36, -58);
+      ctx.restore();
+      ctx.drawImage(ART.faces[q.outfit], x + dir * 6 - 10, y - 50, 20, 20);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const [color, w] of [[HD.OUT, 10], ['#e2b654', 5]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(...pivot);
+        ctx.lineTo(...elbow);
+        ctx.lineTo(...tip);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#7d828c';
+      ctx.strokeStyle = HD.OUT;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); // 톱니 달린 바가지
+      ctx.moveTo(tip[0] - 9, tip[1] - 3);
+      ctx.lineTo(tip[0] + 9, tip[1] - 3);
+      for (const [dx, dy] of [[8, 9], [4, 6], [0, 10], [-4, 6], [-8, 9]]) ctx.lineTo(tip[0] + dx, tip[1] + dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
   function hero(s, q, sc, wading) {
-    const p = q.player, set = ART.player[q.outfit], [x, y] = iso(p.x, p.y);
+    const held = q.held && s.tools[q.held] && !(q.held === 'shovel' && s.tools.shovel > 1) ? q.held : '';
+    const p = q.player, set = ART.doll(q.outfit, q.wear, s.tools.bag, held, held ? s.tools[held] : 0), [x, y] = iso(p.x, p.y);
     if (q.down) { // 쓰러진 사람은 눕혀 그린다
       sc.shadow(x, y, 36, 12);
       return sc.custom(y, () => {
@@ -392,6 +454,7 @@ const View = (() => {
       });
     }
     const v = turn(q), side = set[v.up ? 'back' : 'front'], busy = working(s, q);
+    if (busy && busy.digger) return excavator(s, q, sc, busy);
     const img = busy ? side.work : p.walk ? side.walk[((p.walk * 8) | 0) % 4] : !v.up && time % 3.7 < 0.13 ? side.blink : side.idle[((time * 1.5) | 0) % 2];
     if (!wading) sc.shadow(x, y, 20, 8);
     const at = y + (wading ? 12 : 0);
@@ -459,6 +522,7 @@ const View = (() => {
 
     ctx.save();
     ctx.translate(-ox, -oy);
+    mend(s);
     const till = performance.now() + 30; // 멀리 볼 때 조각을 한꺼번에 만들면 멈칫해서, 남은 것은 다음 프레임에 만든다
     overView(0, (cx, cy) => {
       const k = `${cx},${cy}`, ready = map.ground[snowy].has(k) || performance.now() < till;
@@ -469,6 +533,10 @@ const View = (() => {
     overView(1, (cx, cy) => { if (spare && !map.ground[snowy].has(`${cx},${cy}`)) { spare = 0; groundChunk(s, snowy, cx, cy); } });
     if (!snowy) water(s);
     const seen = (x, y) => x > ox - 120 && x < ox + W + 120 && y > oy - 60 && y < oy + H + 200;
+    for (const k of map.patches) {
+      const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
+      if (seen(x, y)) ctx.drawImage((s.soil[k] ? ART.soilTile : ART.fillTile)[k & 1], x - 32, y - 16);
+    }
 
     for (const b of [...s.builds].sort((a, z) => a.tx + a.ty - z.tx - z.ty)) { // 바닥에 깔리는 것
       if (!FLAT.has(b.type)) continue;
@@ -975,7 +1043,7 @@ const View = (() => {
       case 'enter': return up(RE.doorOut(s, tg.where), 84);
       case 'exit': return up(RE.doorIn(s), 96);
       case 'station': case 'bed': case 'fuel': return up(itemPos(tg.ref), 62);
-      case 'cast': case 'drink': return up({ x: tg.tx * T + 8, y: tg.ty * T + 8 }, 16);
+      case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return up({ x: tg.tx * T + 8, y: tg.ty * T + 8 }, 16);
       case 'tap': case 'hearth': return up({ x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 }, 80);
       case 'crate': return up(tg.ref, 56);
       case 'crop': return up(itemPos(tg.ref), tg.ref.type === 'quarry' ? 84 : 36);
@@ -1058,6 +1126,15 @@ const View = (() => {
     if (UI.mode.build) ghost(s);
     const tg = !UI.mode.build && !s.over && !s.action && RE.nearby(s);
     const at = tg && targetPoint(s, tg);
+    if (tg && (tg.kind === 'till' || tg.kind === 'dig' || tg.kind === 'fill')) { // 어느 칸인지 마름모로 표시
+      const [x, y] = iso(tg.tx * T + 8, tg.ty * T + 8);
+      ctx.strokeStyle = '#ffd25e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const [dx, dy] of [[0, -16], [32, 0], [0, 16], [-32, 0]]) ctx.lineTo(x - ox + dx, y - oy + dy);
+      ctx.closePath();
+      ctx.stroke();
+    }
     if (at) arrow(at[0] - ox, Math.round(at[1] - oy + Math.sin(time * 6) * 3), '#ffd25e');
     if (s.fishing && s.fishing.phase === 'bite') { // 입질 말풍선
       const [x, y] = onScreen(p.x, p.y, 112);

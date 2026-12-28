@@ -127,6 +127,15 @@ const HD = (() => {
     { hair: 'long', tint: 'dark', coat: 'mint', shirt: 'cream', pants: 'slate', scarf: 'green', girl: true },
   ];
 
+  // 옷: 색을 갈아입히고 덧옷은 gear() 가 그린다
+  const WEAR = {
+    coat: { coat: 'navy', cuff: 'bone', scarf: null },
+    armor: { coat: 'charcoal', cuff: 'leather', scarf: null },
+    raincoat: { coat: 'straw', cuff: 'straw', scarf: null },
+    overalls: { coat: 'cream', cuff: 'cream', pants: 'navy', scarf: null },
+  };
+  const dress = (L, wear) => (WEAR[wear] ? { ...L, ...WEAR[wear], wear } : L);
+
   function legs(g, L, back, stride, lift) {
     const pants = C[L.pants];
     // [바지, 장화, 앞뒤(1 = 가까운 발), 장화 끈]
@@ -155,7 +164,7 @@ const HD = (() => {
     g.restore();
   }
 
-  function torso(g, L, back) {
+  function torso(g, L, back, bag) {
     const coat = C[L.coat];
     cel(g, P(L.girl ? 'M25 38 Q32 35 40 38 Q43 40 43 45 L41 51 L45 60 Q33 65 20 60 L24 51 L22 44 Q22 40 25 38 Z' : 'M24 38 Q32 35 41 38 Q45 40 45 45 L44 58 Q33 63 21 59 L20 45 Q20 40 24 38 Z'), coat, 3);
     if (!back) {
@@ -166,16 +175,24 @@ const HD = (() => {
     }
     cel(g, P('M21 51 Q33 56 45 50 L45 54 Q33 60 21 55 Z'), C.leather, 1.2, 1.3);
     if (!back) cel(g, poly([[33, 53], [38, 52.4], [38, 57], [33, 57.6]]), C.gold, 1, 1.2);
+    if (!bag) return; // 허리 주머니도 가방을 만든 뒤에
     cel(g, P(back ? 'M36 54 L44 52 L44 60 Q40 62 36 61 Z' : 'M21 53 L29 55 L29 61 Q25 64 21 60 Z'), C.pack, 1.6, 1.4);
     line(g, C.pack[1], 1.2, back ? [36, 57] : [22, 56], back ? [44, 55] : [28, 58]);
   }
 
-  function packFront(g) { // 앞에서 보이는 등짐 (몸 뒤, 왼쪽)
+  // 가방 단계: 1 천 가방(작은 자루) · 2 가죽 배낭 · 3 큰 배낭(담요까지)
+  function packFront(g, bag) { // 앞에서 보이는 등짐 (몸 뒤, 왼쪽)
+    if (!bag) return;
+    if (bag === 1) {
+      cel(g, P('M17 42 Q11 45 11 52 L13 58 Q17 62 24 59 L28 56 L27 42 Q22 39 17 42 Z'), C.canvas, 2.6);
+      cel(g, P('M13 45 Q20 39 28 43 L27 47 Q20 51 13 48 Z'), C.tan, 1.6, 1.4);
+      return;
+    }
     g.save();
     g.translate(20, 46);
-    g.scale(1.12, 1.08);
+    g.scale(bag > 2 ? 1.22 : 1.06, bag > 2 ? 1.16 : 1.02);
     g.translate(-23, -46);
-    cel(g, P('M14 33 Q21 30 29 33 L29 39 Q21 42 14 39 Z'), C.olive, 1.6);
+    if (bag > 2) cel(g, P('M12 31 Q21 27 30 31 L30 39 Q21 43 12 39 Z'), C.olive, 1.6);
     cel(g, P('M14 39 Q10 41 10 46 L11 56 Q12 61 18 61 L27 60 L28 38 Q20 36 14 39 Z'), C.pack, 3);
     cel(g, P('M11 40 Q19 36 29 39 L28 47 Q19 50 11 46 Z'), C.leather, 2);
     cel(g, P('M9 48 Q7 50 7 53 L8 57 Q10 59 13 58 L13 48 Z'), C.pack, 1.6, 1.4);
@@ -183,10 +200,20 @@ const HD = (() => {
     line(g, C.pack[1], 1.3, [13, 54], [24, 55]);
     g.restore();
   }
-  function packBack(g) { // 뒤에서 보이는 등짐
-    cel(g, P('M18 34 Q32 28 46 34 L46 40 Q32 45 18 40 Z'), C.olive, 2);
-    strap(g, C.strap[0], 2.4, [25, 32], [25, 42]);
-    strap(g, C.strap[0], 2.4, [39, 32], [39, 42]);
+  function packBack(g, bag) { // 뒤에서 보이는 등짐
+    if (!bag) return;
+    if (bag === 1) {
+      strap(g, C.strap[0], 2.4, [25, 36], [37, 47]);
+      cel(g, P('M24 45 Q32 42 40 45 Q43 48 42 53 L41 58 Q40 61 36 61 L28 61 Q23 60 23 56 L22 51 Q22 46 24 45 Z'), C.canvas, 2.8);
+      cel(g, P('M23 46 Q32 42 41 46 L40 50 Q32 55 24 50 Z'), C.tan, 1.6, 1.4);
+      return;
+    }
+    if (bag > 2) {
+      cel(g, P('M16 33 Q32 26 48 33 L48 41 Q32 47 16 41 Z'), C.olive, 2);
+      cel(g, P('M42 45 Q50 46 49 54 Q48 61 42 59 Z'), C.pack, 2, 1.4);
+    }
+    strap(g, C.strap[0], 2.4, [25, 34], [25, 42]);
+    strap(g, C.strap[0], 2.4, [39, 34], [39, 42]);
     cel(g, P('M21 39 Q32 35 43 39 Q46 41 45 47 L44 57 Q43 62 38 62 L26 62 Q20 61 20 56 L19 46 Q19 40 21 39 Z'), C.pack, 3.4);
     cel(g, P('M20 40 Q32 35 44 40 L44 47 Q32 53 20 47 Z'), C.leather, 2);
     cel(g, P('M24 51 Q32 54 40 51 L40 58 Q32 61 24 58 Z'), C.pack, 1.8, 1.4);
@@ -200,6 +227,30 @@ const HD = (() => {
     if (back) return;
     cel(g, P('M26 42 L33 44 L31 54 L28 51 L25 53 Z'), c, 1.8, 1.5);
     line(g, c[1], 1.3, [27, 40], [34, 43], [42, 40]);
+  }
+
+  function gear(g, L, back) { // 옷 위에 덧입는 것
+    if (L.wear === 'coat') { // 두툼한 방한복: 털 깃과 털 밑단
+      cel(g, P('M21 56 Q32 62 44 55 L45 60 Q33 68 20 61 Z'), C.bone, 1.6, 1.3);
+      cel(g, P('M22 34 Q32 30 43 34 Q48 39 43 43 Q33 48 22 43 Q18 38 22 34 Z'), C.bone, 2.4);
+      if (!back) line(g, C.navy[1], 1.6, [33, 46], [32, 57]);
+    } else if (L.wear === 'armor') { // 가죽 가슴판과 쇠 어깨받이
+      cel(g, P('M24 39 Q33 36 42 39 L43 54 Q33 59 23 54 Z'), C.tan, 2.6);
+      for (const [x, y] of [[28, 44], [38, 43], [28, 51], [38, 50]]) dot(g, C.gold[2], x, y, 2, 2);
+      line(g, C.tan[1], 1.6, [24, 47], [33, 50], [42, 46]);
+    } else if (L.wear === 'raincoat') { // 무릎까지 오는 노란 우비, 뒤에는 젖힌 모자
+      cel(g, P('M23 39 Q32 36 42 39 L48 63 Q33 69 17 63 Z'), C.straw, 3);
+      if (back) cel(g, P('M23 35 Q27 51 33 52 Q40 51 43 35 Q33 40 23 35 Z'), C.gold, 2.4);
+      else {
+        line(g, C.straw[1], 1.6, [33, 42], [33, 64]);
+        for (const y of [46, 53, 60]) dot(g, OUT, 35, y, 2, 2);
+        cel(g, P('M23 35 Q33 43 43 35 L43 40 Q33 47 23 40 Z'), C.gold, 1.6, 1.3);
+      }
+    } else if (L.wear === 'overalls') { // 멜빵 작업복
+      cel(g, P(back ? 'M24 49 Q32 52 42 48 L43 58 Q33 63 22 58 Z' : 'M27 46 L40 45 L44 58 Q33 63 22 59 Z'), C.navy, 2);
+      for (const [a, b] of back ? [[[26, 37], [39, 49]], [[40, 37], [27, 49]]] : [[[26, 38], [28, 47]], [[41, 38], [39, 46]]]) strap(g, C.navy[0], 2.2, a, b);
+      if (!back) { for (const x of [28, 38]) dot(g, C.gold[2], x, 47, 2, 2); line(g, C.navy[1], 1.4, [30, 52], [37, 52]); }
+    }
   }
 
   function face(g, L, blink) {
@@ -322,32 +373,47 @@ const HD = (() => {
   };
 
   // frame: { stride, lift, bob, swing, blink, noArm, bare } — bare: 두 팔 다 뺀다 (두 손 휘두르기)
-  function person(L, back, f) {
+  // o: { wear: 옷, bag: 가방 단계, hold: 손 (0,0) 에서 위로 도구를 그리는 함수 }
+  function person(base, back, f, o) {
+    const L = dress(base, o.wear), bag = o.bag || 0;
     return sprite(64, 84, 32, 78, g => {
       const hair = HAIR[L.hair], tint = C[L.tint];
       // 시안의 3등신: 머리는 줄이고 몸통은 올린다. 부품 좌표는 그대로 두고 묶음째 옮긴다
       const group = (px, py, sx, sy, to) => fn => { g.save(); g.translate(px, to + (f.bob || 0)); g.scale(sx, sy); g.translate(-px, -py); fn(); g.restore(); };
       const upper = group(32, 36, 0.93, 0.94, 29), head = group(33, 40, 0.82, 0.78, 30);
+      const hold = () => { // 화면 왼쪽 손에 든 도구: 손보다 먼저 그려 손이 자루를 감싼다
+        if (!o.hold) return;
+        const swing = f.swing || 0;
+        g.save();
+        g.translate(18 + swing, 61 - (Math.abs(swing) > 1 ? 1 : 0));
+        g.rotate(back ? -0.4 : -0.55);
+        o.hold(g);
+        g.restore();
+      };
       head(() => hair.tail && hair.tail(g, tint, back));
-      if (!back) upper(() => { packFront(g); if (!f.bare) arm(g, L, 1, -(f.swing || 0)); });
+      if (!back) upper(() => { packFront(g, bag); if (!f.bare) arm(g, L, 1, -(f.swing || 0)); });
       else if (!f.bare) upper(() => arm(g, L, 1, -(f.swing || 0)));
       legs(g, L, back, f.stride || 0, f.lift || 0);
       upper(() => {
-        torso(g, L, back);
-        if (back) { if (!f.noArm) arm(g, L, -1, f.swing || 0); packBack(g); }
+        torso(g, L, back, bag);
+        gear(g, L, back);
+        if (back) { if (!f.noArm) { hold(); arm(g, L, -1, f.swing || 0); } packBack(g, bag); }
         else {
-          strap(g, C.strap[0], 3.4, [26, 39], [28, 46], [30, 52]);
-          strap(g, C.strap[0], 2.4, [41, 39], [42, 49]);
-          if (!f.noArm) arm(g, L, -1, f.swing || 0);
+          if (bag > 1) {
+            strap(g, C.strap[0], 3.4, [26, 39], [28, 46], [30, 52]);
+            strap(g, C.strap[0], 2.4, [41, 39], [42, 49]);
+          } else if (bag) strap(g, C.strap[0], 2.4, [27, 39], [34, 46], [41, 53]);
+          if (!f.noArm) { hold(); arm(g, L, -1, f.swing || 0); }
         }
         scarf(g, L, back);
+        if (L.wear === 'armor') for (const x of [22.5, 42.5]) cel(g, oval(x, 41, 6, 4.8), C.metal, 2, 1.5); // 어깨받이는 팔 위에
       });
       head(() => {
         if (back) cel(g, P('M28 30 Q40 28 44 34 L37 40 L30 38 Z'), C.skin, 2);
         else face(g, L, f.blink);
         hair.top(g, tint, back);
       });
-      if (back && L.hair === 'long') upper(() => { g.translate(0, 4); packBack(g); }); // 긴 머리에 배낭이 묻히지 않게
+      if (back && L.hair === 'long') upper(() => { g.translate(0, 4); packBack(g, bag); }); // 긴 머리에 배낭이 묻히지 않게
       head(() => {
         if (back && L.hair !== 'long') { // 돌아선 옆얼굴 조금
           cel(g, P('M45 24 Q50 29 47 35 L43 38 Q45 31 43 27 Z'), C.skin, 1.4, 1.3);
@@ -358,13 +424,13 @@ const HD = (() => {
     });
   }
   const WALK = [{ stride: 3, swing: -3 }, { lift: -1, bob: -2 }, { stride: -3, swing: 3 }, { lift: 1, bob: -2 }];
-  const hero = L => Object.fromEntries([['front', false], ['back', true]].map(([name, back]) => [name, {
-    walk: WALK.map(f => person(L, back, f)),
-    idle: [person(L, back, {}), person(L, back, { bob: 1 })],
-    blink: person(L, back, { blink: true }),
-    work: person(L, back, { noArm: true, stride: 2 }),
-    bare: person(L, back, { noArm: true, bare: true, stride: 2 }),
+  const hero = (L, o = {}) => Object.fromEntries([['front', false], ['back', true]].map(([name, back]) => [name, {
+    walk: WALK.map(f => person(L, back, f, o)),
+    idle: [person(L, back, {}, o), person(L, back, { bob: 1 }, o)],
+    blink: person(L, back, { blink: true }, o),
+    work: person(L, back, { noArm: true, stride: 2 }, o),
+    bare: person(L, back, { noArm: true, bare: true, stride: 2 }, o),
   }]));
 
-  return { OUT, C, rnd, noise, make, P, oval, poly, cel, line, strap, dot, sprite, LOOKS, hero };
+  return { OUT, C, rnd, noise, make, P, oval, poly, cel, line, strap, dot, sprite, LOOKS, hero, dress };
 })();

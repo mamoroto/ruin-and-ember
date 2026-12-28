@@ -5,12 +5,15 @@ const UI = (() => {
   const mode = { build: false, type: 'campfire', remove: false };
   const TABS = {
     tool: Object.keys(RE.RECIPES).filter(id => RE.RECIPES[id].cat === 'tool'),
-    item: Object.keys(RE.RECIPES).filter(id => RE.RECIPES[id].cat !== 'tool'),
+    wear: Object.keys(RE.RECIPES).filter(id => RE.RECIPES[id].cat === 'wear'),
+    item: Object.keys(RE.RECIPES).filter(id => !['tool', 'wear'].includes(RE.RECIPES[id].cat)),
     build: Object.keys(RE.BUILDS).filter(id => RE.BUILDS[id].study),
   };
   const BASIC = ['wood', 'stone', 'grass', 'iron', 'berry', 'fish'];
-  const EXTRA = ['hide', 'hardwood', 'rope', 'ingot', 'steel', 'page'];
-  const TOOL_KINDS = ['axe', 'pick', 'sword', 'hammer', 'rod'];
+  const EXTRA = ['hide', 'hardwood', 'rope', 'ingot', 'steel', 'compost', 'dirt', 'page'];
+  // 가진 수/한도. 설계도 조각은 한도가 없다
+  const amount = (s, k) => (k === 'page' ? `<b>${s.inv[k]}</b>` : `<b>${s.inv[k]}<i>/${RE.cap(s)}</i></b>`);
+  const slot = (s, k) => `${s.inv[k] ? '' : ' none'}${k !== 'page' && s.inv[k] >= RE.cap(s) ? ' full' : ''}`;
   let state = () => null, actions = {}, panel = null, tab = 'tool', shownCard = null, onYes = null;
 
   const urls = new Map();
@@ -58,10 +61,14 @@ const UI = (() => {
     partner(s);
     if (!s.mate && !$('chatForm').hidden) chatOpen(false);
 
-    html($('belt'), TOOL_KINDS.filter(k => s.tools[k])
-      .map(k => `<span class="tool" title="${RE.TOOLS[k][s.tools[k]]}" role="img" aria-label="${RE.TOOLS[k][s.tools[k]]}" style="${bg(ART[k + s.tools[k]])}"></span>`).join(''));
+    // 도구 칸: 누르면 손에 들고, 다시 누르면 자동. 번호는 도구마다 고정
+    html($('belt'), RE.HAND.map((k, i) => {
+      if (!s.tools[k]) return '';
+      const name = RE.TOOLS[k][s.tools[k]];
+      return `<button type="button" class="tool" data-equip="${k}" aria-pressed="${s.held === k}" title="${name} (${i + 1})" aria-label="${name} 들기" style="${bg(ART[k + s.tools[k]])}"><small>${i + 1}</small></button>`;
+    }).join(''));
     html($('inv'), [...BASIC, ...EXTRA.filter(k => s.inv[k])]
-      .map(k => `<div class="slot${s.inv[k] ? '' : ' none'}" title="${RE.ITEMS[k]}">${icon(ART[k])}<b>${s.inv[k]}</b><small>${RE.ITEMS[k]}</small></div>`).join(''));
+      .map(k => `<div class="slot${slot(s, k)}" title="${RE.ITEMS[k]}">${icon(ART[k])}${amount(s, k)}<small>${RE.ITEMS[k]}</small></div>`).join(''));
     const meals = s.inv.cooked + s.inv.grilled + s.inv.stew;
     const wrap = s.bleed > 0 && s.inv.bandage > 0; // 피가 날 때는 같은 버튼이 붕대 감기
     put($('eatName'), wrap ? '붕대' : '먹기');
@@ -126,17 +133,23 @@ const UI = (() => {
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   }
 
-  // ── 가방 ──
+  // ── 소지품 ──
   function bagBody(s) {
     $('newGame').hidden = $('saveBtn').hidden = $('slotBtn').hidden = !!s.me; // 손님은 방장의 세계를 지우거나 저장할 수 없다
     $('quit').hidden = !s.me;
     $('invite').hidden = !!s.me;
     html($('bagItems'), Object.entries(RE.ITEMS)
-      .map(([k, name]) => `<div class="slot${s.inv[k] ? '' : ' none'}">${icon(ART[k])}<b>${s.inv[k]}</b><small>${name}</small></div>`).join(''));
-    const owned = TOOL_KINDS.filter(k => s.tools[k]);
+      .map(([k, name]) => `<div class="slot${slot(s, k)}">${icon(ART[k])}${amount(s, k)}<small>${name}</small></div>`).join(''));
+    put($('bagName'), `${s.tools.bag ? RE.TOOLS.bag[s.tools.bag] : '가방 없음'} · 재료마다 ${RE.cap(s)}개까지`);
+    const owned = RE.HAND.filter(k => s.tools[k]);
     html($('bagTools'), owned.length
-      ? owned.map(k => `<span class="chip">${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}</span>`).join('')
+      ? owned.map(k => `<button type="button" class="chip" data-equip="${k}" aria-pressed="${s.held === k}">${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}</button>`).join('')
       : '<span class="chip">아직 도구가 없다</span>');
+    const clothes = RE.CLOTHES.filter(k => s.tools[k]);
+    html($('wears'), clothes.length
+      ? [['', '기본 옷'], ...clothes.map(k => [k, RE.TOOLS[k][1]])]
+        .map(([k, name]) => `<button type="button" class="chip" data-wear="${k}" aria-pressed="${s.wear === k}">${k ? icon(ART[`${k}1`]) : ''}${name}</button>`).join('')
+      : '<span class="chip">제작(C)의 옷·가방에서 만든다</span>');
     put($('comfort'), `아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
     html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].front.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
   }
@@ -284,6 +297,10 @@ const UI = (() => {
       craftList(s); // 다음 프레임을 기다리지 않는다
     });
     on('craftTabs', b => { if (b.dataset.tab) { tab = b.dataset.tab; $('craftList').scrollTop = 0; craftList(state()); } });
+    const equip = (b, s) => actions.cmd('equip', s.held === b.dataset.equip ? '' : b.dataset.equip);
+    on('belt', equip);
+    on('bagTools', (b, s) => { equip(b, s); bagBody(s); });
+    on('wears', (b, s) => { actions.cmd('wear', b.dataset.wear); bagBody(s); });
     on('bbList', (b, s) => { mode.type = b.dataset.build; mode.remove = false; buildBar(s); });
     on('bbRemove', (b, s) => { mode.remove = !mode.remove; buildBar(s); });
     on('bbClose', () => setBuild(false));
