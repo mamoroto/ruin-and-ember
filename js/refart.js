@@ -199,6 +199,50 @@
     ART.rocks = [rock, rock];
     ART.stones = {};
     ART.ore = both(prop.ore);
+
+    // 동굴 바위벽: 들판 바위를 어둡게 물들여 크기 셋으로 (0 앞줄과 기둥, 1 옆, 2 뒷줄)
+    const stone = { ...prop.rock, img: make(prop.rock.img.width, prop.rock.img.height, g => {
+      g.drawImage(prop.rock.img, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(52,34,92,.3)';
+      g.fillRect(0, 0, prop.rock.img.width, prop.rock.img.height);
+    }) };
+    const sized = k => grown(stone, Math.round(stone.img.width * k), Math.round(stone.img.height * k));
+    const low = sized(0.9), wide = sized(1.2), cap = sized(0.82), rise = 28;
+    const pile = { ax: wide.ax, ay: wide.ay + rise, img: make(wide.img.width, wide.img.height + rise, g => {
+      g.drawImage(wide.img, 0, rise);
+      g.drawImage(cap.img, (wide.img.width - cap.img.width) >> 1, 0);
+    }) };
+    ART.caveWall = [low, wide, pile];
+
+    // 정체 모를 상자: 상자를 흙에 반쯤 묻고 해골과 뼈를 곁들인다
+    const mystery = (o, k) => {
+      const w = Math.round(o.img.width * k), h = Math.round(o.img.height * k), shown = Math.round(h * 0.84);
+      const W = 92, H = shown + 22, cx = W / 2, floor = H - 11;
+      return { ax: cx, ay: floor, img: make(W, H, g => {
+        const oval = (x, y, rx, ry, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
+        oval(cx, floor, w * 0.76, 10, '#24170f');
+        oval(cx, floor - 1, w * 0.68, 8, '#5a3d27');
+        g.drawImage(o.img, 0, 0, o.img.width, o.img.height * 0.84, cx - (w >> 1), floor - shown, w, shown);
+        for (const [dx, rx] of [[-0.38, 10], [-0.12, 13], [0.18, 11], [0.42, 8]]) { // 앞에 덮인 흙
+          oval(cx + w * dx, floor + 1, rx, 5, '#24170f');
+          oval(cx + w * dx - 1, floor, rx - 2, 3, '#7a5536');
+        }
+        const sx = cx - w * 0.6, sy = floor - 2; // 해골
+        oval(sx, sy, 8, 7, '#24170f'); oval(sx, sy - 1, 7, 6, '#e8e0c6');
+        g.fillStyle = '#e8e0c6'; g.fillRect(sx - 3, sy + 3, 7, 4);
+        g.fillStyle = '#24170f'; g.fillRect(sx - 4, sy - 2, 3, 3); g.fillRect(sx + 2, sy - 2, 3, 3); g.fillRect(sx - 1, sy + 5, 1, 2); g.fillRect(sx + 1, sy + 5, 1, 2);
+        g.strokeStyle = '#24170f'; g.lineWidth = 5; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(cx + w * 0.46, floor + 5); g.lineTo(cx + w * 0.74, floor - 1); g.stroke();
+        g.strokeStyle = '#e8e0c6'; g.lineWidth = 3; g.stroke();
+        for (const [x, y] of [[cx + w * 0.46, floor + 5], [cx + w * 0.74, floor - 1]]) oval(x, y, 3, 3, '#e8e0c6');
+      }) };
+    };
+    for (const c of Object.values(ART.coffers)) {
+      const o = c.open;
+      c.spent = { ...o, img: make(o.img.width, o.img.height, g => { g.filter = 'grayscale(.85) brightness(.55)'; g.drawImage(o.img, 0, 0); }) };
+    }
+    ART.debris = [mystery(ART.coffers.iron.closed, 1.15), mystery(ART.coffers.wood.closed, 1.3)].map(both);
     const bush = prop.bush;
     for (const [kind, color] of [['berry', null], ['grape', [150, 84, 196]], ['ember', [255, 170, 44]]]) {
       const full = color ? { ...bush, img: berries(bush.img, color) } : bush;

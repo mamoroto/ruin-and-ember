@@ -2301,3 +2301,34 @@ console.log('OK: 4인·직업·무기·연계·가구 방향 검사 통과');
   assert.deepStrictEqual([g.popups[0].tier, g.popups[0].title], [tier, RE.CHESTS[tier].name]);
   console.log('OK: 보물 상자 등급 검사 통과');
 }
+
+// 동굴 2: 미로가 아니라 넓은 굴, 빈 상자도 까닭을 말해 준다, 벽에 낀 저장은 꺼내 준다
+{
+  const s = RE.create(31), c = s.caves[0];
+  const wallAt = (u, v) => { const [tx, ty] = RE.turned(c, u, v); return s.wall[ty * MAP + tx]; };
+  let open = 0, middle = 0;
+  for (let v = 0; v < RE.CAVE; v++) {
+    for (let u = 0; u < RE.CAVE; u++) {
+      if (!wallAt(u, v)) open++;
+      else if (u >= 3 && u <= 9 && v >= 3 && v <= 9) middle++;
+    }
+  }
+  assert.ok(open >= 95 && middle <= 4, `가운데가 트인 굴이어야 한다 (빈 칸 ${open}, 가운데 벽 ${middle})`);
+
+  Object.assign(s.player, RE.inCave(c, 6, 6));
+  s.delve[0] = { dead: 0, taken: 0 };
+  assert.ok(RE.nearby(s).label.includes('지키는 것 5'), '지키는 것이 남았으면 버튼에 보인다');
+  s.delve[0] = { dead: 31, taken: 1, tier: 'relic' };
+  const empty = RE.nearby(s);
+  assert.deepStrictEqual([empty.kind, empty.label], ['hoard', '빈 상자'], '연 상자도 대상이 된다');
+  s.fx.length = 0;
+  RE.interact(s);
+  assert.ok(s.fx.some(e => e.type === 'toast' && e.text.includes('다시 채워진다')), '비었다고 알려 준다');
+
+  Object.assign(s.player, RE.inCave(c, 0, 0)); // 예전 미로 자리에서 저장한 경우
+  s.mobs.push({ ...s.mobs[0], type: 'bat', lair: 0, g: 0, x: s.player.x, y: s.player.y, hp: 5 });
+  const back = RE.load(RE.save(s));
+  assert.ok(!back.wall[((back.player.y / 16) | 0) * MAP + ((back.player.x / 16) | 0)], '벽에 끼인 채로 시작하지 않는다');
+  assert.ok(back.mobs.every(m => m.lair === undefined), '지키는 것은 새 자리에서 다시 나타난다');
+  console.log('OK: 넓은 굴·빈 상자 검사 통과');
+}

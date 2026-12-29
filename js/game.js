@@ -1153,22 +1153,22 @@ const RE = (() => {
   // ── 동굴 ──────────────────────────────────────────────
   // 지도 위의 돌벽 미로. 안은 낮에도 어둡고, 지키는 것들을 다 물리치면 가운데 보물이 열린다
   const CAVE = 13; // 한 변 (칸)
-  const CAVE_PLAN = [
+  const CAVE_PLAN = [ // 바위에 둘러싸인 넓은 굴. 안쪽 바위 넷은 화살을 피하는 자리
     '#############',
+    '###.......###',
+    '##.........##',
     '#...........#',
-    '#.####.####.#',
-    '#.#.......#.#',
-    '#.#.##.##.#.#',
-    '#...#...#...#',
-    '###.#...#.###',
-    '#...#...#...#',
-    '#.#.#####.#.#',
-    '#.#.......#.#',
-    '#.####.####.#',
+    '#..#.....#..#',
     '#...........#',
-    '######.######',
+    '#...........#',
+    '#...........#',
+    '#..#.....#..#',
+    '##.........##',
+    '###.......###',
+    '####.....####',
+    '#####...#####',
   ];
-  const CAVE_SPOTS = [[1, 1], [11, 1], [3, 6], [9, 6], [6, 4]]; // 지키는 것이 서는 자리
+  const CAVE_SPOTS = [[3, 2], [9, 2], [2, 6], [10, 6], [6, 3]]; // 지키는 것이 서는 자리
   const RELICS = {
     lamp: { name: '광부의 태엽등', note: '연료 없이 어둠을 밝힌다' },
     charm: { name: '사냥꾼의 이빨 부적', note: '사냥감에서 하나 더 얻는다' },
@@ -1238,7 +1238,7 @@ const RE = (() => {
     const c = s.caves.find(c => c.i === i);
     if (!c) return;
     const d = caveState(s, i);
-    if (d.taken) return toast(s, '비어 있다. 며칠 뒤에 다시 와 보자');
+    if (d.taken) return toast(s, `비어 있다. ${Math.max(1, d.taken + 3 - clock(s.t).day)}일 뒤에 다시 채워진다`);
     if (guardsLeft(s, i)) return toast(s, `지키는 것이 남아 있다. ${guardsLeft(s, i)}마리`);
     const first = !s.relics.includes(c.relic), relic = RELICS[c.relic];
     const tier = first ? 'relic' : 'gold', loot = chestLoot(s, tier);
@@ -1383,7 +1383,10 @@ const RE = (() => {
     }
     if (s.crate && s.crate.fall <= 0 && dist(p, s.crate) < 22) return { kind: 'crate', ref: s.crate, label: '상자 열기' };
     const cave = caveAt(s, p);
-    if (cave && !caveState(s, cave.i).taken && dist(p, hoardAt(cave)) < 22) return { kind: 'hoard', i: cave.i, label: '보물 열기' };
+    if (cave && dist(p, hoardAt(cave)) < 22) { // 연 상자·지키는 상자도 대상이다. 눌렀는데 아무 일도 없으면 고장처럼 보인다
+      const left = guardsLeft(s, cave.i);
+      return { kind: 'hoard', i: cave.i, label: caveState(s, cave.i).taken ? '빈 상자' : left ? `지키는 것 ${left}` : '보물 열기' };
+    }
     const fire = closest(s.builds.filter(b => FUEL[b.type] && b.fuel < FUEL[b.type].low), p, 24, itemPos);
     if (fire && s.inv.wood >= FUEL[fire.type].wood) return { kind: 'fuel', ref: fire, label: '장작 넣기' };
     const aim = aimed(s), foe = aim && closest(s.mobs.filter(hostile), p, aim.range);
@@ -3286,6 +3289,9 @@ const RE = (() => {
     const built = [...s.builds.map(b => [b.tx, b.ty]), ...[s.cabin, s.bunker].filter(h => h.x > 0).map(h => [(h.x / TILE) | 0, (h.y / TILE) | 0])];
     s.caves = s.caves.filter(c => !built.some(([tx, ty]) => caveTile({ caves: [c] }, tx, ty, 2)));
     carve(s);
+    s.mobs = s.mobs.filter(m => m.lair === undefined); // 들어서면 지금 굴의 자리에서 다시 나타난다
+    const stuck = s.wall[key((s.player.x / TILE) | 0, (s.player.y / TILE) | 0)] && caveAt(s, s.player);
+    if (stuck) Object.assign(s.player, hoardAt(stuck)); // 예전 모양의 굴에서 저장한 경우
     s.cat = spotted(s.cat) && spotted(s.cat.to) ? s.cat : null;
     s.trader = spotted(s.trader) && Array.isArray(s.trader.offers) && Array.isArray(s.trader.left) ? s.trader : null;
     s.catDay = Number(s.catDay) || 0;
@@ -3308,7 +3314,7 @@ const RE = (() => {
 
   return {
     CHESTS, chestLoot, TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, DESC, EMOTES, CAVE, RELICS, caveAt, inCave, hoardAt, guardsLeft, turned, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
+    ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, hoardAt, guardsLeft, turned, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
     clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,

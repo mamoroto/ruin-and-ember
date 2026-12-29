@@ -323,7 +323,7 @@ function pick(x, y) {
   if (drop && drop.fall <= 0 && hit(drop.x, drop.y, 32, 46)) return { kind: 'crate', ref: drop };
   for (const c of s.caves) {
     const h = RE.hoardAt(c);
-    if (!(s.delve[c.i] && s.delve[c.i].taken) && hit(h.x, h.y, 34, 40)) return { kind: 'hoard', i: c.i };
+    if (hit(h.x, h.y, 34, 40)) return { kind: 'hoard', i: c.i };
   }
   if (s.cat && hit(s.cat.x, s.cat.y, 18, 34)) return { kind: 'cat', ref: s.cat };
   if (s.trader && hit(s.trader.x, s.trader.y, 24, 84)) return { kind: 'trader', ref: s.trader };

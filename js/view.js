@@ -1051,6 +1051,14 @@ const View = (() => {
 
   const camera = () => (calm ? 0 : (Math.random() - 0.5) * shake * 3);
   // 동굴: 돌벽은 내 앞을 가리면 비친다. 가운데 보물은 열 수 있으면 빛난다
+  // 굴 안 장식 (칸 좌표). 지나가는 데 걸리지 않는다
+  const DECOR = [['crystal', 2, 2], ['crystal', 9, 10], ['crystal', 1, 7], ['crystal', 11, 5], ['stalagmite', 11, 4], ['stalagmite', 3, 10], ['stalagmite', 4, 1], ['bones', 11, 7], ['bones', 2, 9], ['bones', 7, 2]];
+  const caveFloors = new Map(); // 돌아앉은 방향마다 바닥 그림 한 장
+  const turnedPlan = turn => {
+    const g = Array.from({ length: RE.CAVE }, () => Array(RE.CAVE).fill('#'));
+    RE.CAVE_PLAN.forEach((row, v) => [...row].forEach((ch, u) => { const [x, y] = RE.turned({ tx: 0, ty: 0, turn }, u, v); g[y][x] = ch; }));
+    return g.map(r => r.join(''));
+  };
   function caveSprites(s, sc, c, seen, glints) {
     const M = RE.MAP, [cx, cy] = [(c.tx + RE.CAVE / 2) * T, (c.ty + RE.CAVE / 2) * T], [mx, my] = iso(cx, cy);
     if (Math.abs(mx - ox - canvas.width / 2) > canvas.width / 2 + 480 || Math.abs(my - oy - canvas.height / 2) > canvas.height / 2 + 320) return;
@@ -1062,10 +1070,20 @@ const View = (() => {
         const [x, y] = iso(wx, wy);
         if (!seen(x, y)) continue;
         const front = y > py && y - py < 90 && Math.abs(x - px) < 52;
-        sc.add(ART.caveWall[(tx * 7 + ty * 13) % 3], x, y, 36, 60, { alpha: front ? 0.4 : 1 });
+        // 화면 앞쪽과 굴 안 기둥은 낮게, 뒤쪽은 높게 쌓아 안이 들여다보이게
+        const pick = (tx * 7 + ty * 13) % 5, toward = wx - cx + wy - cy, inner = Math.abs(wx - cx) < 56 && Math.abs(wy - cy) < 56;
+        const o = ART.caveWall[inner || toward > 40 ? 0 : toward < -40 && pick < 2 ? 2 : pick < 4 ? 1 : 0];
+        sc.shadow(x, y, 34, 15);
+        sc.add(o.img, x + (pick - 2) * 3, y + ((pick * 2) % 5) - 2, o.ax, o.ay, { alpha: front ? 0.4 : 1 });
       }
     }
-    for (const u of [5, 7]) { // 입구 횃불
+    for (const [art, u, v] of DECOR) {
+      const q = RE.inCave(c, u, v), [x, y] = iso(q.x, q.y);
+      if (!known(q.x, q.y) || !seen(x, y)) continue;
+      const o = art === 'bones' ? ART.bones : art === 'stalagmite' ? ART.stalagmites[(u + v) % 2] : ART.crystals[(u + v) % 2];
+      sc.add(o.img, x, y, o.ax, o.ay);
+    }
+    for (const u of [4, 8]) { // 입구 횃불
       const q = RE.inCave(c, u, 12), [x, y] = iso(q.x, q.y);
       if (known(q.x, q.y) && seen(x, y)) sc.add(ART.torch[((time * 9 + u) | 0) % 3], x, y - 20, 16, 68, { base: y + 1 });
     }
@@ -1073,9 +1091,9 @@ const View = (() => {
     if (!known(q.x, q.y) || !seen(x, y)) return;
     const d = s.delve[c.i], shut = !(d && d.taken);
     const tier = shut ? (s.relics.includes(c.relic) ? 'gold' : 'relic') : d.tier || 'relic';
-    const ch = ART.coffers[tier][shut ? 'closed' : 'open'];
+    const ch = ART.coffers[tier][shut ? 'closed' : 'spent'] || ART.coffers[tier].open;
     sc.shadow(x, y, Math.round(36 * RE.CHESTS[tier].size), Math.round(15 * RE.CHESTS[tier].size));
-    sc.add(ch.img, x, y, ch.ax, ch.ay, { alpha: shut ? 1 : 0.8 });
+    sc.add(ch.img, x, y, ch.ax, ch.ay);
     if (shut && (time * 1.4 + c.i) % 1.6 < 0.3) glints.push([x + 12, y - 28]);
   }
 
@@ -1133,12 +1151,10 @@ const View = (() => {
       ellipse(x, y, 5, 3);
     }
 
-    for (const k of s.caves) { // 동굴의 돌바닥
-      const x0 = k.tx * T, y0 = k.ty * T, side = RE.CAVE * T;
-      ctx.fillStyle = 'rgba(46,40,64,.62)';
-      ctx.beginPath();
-      for (const [wx, wy] of [[x0, y0], [x0 + side, y0], [x0 + side, y0 + side], [x0, y0 + side]]) ctx.lineTo(...iso(wx, wy));
-      ctx.fill();
+    for (const k of s.caves) { // 동굴의 돌바닥. 입구 방향마다 한 장씩 만들어 둔다
+      const o = caveFloors.get(k.turn) || caveFloors.set(k.turn, ART.caveFloor(turnedPlan(k.turn), k.turn)).get(k.turn);
+      const [x, y] = iso(k.tx * T, k.ty * T);
+      ctx.drawImage(o.img, x - o.ax, y - o.ay);
     }
 
     // 안개는 바닥까지만 덮는다. 그 위의 물체는 가 본 곳의 것만 그린다
@@ -1571,7 +1587,8 @@ const View = (() => {
         else if (b.type === 'tower') light(itemPos(b), 70, 130, 0.8);
         else if (b.type === 'streetlamp') light(itemPos(b), 30, 240);
       }
-      for (const k of s.caves) for (const u of [5, 7]) light(RE.inCave(k, u, 12), 40, 110, 0.9);
+      for (const k of s.caves) for (const u of [4, 8]) light(RE.inCave(k, u, 12), 40, 110, 0.9);
+      for (const k of s.caves) for (const [art, u, v] of DECOR) if (art === 'crystal') light(RE.inCave(k, u, v), 14, 42, 0.55); // 수정의 옅은 빛
       const under = RE.caveAt(s, p) ? Math.max(c.dark, 0.94) : c.dark; // 동굴 안은 낮에도 어둡다
       if (s.cabin.stage >= 3) warm.push(at(s.cabin.x + s.cabin.w / 2, s.cabin.y + s.cabin.h, 20, 150, 0.95));
       if (s.bunker.open) warm.push(at(s.bunker.x + s.bunker.w / 2, s.bunker.y + s.bunker.h / 2, 12, 110, 0.9));
@@ -1775,6 +1792,7 @@ const View = (() => {
       case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return up({ x: tg.tx * T + 8, y: tg.ty * T + 8 }, 16);
       case 'tap': case 'hearth': return up({ x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 }, 80);
       case 'crate': return up(tg.ref, 56);
+      case 'hoard': return up(RE.hoardAt(s.caves.find(c => c.i === tg.i)), 74);
       case 'crop': return up(itemPos(tg.ref), tg.ref.type === 'quarry' ? 84 : 36);
       case 'revive': { const q = s.crew.find(q => q.down > 0 && q.inside === s.inside); return q && up(q.player, 56); }
       case 'site': if (tg.ref) return up(itemPos(tg.ref), 48); return up({ x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 }, tg.where === 'cabin' ? 150 : 56);
@@ -1898,6 +1916,7 @@ const View = (() => {
       ctx.stroke();
     }
     if (at) arrow(at[0] - ox, Math.round(at[1] - oy + Math.sin(time * 6) * 3), '#ffd25e');
+    if (tg && tg.kind === 'hoard' && tg.label !== '보물 열기') tag(tg.label, at[0] - ox, at[1] - oy - 14); // 왜 안 열리는지 상자 위에 보인다
     if (s.fishing && s.fishing.phase === 'bite') { // 입질 말풍선
       const [x, y] = onScreen(p.x, p.y, 112);
       ctx.fillStyle = HD.OUT;

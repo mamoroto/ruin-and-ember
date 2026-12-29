@@ -1920,13 +1920,62 @@
   const dusk = ['#5d5566', '#453f52', '#7a7186'], moss = ['#5f6e52', '#47543f', '#7d8d6a'];
   const caveWall = [
     [[-6, -6, 1, 1, 7], [1, 0, 6, 5, 4]], [[0, -7, 6, -1, 9], [-6, 1, -1, 6, 4]], [[-4, -2, 4, 6, 6], [2, -6, 6, -2, 3]],
-  ].map((tops, k) => sprite(72, 88, 36, 60, g => {
+  ].map((tops, k) => sprite(72, 88, 36, 60, g => { // assets/ref/rock.png 를 못 읽었을 때 쓰는 벽
     const p = at(36, 60);
     box(g, p, -8, -8, 8, 8, 0, 18, dusk); // 낮아야 뒤에 선 것이 보인다
     for (const [u0, v0, u1, v1, h] of tops) box(g, p, u0, v0, u1, v1, 18, 18 + h - 2, k === 2 ? moss : dusk, 1.4);
     line(g, '#2f2a3a', 1.4, p(-8 + k * 3, 8, 15), p(-5 + k * 3, 8, 9), p(-6 + k * 3, 8, 4));
     line(g, '#2f2a3a', 1.2, p(8, -2 + k * 2, 13), p(8, 1 + k * 2, 7));
-  }).img);
+  }));
+  // 동굴 바닥: 고르지 않은 돌바닥 한 장. plan 의 빈 칸을 덩어리로 이어 가장자리를 울퉁불퉁하게
+  const caveFloor = (plan, k) => {
+    const N = plan.length * 16, p = (u, v) => [N * 2 + (u - v) * 2, u + v + 24];
+    const img = make(N * 4, N * 2 + 48), g = img.getContext('2d');
+    {
+      const blob = (x, y, rx, ry, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
+      const cells = plan.flatMap((row, v) => [...row].map((ch, u) => ({ u, v, ch }))).filter(c => c.ch === '.');
+      for (const { u, v } of cells) blob(...p(u * 16 + 8, v * 16 + 8), 52, 28, '#352d41');
+      for (const { u, v } of cells) blob(...p(u * 16 + 8, v * 16 + 8), 42, 22, '#453c52');
+      for (const { u, v } of cells) {
+        for (let n = 0; n < 7; n++) {
+          const [x, y] = p(u * 16 + rnd(u, v, n + k) * 16, v * 16 + rnd(v, u, n + 9 + k) * 16), r = rnd(u + n, v, 31 + k);
+          if (n < 2) blob(x, y, 9 + r * 12, 4 + r * 5, r < 0.5 ? '#4d445b' : '#3d354a');
+          else if (r < 0.55) { dot(g, '#6d6280', x, y, 3, 2); dot(g, '#2b2536', x, y + 2, 3, 1); }
+          else if (r < 0.66) line(g, '#2a2435', 1.4, [x - 9, y - 2], [x - 2, y + 1], [x + 3, y - 1], [x + 10, y + 3]);
+          else if (r < 0.69) { blob(x, y, 7, 4, '#3b4a3c'); dot(g, '#5d7050', x - 2, y - 1, 3, 2); }
+        }
+      }
+      for (const [u, v, r] of [[2.5, 8.5, 20], [10.2, 3.4, 15]]) { // 고인 물
+        const [x, y] = p(u * 16, v * 16);
+        blob(x, y, r + 4, r * 0.5 + 2, '#2a2436'); blob(x, y, r, r * 0.5, '#27405c'); line(g, '#5d86a8', 1.4, [x - r * 0.5, y - 2], [x - r * 0.1, y - 3]);
+      }
+      const [cx, cy] = p(104, 104); // 보물을 올려 둔 돌 단
+      blob(cx, cy + 3, 58, 29, '#2b2536'); blob(cx, cy, 54, 27, '#6a6078'); blob(cx, cy - 1, 42, 21, '#7b7089'); blob(cx, cy - 1, 32, 16, '#5b5169');
+      for (let n = 0; n < 8; n++) { const a = (n * Math.PI) / 4; dot(g, '#9ef3ff', cx + Math.cos(a) * 48 - 1, cy + Math.sin(a) * 24 - 1, 3, 2); }
+    }
+    return { img, ax: N * 2, ay: 24 };
+  };
+  const crystals = [['#d6fbff', '#4fc6e0', '#22698f'], ['#f0dcff', '#a877e0', '#573294']].map(([hi, mid, lo]) => sprite(52, 60, 26, 48, g => {
+    cel(g, oval(26, 49, 18, 7), C.coal, 2, 1.4);
+    for (const [x, h, w, lean] of [[16, 24, 6, -5], [36, 20, 5, 6], [26, 38, 8, 1]]) {
+      face(g, [[x - w, 48], [x - w + lean, 48 - h * 0.72], [x + lean, 48 - h], [x, 51]], mid, 1.4);
+      face(g, [[x, 51], [x + lean, 48 - h], [x + w + lean, 48 - h * 0.72], [x + w, 48]], lo, 1.4);
+      line(g, hi, 1.4, [x + lean, 50 - h], [x - w * 0.4 + lean * 0.4, 46]);
+    }
+  }));
+  const stalagmites = [[34, 9], [24, 7]].map(([h, w]) => sprite(48, 56, 24, 46, g => {
+    cel(g, oval(24, 46, w + 9, 6), C.coal, 2, 1.4);
+    face(g, [[24 - w, 46], [21, 46 - h], [24, 48]], '#6d6480', 1.5);
+    face(g, [[24, 48], [21, 46 - h], [24 + w, 46]], '#4a4258', 1.5);
+    face(g, [[30, 47], [35, 47 - h * 0.5], [39, 47]], '#5a5169', 1.3);
+  }));
+  const bones = sprite(56, 36, 28, 24, g => {
+    for (const [a, b] of [[[8, 24], [24, 18]], [[30, 28], [46, 22]], [[14, 16], [22, 27]]]) { line(g, C.bone[1], 3, a, b); for (const e of [a, b]) cel(g, oval(e[0], e[1], 2.4), C.bone, 1, 1.1); }
+    cel(g, oval(34, 16, 8, 7), C.bone, 2, 1.4);
+    cel(g, poly([[30, 20], [38, 20], [36, 25], [31, 25]]), C.bone, 1, 1.2);
+    for (const x of [31, 37]) dot(g, OUT, x - 1, 14, 3, 3);
+  });
+
   const hoard = dyed(piece(96, 88, 56, (g, p) => coffer(g, p, 9, 7, 12, 7)), '#e3ab2c');
   // 등급 상자: assets/ref/chests.png 를 못 읽었을 때 쓰는 모습
   const coffers = Object.fromEntries(['wood', 'iron', 'gold', 'relic'].map((k, i) => [k, { closed: i < 2 ? crate : hoard, open: i < 2 ? crate : hoard, big: null }]));
@@ -1978,7 +2027,7 @@
   };
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, snare, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
-    holdBow, purifier, caveWall, hoard, mushroomsUp, rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, paveTile, flag, sapling, farm, quarry, crate, coffers,
+    holdBow, purifier, caveWall, caveFloor, crystals, stalagmites, bones, hoard, mushroomsUp, rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, paveTile, flag, sapling, farm, quarry, crate, coffers,
     place, placed, streetlamp, lot, cat, flowerbedBloom, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
   });
 })();
