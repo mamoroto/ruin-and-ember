@@ -18,11 +18,14 @@
         <div class="bar" id="bar-hydration" role="meter" aria-label="수분" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="drop"></span><span class="name">수분</span><span class="track"><i></i></span><b></b></div>
         <div class="bar" id="bar-temp" role="meter" aria-label="체온" aria-valuemin="0" aria-valuemax="100"><span class="ico" data-icon="temp"></span><span class="name">체온</span><span class="track"><i></i></span><b></b></div>
         <div class="bar" id="bar-power" role="meter" aria-label="배터리" aria-valuemin="0" hidden><span class="ico" data-icon="bolt"></span><span class="name">배터리</span><span class="track"><i></i></span><b></b></div>
-        <div class="bar" id="bar-mate" role="meter" aria-label="동료 체력" aria-valuemin="0" hidden><span class="ico"></span><span class="name">동료</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar mate" role="meter" aria-label="동료 체력" aria-valuemin="0" hidden><span class="ico"></span><span class="name">동료</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar mate" role="meter" aria-label="동료 체력" aria-valuemin="0" hidden><span class="ico"></span><span class="name">동료</span><span class="track"><i></i></span><b></b></div>
+        <div class="bar mate" role="meter" aria-label="동료 체력" aria-valuemin="0" hidden><span class="ico"></span><span class="name">동료</span><span class="track"><i></i></span><b></b></div>
       </div>
       <div id="clock" class="panel">
         <span id="sky" class="ico" role="img"></span>
-        <div><strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button><button id="pauseBtn" type="button" title="일시정지 (P)">일시정지</button><button id="mendBtn" type="button" title="닳고 부서진 것을 한 번에">전체 수리</button><div id="zoom"><button id="zoomOut" type="button" title="축소 (휠·-)" aria-label="화면 축소"></button><button id="zoomIn" type="button" title="확대 (휠·+)" aria-label="화면 확대"></button></div></div>
+        <strong id="dday"></strong><div id="phase"></div><div id="storm"></div><div id="land"></div><button id="room" type="button" title="방 코드 보기" hidden></button>
+        <div id="zoom"><button id="pauseBtn" type="button" title="일시정지 (P)" aria-label="일시정지"></button><button id="zoomOut" type="button" title="축소 (휠·-)" aria-label="화면 축소"></button><button id="zoomIn" type="button" title="확대 (휠·+)" aria-label="화면 확대"></button><button id="mendBtn" type="button" title="닳고 부서진 것을 한 번에">전체 수리</button></div>
       </div>
       <div id="inv" class="panel" aria-label="재료"></div>
       <div id="goal"><b>목표</b><span id="goalText"></span></div>
@@ -34,11 +37,12 @@
 
     <div id="bottom">
       <div id="need" hidden></div>
-      <button id="repair" type="button" hidden>수리하기</button>
+      <div id="works"><button id="repair" type="button" hidden>수리하기</button><button id="repair2" type="button" hidden></button></div>
 
       <div id="buildbar" class="panel" hidden>
         <div class="head">
           <strong id="bbTitle"></strong>
+          <button id="bbTurn" type="button" title="가구 돌리기 (R)" hidden>돌리기</button>
           <button id="bbRemove" type="button" aria-pressed="false" title="치우기 (X)">치우기</button>
           <button id="bbClose" type="button" title="닫기 (B)">닫기</button>
         </div>
@@ -56,9 +60,22 @@
         <div id="actions">
           <button type="button" id="craftBtn" title="제작 (C)"><span class="ico" data-icon="hammer1"></span><span>제작</span><small>C</small></button>
           <button type="button" id="buildBtn" title="건설·꾸미기 (B)"><span class="ico" data-icon="house"></span><span>건설</span><small>B</small></button>
+          <button type="button" id="lightBtn" title="불 켜기·끄기 (T)" aria-pressed="false"><span class="ico" data-icon="htorch"></span><span id="lightName">불 켜기</span><small id="lightInfo">T</small></button>
           <button type="button" id="eat" title="먹기·붕대 (F)"><span class="ico" data-icon="cooked"></span><span id="eatName">먹기</span><small id="eatInfo"></small></button>
           <button type="button" id="bagBtn" title="소지품 (I)"><span class="ico" data-icon="kit"></span><span>소지품</span><small>I</small></button>
         </div>
+      </div>
+    </div>
+
+    <div id="cheat" hidden>
+      <button id="cheatBtn" class="secondary" type="button">치트</button>
+      <div id="cheatList" class="panel" hidden>
+        <button type="button" class="secondary" data-cheat="stock">재료 가득</button>
+        <button type="button" class="secondary" data-cheat="gear">도구·탈것·제작법</button>
+        <button type="button" class="secondary" data-cheat="time">낮·밤 넘기기</button>
+        <button type="button" class="secondary" data-cheat="storm">폭풍 직전으로</button>
+        <button type="button" class="secondary" data-cheat="map">지도 밝히기</button>
+        <button type="button" class="secondary" data-cheat="god" aria-pressed="false">무적</button>
       </div>
     </div>
 
@@ -83,21 +100,13 @@
       <canvas id="titleArt" width="180" height="100" aria-hidden="true"></canvas>
       <h1>삶은 계란으로 바위치기</h1>
       <p>도구를 만들고 거점을 세워라.<br>일곱째 밤, 폭풍과 함께 그것들이 몰려온다.</p>
-      <dl>
-        <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
-        <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
-        <dt>회피</dt><dd>Shift · 회피 버튼</dd>
-        <dt>창</dt><dd>C 제작 · B 건설 · I 소지품 · P 정지</dd>
-        <dt>도구</dt><dd>1~9나 아래 도구 칸으로 손에 들기 · V 탈것</dd>
-        <dt>화면</dt><dd>휠 · + − · 두 손가락으로 확대·축소</dd>
-        <dt>기타</dt><dd>F 먹기 · R 수리 · Q 부르기 · Enter 채팅</dd>
-        <dt>생존</dt><dd>물가에서 E로 물 마시기 · 피가 나면 F로 붕대</dd>
-      </dl>
       <div class="starts">
         <div class="who" role="group" aria-label="캐릭터 고르기">
           <button type="button" class="secondary" data-sex="0" aria-pressed="true"><span class="doll" aria-hidden="true"></span>남자</button>
           <button type="button" class="secondary" data-sex="1" aria-pressed="false"><span class="doll" aria-hidden="true"></span>여자</button>
         </div>
+        <div class="jobs" role="group" aria-label="직업 고르기"></div>
+        <p class="jobDesc"></p>
         <div id="startLevel" class="levels" role="group" aria-label="난이도">
           <button type="button" class="secondary" data-level="0" aria-pressed="false">쉬움</button>
           <button type="button" class="secondary" data-level="1" aria-pressed="true">보통</button>
@@ -110,6 +119,17 @@
         </div>
         <button id="coopBtn" class="secondary" type="button">친구와 함께하기</button>
       </div>
+      <dl>
+        <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
+        <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
+        <dt>회피</dt><dd>Shift · 회피 버튼</dd>
+        <dt>창</dt><dd>C 제작 · B 건설 · I 소지품 · P 정지</dd>
+        <dt>도구</dt><dd>1~9나 아래 도구 칸으로 손에 들기 · Z 무기 바꾸기 · G 화살 바꾸기 · V 탈것</dd>
+        <dt>불</dt><dd>밤에는 T로 손 횃불을 켠다. 불이 없으면 보이지 않는다</dd>
+        <dt>화면</dt><dd>휠 · + − · 두 손가락으로 확대·축소</dd>
+        <dt>기타</dt><dd>F 먹기 · R 수리(건설 중엔 돌리기) · Q 부르기 · Enter 채팅</dd>
+        <dt>생존</dt><dd>물가에서 E로 물 마시기 · 피가 나면 F로 붕대</dd>
+      </dl>
     </div>
   </div>
 
@@ -167,8 +187,8 @@
           <dt>땅</dt><dd>초원·숲·바위산·늪·모래땅·고원·설원·폭풍골·화산. 늪·모래땅·설원·폭풍골·화산은 걸음이 느리다. 설원은 체온이 떨어지고, 화산은 서 있으면 조금씩 다친다(집·벙커 둘레는 괜찮다)</dd>
           <dt>길</dt><dd>돌 1개로 한 칸. 길 위에서는 1.5배 빠르다</dd>
           <dt>저장</dt><dd>자동 저장은 이어하기, 직접 저장은 3칸</dd>
-          <dt>채팅</dt><dd>둘이 할 때 Enter나 채팅 버튼</dd>
-          <dt>정지</dt><dd>P, Esc, 화면 위 일시정지 버튼. 둘이 할 때는 둘 다 멈춘다</dd>
+          <dt>채팅</dt><dd>함께할 때 Enter나 채팅 버튼</dd>
+          <dt>정지</dt><dd>P, Esc, 화면 위 일시정지 버튼. 함께할 때는 모두 멈춘다</dd>
           <dt>물</dt><dd>물가에서 E. 강물은 가끔 배탈이 난다. 집 3단계 빗물통과 벙커 정수 펌프는 깨끗하다</dd>
           <dt>상처</dt><dd>괴물에게 물리면 피가 난다. 붕대(풀 4)를 만들어 F</dd>
           <dt>집</dt><dd>2단계 잠·꾸미기, 3단계 빗물통, 4단계 벽난로·텃밭. 습격에 부서질 수 있다</dd>
@@ -187,15 +207,20 @@
           <dt>메우기</dt><dd>삽으로 바위산 땅을 파면 흙이 나온다. 물가에서 E로 메운다. 메운 땅은 2분쯤 지나면 비옥해진다. 깊은 물 흙 5 · 얕은 물 3. 강철을 만들면 굴착기</dd>
           <dt>방어</dt><dd>울타리·돌담·가시 덫·감시탑·쇠뇌·화염 항아리. 낮에는 화면 위에 오늘 밤 올 적이 보인다. 부서진 곳은 R</dd>
           <dt>적</dt><dd>박쥐는 담을 넘고, 해골 궁수는 활을 쏜다(돌담이 막는다). 폭발 벌레는 건물에 붙어 터지고, 늪 거미의 거미줄은 걸음을 늦춘다</dd>
-          <dt>활</dt><dd>작업대에서 만든다. 손에 들면(4) E·행동 버튼·누르기로 멀리 쏜다. 화살은 제작(C)의 재료·음식에서 5개씩. 화살이 없으면 붙었을 때 다른 무기로 친다</dd>
+          <dt>활</dt><dd>작업대에서 만든다. 손에 들면(4) E·행동 버튼·누르기로 멀리 쏜다. 화살은 제작(C)의 재료·음식에서 5개씩. G로 불화살(모닥불 곁에서 제작)·독화살을 고른다. 총은 작업대 강철과 설계도가 든다</dd>
+          <dt>무기</dt><dd>단검은 빠르고, 쌍검은 두 번 베고, 장검은 여럿을 베고, 창은 멀리 꿰고, 철퇴는 기절시킨다. Z로 바꿔 든다</dd>
           <dt>설명</dt><dd>재료·도구·옷·건물에 마우스를 올리면 설명이 보인다</dd>
           <dt>사냥</dt><dd>낮에 돌아다니는 사슴과 멧돼지를 잡으면 가죽이 나온다. 멧돼지는 건드리면 돌진한다</dd>
           <dt>내구도</dt><dd>도구와 옷은 쓰면 닳는다. 0%가 되면 못 쓰고, 작업대 곁 제작창(C)에서 수리한다. 망치는 어디서나 수리</dd>
-          <dt>전투</dt><dd>이어서 세 번 맞히면 치명타. Shift로 굴러 피하기</dd>
+          <dt>전투</dt><dd>이어서 세 번 맞히면 치명타. Shift로 굴러 피하기. 불화살은 태우고 독화살은 아프고 느리게 한다</dd>
           <dt>보급</dt><dd>낮마다 상자가 하나 떨어진다. 붉은 연기를 찾기</dd>
-          <dt>잠</dt><dd>집 안 침대에서 밤을 넘긴다. 둘이면 같이 들어와야 한다</dd>
-          <dt>함께</dt><dd>붙어 있으면 몸이 녹고, 곁에서 거들면 일이 빠르다. 같은 것을 함께 캐면 덤, 번갈아 때리면 협공, 보급은 둘이 열면 두 배</dd>
-          <dt>구조</dt><dd>쓰러진 동료 곁에서 E를 눌러 45초 안에 살린다. Q로 부른다</dd>
+          <dt>불</dt><dd>밤에는 불이 없으면 거의 안 보인다. 손 횃불(제작 C: 목재 1 · 풀 2)을 T로 켠다. 모닥불·꽂은 횃불 곁은 밝다. 손전등은 배터리가, 태양광 가로등은 아무것도 안 든다</dd>
+          <dt>잠</dt><dd>집 안 침대에서 밤을 넘긴다. 함께할 때는 모두 들어와야 한다</dd>
+          <dt>돌리기</dt><dd>건설(B)에서 가구를 고르고 R이나 돌리기 버튼. 놓은 것은 치우고 다시 놓는다</dd>
+          <dt>직업</dt><dd>파수꾼은 튼튼하고, 사냥꾼은 빠르고, 의무병은 잘 고치고, 기술자는 일이 빠르다. 곁의 동료에게도 힘을 나눈다</dd>
+          <dt>함께</dt><dd>붙어 있으면 몸이 녹고, 여럿이 거들수록 일이 빠르다. 같은 것을 함께 캐면 덤, 번갈아 때리면 협공, 보급은 둘이면 두 배, 셋이면 세 배</dd>
+          <dt>연계</dt><dd>적이 동료를 보는 사이 반대쪽에서 치면 뒤치기. 동료의 불에 탄 적을 철퇴로 치면 폭파, 동료가 기절시킨 적을 칼로 치면 처형, 동료의 독이 든 적에게 불화살을 쏘면 독 폭발</dd>
+          <dt>구조</dt><dd>쓰러진 동료 곁에서 E를 눌러 45초 안에 살린다. 모두 쓰러지면 끝. Q로 부른다</dd>
         </dl>
         <div class="starts">
           <button id="invite" class="secondary" type="button">친구와 함께하기</button>
@@ -215,9 +240,10 @@
 
   <div id="popup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="popTitle">
     <div class="card">
-      <canvas id="popArt" width="96" height="96" aria-hidden="true"></canvas>
+      <div id="popStage"><canvas id="popArt" width="96" height="96" aria-hidden="true"></canvas></div>
       <h2 id="popTitle"></h2>
       <p id="popBody"></p>
+      <ul id="popLoot" aria-label="얻은 것"></ul>
       <button id="popOk" class="primary" type="button">확인</button>
     </div>
   </div>
@@ -230,7 +256,7 @@
       <dl class="stats">
         <dt>버틴 날</dt><dd id="endDay"></dd>
         <dt>집</dt><dd id="endStage"></dd>
-        <dt>벙커 해치</dt><dd id="endBunker"></dd>
+        <dt>벙커</dt><dd id="endBunker"></dd>
         <dt>발견 이벤트</dt><dd id="endEvents"></dd>
         <dt>물리친 적</dt><dd id="endKills"></dd>
         <dt>낚은 물고기</dt><dd id="endFish"></dd>
@@ -246,13 +272,14 @@
   <div id="coop" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="coopTitle">
     <div class="card">
       <h2 id="coopTitle">친구와 함께하기</h2>
-      <p>한 사람이 방을 만들고 코드를 알려 주면, 다른 사람이 그 코드로 들어옵니다. 둘까지 함께 합니다.</p>
+      <p>한 사람이 방을 만들고 코드를 알려 주면, 친구들이 그 코드로 들어옵니다. 넷까지 함께 합니다. 직업이 서로 다르면 훨씬 셉니다.</p>
       <output id="coopCode" hidden></output>
       <div class="starts">
         <div id="coopWho" class="who" role="group" aria-label="캐릭터 고르기">
           <button type="button" class="secondary" data-sex="0" aria-pressed="true"><span class="doll" aria-hidden="true"></span>남자</button>
           <button type="button" class="secondary" data-sex="1" aria-pressed="false"><span class="doll" aria-hidden="true"></span>여자</button>
         </div>
+        <div id="coopJob"><div class="jobs" role="group" aria-label="직업 고르기"></div><p class="jobDesc"></p></div>
         <button id="hostBtn" class="primary" type="button">방 만들기</button>
         <div id="joinRow">
           <input id="code" type="text" maxlength="5" placeholder="방 코드" aria-label="방 코드 5글자" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -297,6 +324,6 @@
   <script src="js/view.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/net.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/refart.js"></script>
 </body>
 </html>

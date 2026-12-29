@@ -16,7 +16,7 @@ const View = (() => {
     dirt: ['#a67648', '#7d5434', '#c2955f'], splash: ['#cdeae6', '#a67648', '#4f93a2'],
   };
   const LINKS = new Set(['fence', 'wall', 'gate']), PATHS = new Set(['road', 'bridge']);
-  const FLAT = new Set(['bridge', 'spikes', 'road', 'farm']); // 바닥에 깔려 사람 밑에 그린다
+  const FLAT = new Set(['bridge', 'spikes', 'road', 'farm', 'rug', 'flowerbed']); // 바닥에 깔려 사람 밑에 그린다
   const SPLIT = [0.75, 0.84, 0.75]; // 나무마다 흔들리는 윗부분의 끝
   const CH = ART.CHUNK; // 바닥 조각 (화면 좌표)
   const FOG = 128, FT = FOG / T, ACROSS = RE.SIZE / FOG; // 안개 조각 (땅 좌표)
@@ -25,6 +25,9 @@ const View = (() => {
   let shadeImg = null, lit = null, hover = null;
   let freeze = 0, bannerLeft = 0, stepAt = 0, stepSide = 1, prints = [], ghosts = [], dripIn = 0;
   const flashes = new Map(), whites = new WeakMap(); // 맞은 적을 하얗게
+  let marks = new WeakMap(), snares = []; // 사람마다 상처·붕대·젖음, 물렸던 덫
+  const wetted = new WeakMap(); // 바지가 젖은 그림은 한 번만 만든다
+  const BLOOD = ['#c4222b', '#8f141c', '#ff5560'];
   let turns = new WeakMap(); // 사람이 화면에서 어느 쪽을 보는지
   const mobTurns = new Map();
 
@@ -103,25 +106,25 @@ const View = (() => {
   }
   // 동료가 혼자 겪는 일과, 내가 없는 곳의 일은 건너뛴다
   const PRIVATE = new Set(['toast', 'deny', 'panel', 'hurt', 'enter']);
-  const people = s => (s.mate ? [s, s.mate] : [s]);
+  const people = s => [s, ...s.crew];
   const spot = q => (q.inside ? q.out : q.player);
   function consume(s) {
     for (const e of s.fx.splice(0)) {
-      if (e.who != null && e.who !== (s.me || 0) && (PRIVATE.has(e.type) || e.where !== s.inside)) continue;
+      if (e.who != null && e.who !== s.id && (PRIVATE.has(e.type) || e.where !== s.inside)) continue;
       switch (e.type) {
         case 'toast': toast(e.text); continue;
-        case 'chat': UI.chat(s, e); if (e.by !== (s.me || 0)) SFX.play('ping'); continue;
+        case 'chat': UI.chat(s, e); if (e.by !== s.id) SFX.play('ping'); continue;
         case 'panel': UI.open(e.name); continue;
         case 'gain': floatText(e.text, e.x, e.y); break;
         case 'hit': {
-          const actor = e.who === (s.me || 0) ? s : s.mate;
+          const actor = people(s).find(q => q.id === e.who);
           if ((e.mat === 'dirt' || e.mat === 'splash') && s.tools.shovel > 1 && ['dig', 'fill'].includes(actor?.action?.kind)) continue;
-          SFX.play(e.with || (e.mat !== 'mob' ? e.mat : e.blade >= 2 ? 'slash' : e.blade ? 'stab' : 'mob'));
-          if (e.crit || e.team) SFX.play('crit');
+          SFX.play(e.with || (e.mat !== 'mob' ? e.mat : e.sound));
+          if (e.crit || e.team || e.back || e.combo) SFX.play('crit');
           burst(e.x, e.y, CHIPS[e.mat] || CHIPS.build, 9);
           if (e.damage) {
             flashes.set(e.id, 0.12);
-            const word = e.team ? '협공 ' : e.crit ? '치명타 ' : '';
+            const word = e.combo ? { blast: '폭파 ', execute: '처형 ', cloud: '독 폭발 ' }[e.combo] : e.back ? '뒤치기 ' : e.team ? '협공 ' : e.crit ? '치명타 ' : '';
             floatText(word + e.damage, e.x + (Math.random() - 0.5) * 8, e.y, word ? 'crit' : 'dmg', 48);
           }
           if (e.crit) { // 잠깐 멈칫하고 충격파
@@ -135,7 +138,9 @@ const View = (() => {
           continue;
         }
         case 'miss': floatText('회피!', e.x, e.y, 'miss', 68); break;
-        case 'heal': case 'bandage': burst(e.x, e.y, ['#ff8fb0', '#ffd0dc'], 6, 0.5, 44); break;
+        case 'heal': burst(e.x, e.y, ['#ff8fb0', '#ffd0dc'], 6, 0.5, 44); break;
+        case 'bandage': mark(people(s).find(q => q.id === e.who) || s).wrap = WRAP; break;
+        case 'trapped': snares.push({ x: e.x, y: e.y, t: 0 }); burst(e.x, e.y, BLOOD, 30, 0.9, 14); break;
         case 'revive': burst(e.x, e.y, ['#ff8fb0', '#ffd25e', '#fff3b0'], 40, 1, 44); break;
         case 'down': break;
         case 'dodge': burst(e.x, e.y, ['#d6b98a', '#f6f1df'], 10, 0.5, 4); break;
@@ -153,6 +158,7 @@ const View = (() => {
         case 'place': burst(e.x, e.y, ['#d6a768', '#9a663a', '#f6f1df'], 10, 0.6, 4); break;
         case 'break': burst(e.x, e.y, ['#9a663a', '#857b6c', '#6b4327'], 22); break;
         case 'boom': burst(e.x, e.y, ['#ffe27a', '#f7a531', '#dd5a1f', '#3c2b2c'], 44, 1.3, 12); break;
+        case 'cloud': burst(e.x, e.y, ['#b4e66e', '#7cbc3e', '#4a7f24'], 44, 1.1, 12); break;
         case 'sear': burst(e.x, e.y, ['#ffe27a', '#f7a531', '#dd5a1f'], 6, 0.5, 6); break;
         case 'fuse': burst(e.x, e.y, ['#ffe27a', '#f6f1df'], 8, 0.5, 20); break;
         case 'snap': burst(spot(s).x, spot(s).y, ['#b9c2d2', '#f6f1df', '#9a663a'], 18, 0.8, 30); break;
@@ -166,11 +172,111 @@ const View = (() => {
         case 'till': case 'fill': burst(e.x, e.y, CHIPS.dirt, 20, 0.7, 4); break;
         case 'hurt': shake = 2; flash = 0.3; break;
         case 'sleep': fade = 1.6; break;
-        case 'enter': fade = 0.45; parts = []; prints = []; ghosts = []; break;
+        case 'enter': fade = 0.45; parts = []; prints = []; ghosts = []; snares = []; break;
         default:
       }
       SFX.play(e.type);
     }
+  }
+
+  // ── 발소리와 둘레 소리: 보고 있는 사람의 자리에서 ──
+  let stride = 0, chirpIn = 2, rainIn = 0, fireIn = 0;
+  function ambience(s, dt) {
+    const p = s.player;
+    if (p.walk && !s.ride && !s.dash && (stride -= dt) <= 0) {
+      stride = 0.3;
+      const k = Math.floor(p.y / T) * M + Math.floor(p.x / T);
+      SFX.play(s.inside ? 'step_wood' : s.water[k] === 2 ? 'step_water' : s.biome[k] === 6 ? 'step_snow' : s.biome[k] === 4 ? 'step_sand' : 'step');
+    }
+    const c = RE.clock(s.t), wetSky = c.rain || c.storm;
+    if (!s.inside && (chirpIn -= dt) <= 0) {
+      chirpIn = c.night ? 1.5 + Math.random() * 2 : 4 + Math.random() * 6;
+      if (!wetSky) SFX.play(c.night ? 'cricket' : 'bird');
+    }
+    if (wetSky && !s.inside && (rainIn -= dt) <= 0) { rainIn = 0.4; SFX.play(c.storm ? 'gale' : 'rain'); }
+    if ((fireIn -= dt) <= 0) {
+      fireIn = 0.2 + Math.random() * 0.45;
+      if (!s.inside && s.builds.some(b => b.type === 'campfire' && b.fuel > 0 && Math.hypot(b.tx * T + 8 - p.x, b.ty * T + 8 - p.y) < 70)) SFX.play('fire');
+    }
+  }
+
+  // ── 몸에 남는 것: 상처의 피, 감는 붕대, 젖은 바지 ──
+  const WRAP = 1.1, WET = 7;
+  function mark(q) {
+    let m = marks.get(q);
+    if (!m) marks.set(q, m = { bleed: q.bleed || 0, drip: 0, wrap: 0, wet: 0 });
+    return m;
+  }
+  const splat = (p, spread, life = 9) => prints.push({ x: p.x + (Math.random() - 0.5) * spread, y: p.y + (Math.random() - 0.5) * spread, life, blood: 2 + Math.random() * 4 });
+  function body(s, q, dt) {
+    const m = mark(q), p = q.player, here = q.inside === s.inside;
+    m.wrap = Math.max(0, m.wrap - dt);
+    const inWater = !q.inside && !q.ride && wades(s, p);
+    if (inWater) {
+      m.wet = WET;
+      if (p.walk && !calm && Math.random() < dt * 14) burst(p.x, p.y, ['#cdeae6', '#f6f1df', '#4f93a2'], 3, 0.6, 6);
+    } else if (m.wet > 0) {
+      m.wet = Math.max(0, m.wet - dt);
+      if (!calm && here && Math.random() < dt * m.wet * 1.4) { // 바짓단에서 떨어지는 물
+        const [x, y] = iso(p.x, p.y, 16);
+        spark(x + (Math.random() - 0.5) * 16, y, '#8fd0ea', 0, 10, 0.3, 500, 2);
+      }
+    }
+    if (here && q.bleed > m.bleed + 1) { // 새 상처
+      burst(p.x, p.y, BLOOD, 26, 0.8, 30);
+      for (let i = 0; i < 7; i++) splat(p, 16);
+    }
+    m.bleed = q.bleed || 0;
+    if (here && m.bleed > 0 && (m.drip -= dt) <= 0) {
+      m.drip = 0.3;
+      const [x, y] = iso(p.x, p.y, 28);
+      spark(x + (Math.random() - 0.5) * 12, y, BLOOD[0], (Math.random() - 0.5) * 20, 0, 0.36, 420, 3);
+      if (!q.inside) splat(p, 7);
+    }
+  }
+  // 젖은 그림: 허리 아래를 물빛으로 어둡게
+  function soaked(img) {
+    let c = wetted.get(img);
+    if (!c) {
+      wetted.set(img, c = HD.make(img.width, img.height));
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(14,34,78,.5)';
+      g.fillRect(0, 54, c.width, c.height - 54);
+      g.fillStyle = 'rgba(150,215,240,.55)';
+      for (const [x, y] of [[27, 58], [36, 62], [30, 70], [38, 55]]) g.fillRect(x + c.width / 2 - 32, y, 2, 3); // 물기
+    }
+    return c;
+  }
+  // 붕대를 감는 동안: 몸을 따라 도는 천, 다 감으면 반짝
+  function wrapping(x, y, left) {
+    const u = 1 - left / WRAP;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const k = Math.min(1, Math.max(0, u * 3.6 - i));
+      if (!k) continue;
+      const cy = y - 20 - i * 9;
+      for (const [w, color] of [[7, HD.OUT], [4, '#f6f1df']]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.ellipse(x, cy, 13, 5, -0.18, -0.4, -0.4 + Math.PI * 1.25 * k);
+        ctx.stroke();
+      }
+    }
+    if (u < 0.85) { // 도는 붕대 뭉치
+      const a = u * Math.PI * 6, rx = x + Math.cos(a) * 17, ry = y - 26 + Math.sin(a) * 6;
+      ctx.fillStyle = HD.OUT;
+      ctx.fillRect(rx - 5, ry - 5, 10, 10);
+      ctx.fillStyle = '#f6f1df';
+      ctx.fillRect(rx - 3, ry - 3, 6, 6);
+    } else {
+      ctx.fillStyle = '#9dff8a';
+      for (const [dx, dy] of [[-16, -44], [15, -36], [0, -58]]) { ctx.fillRect(x + dx - 4, y + dy - 1, 9, 3); ctx.fillRect(x + dx - 1, y + dy - 4, 3, 9); }
+    }
+    ctx.restore();
   }
 
   // ── 안개: 탐험 경계를 점묘로 부드럽게 (땅 좌표로 칠하고 비스듬히 눕혀 그린다) ──
@@ -229,6 +335,11 @@ const View = (() => {
   }
   // 고친 땅: 개간(풀 단계)·메움이 바뀌면 둘레의 바닥 조각을 다시 그린다. 새로 그릴 때까지는 옛 조각을 보여 준다
   function mend(s) {
+    const sites = [s.cabin.x, s.cabin.y, s.bunker.x, s.bunker.y].join();
+    if (map.sites !== sites) {
+      for (const kept of map.ground) for (const old of kept.values()) old.stale = true;
+      map.sites = sites;
+    }
     for (let k = 0; k < M * M; k++) {
       const v = (s.soil[k] ? 1 + RE.sodStage(s, k) : 0) | (s.filled[k] ? 8 : 0);
       if (v === map.patched[k]) continue;
@@ -261,6 +372,8 @@ const View = (() => {
     parts = [];
     prints = [];
     ghosts = [];
+    snares = [];
+    marks = new WeakMap();
     turns = new WeakMap();
     mobTurns.clear();
     flashes.clear();
@@ -366,6 +479,7 @@ const View = (() => {
     if (!a) return null;
     const u = ((a.tick || 0) % 0.35) / 0.35;
     if (a.kind === 'till') return { name: 'chop', tool: 'hoe', u };
+    if (a.kind === 'work' && a.site.kind === 'raise' && !a.site.base) return { name: 'dig', tool: 'shovel', u }; // 터 다지기
     if (a.kind === 'dig' || a.kind === 'fill') return s.tools.shovel > 1 ? { name: 'reach', tool: null, u, digger: true } : { name: 'dig', tool: 'shovel', u };
     if (RE.POWERED[a.tool]) return { name: 'cut', tool: a.tool, u: (time * 9) % 1 };
     const need = a.ref && a.ref.type in RE.NODES && RE.NODES[a.ref.type].tool;
@@ -392,8 +506,6 @@ const View = (() => {
   function striking(s, q, busy, v, x, y, wading) {
     const set = ART.doll(q.outfit, q.wear, s.tools.bag)[v.up ? 'back' : 'front'];
     const tier = busy.tool && busy.tool !== 'hammer' ? s.tools[busy.tool] || 1 : 0;
-    const f = ART.armFrame(q.outfit, v.up, busy.name, busy.tool, tier, ((busy.u * Pose.STEPS) | 0) % Pose.STEPS, q.wear);
-    const p = f.pose, draw = img => ctx.drawImage(img.img, -img.ax, -img.ay);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(v.left ? -1 : 1, 1);
@@ -402,6 +514,23 @@ const View = (() => {
       ctx.rect(-80, -130, 160, 118);
       ctx.clip();
     }
+    if (set.act) { // 새 그림: 동작 장면과 손에 쥔 도구
+      const f = set.act(busy), icon = busy.tool && ART[busy.tool + (tier || 1)];
+      const hold = () => {
+        if (!icon) return;
+        ctx.save();
+        ctx.translate(...f.hand);
+        ctx.rotate(f.turn);
+        ctx.drawImage(icon, -8, -30, 38, 38); // 자루 끝을 손에
+        ctx.restore();
+      };
+      if (f.behind) hold();
+      ctx.drawImage(f.img, -f.ax, -f.ay);
+      if (!f.behind) hold();
+      return ctx.restore();
+    }
+    const f = ART.armFrame(q.outfit, v.up, busy.name, busy.tool, tier, ((busy.u * Pose.STEPS) | 0) % Pose.STEPS, q.wear);
+    const p = f.pose, draw = img => ctx.drawImage(img.img, -img.ax, -img.ay);
     if (f.far) draw(f.far);
     if (p.under) draw(f.near);
     ctx.save();
@@ -596,12 +725,13 @@ const View = (() => {
         path([[end[0] - 2.5, end[1] + 1], [end[0] + 2.5, end[1] + 1]], 2, HD.C.charcoal[0]);
       };
       ctx.lineCap = ctx.lineJoin = 'round';
+      const set = rider && ART.doll(q.outfit, q.wear, s.tools.bag)[back ? 'back' : 'front'], sit = set && set.sit;
       crankArm(-1);
-      if (rider) { leg(-1); arm(-1); }
+      if (rider && !sit) { leg(-1); arm(-1); }
       ctx.drawImage(o.img[going ? ((q.player.walk * 12) | 0) % 2 : 0], -o.ax, -o.ay);
       if (truck && !parked) ctx.drawImage((back ? ART.backFaces : ART.faces)[q.outfit], sx - 8, sy - 9, 16, 16);
-      if (rider) {
-        const set = ART.doll(q.outfit, q.wear, s.tools.bag)[back ? 'back' : 'front'];
+      if (sit) ctx.drawImage(sit.img, sx - sit.ax, sy - sit.ay); // 앉은 장면에 다리·팔이 그려져 있다
+      else if (rider) {
         ctx.save();
         ctx.transform(1, 0, -lean, 1, lean * sy, 0); // 엉덩이(sy)는 그대로, 위로 갈수록 앞으로
         ctx.beginPath();
@@ -612,10 +742,37 @@ const View = (() => {
         leg(1);
       }
       crankArm(1);
-      if (rider) arm(1);
+      if (rider && !sit) arm(1);
       ctx.restore();
     });
     if (going && !calm && q.ride !== 'bike' && Math.random() < 0.4) spark(x - mirror * 30, y - 4, '#d6b98a', -mirror * 30, -20 - Math.random() * 20, 0.4, 40, 4);
+  }
+  function carried(kind, x, y, left) {
+    ctx.fillStyle = HD.OUT;
+    if (kind === 'flash') {
+      ctx.fillRect(x - 6, y + 6, 13, 9);
+      ctx.fillStyle = '#7d828c';
+      ctx.fillRect(x - 4, y + 8, 9, 5);
+      ctx.fillStyle = '#fff6c8';
+      ctx.fillRect(left ? x - 8 : x + 6, y + 7, 3, 7);
+      return;
+    }
+    ctx.fillRect(x - 3, y - 1, 6, 20);
+    ctx.fillStyle = '#9a663a';
+    ctx.fillRect(x - 1, y + 1, 2, 16);
+    ctx.fillStyle = HD.OUT;
+    ctx.fillRect(x - 5, y - 3, 10, 7);
+    const lick = calm ? 0 : Math.sin(time * 13 + x * 0.1) * 2;
+    for (const [w, h, c] of [[8, 14, '#dd5a1f'], [6, 10, '#f7a531'], [3, 6, '#ffe27a']]) {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(x - w, y - 2);
+      ctx.quadraticCurveTo(x - w, y - h * 0.7, x + lick, y - 2 - h);
+      ctx.quadraticCurveTo(x + w, y - h * 0.7, x + w, y - 2);
+      ctx.quadraticCurveTo(x, y + 3, x - w, y - 2);
+      ctx.fill();
+    }
+    if (!calm && Math.random() < 0.08) spark(x + ox, y + oy - 16, '#f7a531', (Math.random() - 0.5) * 12, -28, 0.7, -8, 2);
   }
   function hero(s, q, sc, wading) {
     const held = q.held && s.tools[q.held] && !(q.held === 'shovel' && s.tools.shovel > 1) ? q.held : '';
@@ -623,6 +780,8 @@ const View = (() => {
     if (q.down) { // 쓰러진 사람은 눕혀 그린다
       sc.shadow(x, y, 36, 12);
       return sc.custom(y, () => {
+        const lie = set.front.lie;
+        if (lie) return ctx.drawImage(lie.img, x - lie.ax, y - lie.ay + 8);
         ctx.save();
         ctx.translate(x, y - 12);
         ctx.rotate(Math.PI / 2);
@@ -638,12 +797,19 @@ const View = (() => {
       vehicle(s, q, sc, v, !!busy);
       if (!busy) return;
     }
-    const img = busy ? side.work : p.walk ? side.walk[((p.walk * 8) | 0) % 4] : !v.up && time % 3.7 < 0.13 ? side.blink : side.idle[((time * 1.5) | 0) % 2];
+    const m = mark(q), tying = m.wrap > 0 && !busy;
+    let img = busy ? side.work : p.walk ? side.walk[((p.walk * 8) | 0) % 4] : !v.up && time % 3.7 < 0.13 ? side.blink : side.idle[((time * 1.5) | 0) % 2];
+    const pose = tying && !p.walk && !wading && side.wrap; // 서 있으면 쭈그려 앉아 감는다
+    if (!busy && !pose && m.wet > 0) img = soaked(img);
     if (!wading) sc.shadow(x, y, 20, 8);
     const at = y + (wading ? 12 : 0);
     if (q.dash && !calm) ghosts.push({ img, x, y: at, flip: v.left, life: 0.2 });
+    const lamp = RE.lightOf(s, q); // 든 불은 도구 반대쪽 손에
+    if (lamp) sc.custom(y + (v.up ? -0.5 : 0.5), () => carried(lamp, x + (v.left ? 13 : -13), at - 30, v.left));
     if (busy) return sc.custom(y, () => striking(s, q, busy, v, x, at, wading));
-    sc.add(img, x, at, 32, 78, { flip: v.left, base: y, cut: wading ? 18 : 0 });
+    if (pose) sc.add(pose.img, x, at, pose.ax, pose.ay, { flip: v.left, base: y });
+    else sc.add(img, x, at, img.width / 2, 78, { flip: v.left, base: y, cut: wading ? 18 : 0 });
+    if (tying) sc.custom(y + 1, () => wrapping(x, at - (pose ? 0 : 8), m.wrap));
   }
 
   // ── 야외 ──
@@ -668,7 +834,7 @@ const View = (() => {
   };
 
   function building(s, sc, b) {
-    const q = itemPos(b), [x, y] = iso(q.x, q.y), place = ART.place[b.type];
+    const q = itemPos(b), [x, y] = iso(q.x, q.y), place = ART.placed(b.type, b.rot);
     if (!place) return;
     const flicker = ((time * 9 + b.tx) | 0);
     const add = (img, opt) => sc.add(img, x, y, place.ax, place.ay, opt);
@@ -686,6 +852,7 @@ const View = (() => {
         if (b.fuel <= 0) return add(ART.embers);
         return add(ART.fire[flicker % ART.fire.length], { alpha: b.fuel < 20 && Math.sin(time * 12) < 0 ? 0.65 : 1 });
       case 'torch': shadow(8, 3); return add(ART.torch[flicker % 3]);
+      case 'streetlamp': shadow(12, 5); return add(ART.streetlamp[RE.clock(s.t).dark > 0.2 ? 1 : 0].img);
       case 'bench': shadow(30, 13); return add(ART.bench);
       case 'furnace': shadow(30, 13); return add(ART.furnace[flicker % 2]);
       case 'tower': shadow(40, 18); return add(ART.tower);
@@ -700,7 +867,28 @@ const View = (() => {
         if (b.fuel > 0 && !calm && Math.random() < 0.12) spark(x + 16, y - 38, 'rgba(120,116,112,.7)', 8, -26, 0.9, -10, 4);
         return add(ART.generator[b.fuel > 0 ? flicker % 2 : 0].img);
       case 'robot': shadow(30, 13); add(ART.robotDock.img); return drone(s, sc, b);
-      default:
+      default: shadow(22, 10); return add(place.img); // 마당에 내놓은 가구·우물
+    }
+  }
+
+  function status(m, x, y, top) {
+    for (let i = 0; i < 4; i++) {
+      const k = (time * 1.4 + i / 4) % 1, sway = Math.sin(time * 5 + i * 2) * 3;
+      if (m.burn) { // 불: 몸에서 솟는 불꽃
+        const fx = x - 15 + i * 10 + sway, fy = y - 10 - k * top * 0.6, r = 7 * (1 - k) + 2;
+        ctx.fillStyle = HD.OUT; ellipse(fx, fy, r * 0.75 + 1.5, r + 1.5);
+        ctx.fillStyle = k < 0.5 ? '#ffe27a' : '#ef7d35'; ellipse(fx, fy, r * 0.75, r);
+      }
+      if (m.venom) { // 독: 올라오는 거품
+        const bx = x + 14 - i * 9 - sway, by = y - 6 - k * top * 0.8, r = 2.5 + k * 3;
+        ctx.fillStyle = HD.OUT; ellipse(bx, by, r + 1.2, r + 1.2);
+        ctx.fillStyle = '#9ad84a'; ellipse(bx, by, r, r);
+      }
+    }
+    for (let i = 0; m.daze && i < 3; i++) { // 기절: 체력 막대 위를 도는 별
+      const a = time * 6 + i * 2.1, sx = x + Math.cos(a) * 18, sy = y - top - 18 + Math.sin(a) * 6;
+      ctx.fillStyle = HD.OUT; ellipse(sx, sy, 5.5, 5.5);
+      ctx.fillStyle = '#ffe27a'; ellipse(sx, sy, 4, 4);
     }
   }
 
@@ -753,11 +941,17 @@ const View = (() => {
       if (!FLAT.has(b.type)) continue;
       const q = itemPos(b), [x, y] = iso(q.x, q.y);
       if (!seen(x, y)) continue;
-      const img = b.type === 'road' ? ART.roads[maskOf(s, b, PATHS)] : b.type === 'farm' ? ART.farm[b.stock ? 2 : b.half ? 1 : 0] : b.type === 'bridge' ? ART.bridge : ART.spikes;
-      ctx.drawImage(img, x - ART.place[b.type].ax, y - ART.place[b.type].ay);
+      const o = ART.placed(b.type, b.rot), img = b.type === 'road' ? ART.roads[maskOf(s, b, PATHS)] : b.type === 'farm' ? ART.farm[b.stock ? 2 : b.half ? 1 : 0] : o.img;
+      ctx.drawImage(img, x - o.ax, y - o.ay);
     }
 
     for (const q of prints) {
+      if (q.blood) {
+        const [x, y] = iso(q.x, q.y);
+        ctx.fillStyle = `rgba(135,14,22,${Math.min(0.85, q.life / 4)})`;
+        ellipse(x, y, q.blood * 1.3, q.blood * 0.65);
+        continue;
+      }
       ctx.fillStyle = `rgba(${q.snow ? '90,120,170' : '70,44,14'},${Math.min(1, q.life / 2) * (q.snow ? 0.5 : 0.28)})`;
       const [x, y] = iso(q.x, q.y);
       ellipse(x, y, 5, 3);
@@ -796,9 +990,18 @@ const View = (() => {
         sc.add(o.img, x + hit, y, o.ax, o.ay);
       } else if (!n.gone) {
         const o = n.type === 'debris' ? ART.debris[v % ART.debris.length][frost] : ART[n.type][frost];
-        if (n.type === 'debris') {
-          sc.shadow(x, y, 30, 12);
-          if ((time + v * 0.37) % 2.2 < 0.4) glints.push([x + 8, y - 26]);
+        if (n.type === 'debris') { // 정체 모를 상자: 숨 쉬듯 빛나고 빛 알갱이가 오른다
+          sc.shadow(x, y, 34, 13);
+          if ((time + v * 0.37) % 2.2 < 0.4) glints.push([x + 10, y - 30]);
+          const pulse = calm ? 0.6 : 0.5 + Math.sin(time * 2.4 + v * 2 + n.x) * 0.35;
+          sc.custom(y - 1, () => {
+            const g = ctx.createRadialGradient(x, y - 14, 4, x, y - 14, 42);
+            g.addColorStop(0, `rgba(255,214,110,${0.34 * pulse})`);
+            g.addColorStop(1, 'rgba(255,214,110,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(x - 42, y - 56, 84, 84);
+          });
+          if (!calm && Math.random() < dt * 1.5) spark(x + (Math.random() - 0.5) * 30, y - 16, '#ffe27a', 0, -12 - Math.random() * 12, 1.2, -6, 2);
         }
         sc.add(o.img, x + hit, y, o.ax, o.ay);
       }
@@ -808,8 +1011,13 @@ const View = (() => {
     const mid = [r.x + r.w / 2, r.y + r.h / 2], [hx, hy] = iso(...mid), front = r.x + r.y + 40;
     if (known(...mid)) {
       const hidden = p.x < r.x + r.w && p.y < r.y + r.h && py < front && Math.abs(px - hx) < 100 && py > hy - 150;
-      sc.shadow(hx + 14, hy + 8, 92, 42);
-      sc.add((snowy ? ART.cabinSnow : ART.cabin)[r.stage], hx, hy, 116, 164, { alpha: hidden ? 0.55 : 1, base: front });
+      if (r.stage < 2 && (r.step ?? 2) < 3) { // 짓는 중: 말뚝 → 다진 땅 → 바닥
+        const o = ART.lot[(r.step ?? 2) < 2 ? r.step : r.base === 'concrete' ? 3 : 2];
+        sc.add(o.img, hx, hy, o.ax, o.ay, { base: r.x + r.y + 2 });
+      } else {
+        sc.shadow(hx + 14, hy + 8, 92, 42);
+        sc.add((snowy ? ART.cabinSnow : ART.cabin)[r.stage], hx, hy, 116, 164, { alpha: hidden ? 0.55 : 1, base: front });
+      }
       if (r.stage === 4) { const [x, y] = iso(r.x - 6, r.y + r.h + 10); sc.add(ART.garden, x, y, 36, 32); }
       if (r.stage >= 3) { const [x, y] = iso(r.x + r.w + 10, r.y + 16); sc.add(ART.cellar[snowy].img, x, y, ART.cellar[snowy].ax, ART.cellar[snowy].ay); }
     }
@@ -848,6 +1056,7 @@ const View = (() => {
       const frame = k.frames[going ? ((m.walk * 8) | 0) % k.frames.length : 1];
       const lit = flashes.get(m.id) > 0 || (m.fuse > 0 && Math.sin(time * 30) > 0); // 터지기 직전에는 깜빡인다
       sc.add(lit ? whiteOf(frame) : frame, x, y + lift, k.ax, k.ay, { flip: t.left, base: y });
+      if (m.burn || m.venom || m.daze) sc.custom(y + 0.5, () => status(m, x, y + lift, k.top));
     }
     for (const pile of s.drops) { // 가득 차서 남긴 자원: 자루와 가장 많은 것
       if (!known(pile.x, pile.y)) continue;
@@ -888,9 +1097,13 @@ const View = (() => {
         if (!h && Math.sin(time * 6) > 0) { ctx.fillStyle = '#ffe27a'; ctx.fillRect(x - 3, y - 36, 6, 6); }
       });
     }
+    for (const q of snares) {
+      const [x, y] = iso(q.x, q.y), o = ART.snare[q.t < 0.12 ? 0 : 1];
+      sc.add(o.img, x, y + 2, o.ax, o.ay, { alpha: Math.min(1, 6 - q.t), base: y - 3 });
+    }
     const out = people(s).filter(q => !q.inside);
     for (const q of out) hero(s, q, sc, wades(s, q.player));
-    for (const g of ghosts) sc.add(g.img, g.x, g.y, 32, 78, { flip: g.flip, alpha: g.life * 2.2, base: g.y - 2 });
+    for (const g of ghosts) sc.add(g.img, g.x, g.y, g.img.width / 2, 78, { flip: g.flip, alpha: g.life * 2.2, base: g.y - 2 });
     sc.draw();
 
     ctx.strokeStyle = 'rgba(215,245,255,.75)';
@@ -908,8 +1121,8 @@ const View = (() => {
       if (q.arrow) {
         const at = j => [ax + (bx - ax) * j, ay + (by - ay) * j];
         path([at(Math.max(0, k - 0.4)), at(k)], 2, '#e8d2a0');
-        ctx.fillStyle = '#d5dbe6';
-        ellipse(...at(k), 2.6, 2.6);
+        ctx.fillStyle = q.kind === 'farrow' ? '#ff9c33' : q.kind === 'parrow' ? '#9ad84a' : '#d5dbe6';
+        ellipse(...at(k), q.kind && q.kind !== 'arrow' ? 4 : 2.6, q.kind && q.kind !== 'arrow' ? 4 : 2.6);
         continue;
       }
       for (let i = 0; i < (q.big ? 10 : 6); i++) {
@@ -1067,9 +1280,10 @@ const View = (() => {
       });
     }
     for (const i of home.items) {
-      const q = itemPos(i), [x, y] = iso(q.x, q.y), o = ART.place[i.type];
+      const q = itemPos(i), [x, y] = iso(q.x, q.y), o = ART.placed(i.type, i.rot);
       if (i.type === 'rug') { ctx.drawImage(o.img, x - o.ax, y - o.ay); continue; }
-      const img = i.type === 'furnace' ? ART.furnace[flicker % 2] : i.type === 'tank' ? ART.tank[((time * 1.2) | 0) % 2].img : o.img;
+      const swim = i.type === 'tank' && ART.tank[((time * 1.2) | 0) % 2];
+      const img = i.type === 'furnace' && !i.rot ? ART.furnace[flicker % 2] : swim ? (i.rot ? swim.turn(i.rot) : swim).img : o.img;
       sc.shadow(x, y, 22, 10);
       sc.add(img, x, y, o.ax, o.ay);
     }
@@ -1141,25 +1355,37 @@ const View = (() => {
       return { x: sx - ox, y: sy - oy, r, k };
     };
     const light = (q, z, r, k = 1) => warm.push(at(q.x, q.y, z, r + Math.sin(time * 9 + q.x) * 5, k));
-    const friend = s.mate && s.mate.inside === s.inside ? s.mate.player : null;
+    // 사람의 빛: 불이 없으면 제 발치만 어슴푸레, 횃불은 둥글게, 손전등은 바라보는 쪽으로 길게
+    const own = people(s).filter(q => q.inside === s.inside).flatMap(q => {
+      const kind = RE.lightOf(s, q), o = q.player;
+      if (!kind) return [at(o.x, o.y, 26, 58, 0.3)];
+      if (kind === 'torch') {
+        light(o, 30, 120, 0.8); // 주황빛
+        return [at(o.x, o.y, 30, 215 + Math.sin(time * 11) * 7)];
+      }
+      const [fx, fy] = q.face || [0, 1];
+      return [[0, 120, 0.85], [34, 180, 1], [74, 210, 0.95]].map(([d, r, k]) => at(o.x + fx * d, o.y + fy * d, 30, r, k));
+    });
     if (s.inside) {
       for (const i of s[s.inside].items) {
-        if (i.type === 'lamp') light(itemPos(i), 30, 140);
+        if (i.type === 'lamp') light(itemPos(i), 30, 170);
         if (i.type === 'stove' || i.type === 'furnace') light(itemPos(i), 14, 130, 0.9);
       }
-      darken([at(p.x, p.y, 30, 190, 0.8), ...(friend ? [at(friend.x, friend.y, 30, 160, 0.8)] : []), ...warm], c.dark * 0.6);
+      if (s.inside === 'cabin' && RE.fixtures(s).includes('hearth')) light({ x: RE.fixtureX(s, 'hearth'), y: 6 }, 20, 190);
+      darken([...own, ...warm], c.dark * 0.86);
     } else {
       for (const b of s.builds) {
         if (b.type === 'campfire' && b.fuel > 0) light(itemPos(b), 12, 170);
         else if (b.type === 'torch') light(itemPos(b), 34, 130, 0.95);
+        else if (b.type === 'lamp') light(itemPos(b), 26, 110, 0.9);
         else if (b.type === 'furnace') light(itemPos(b), 12, 90, 0.8);
         else if (b.type === 'tower') light(itemPos(b), 70, 130, 0.8);
+        else if (b.type === 'streetlamp') light(itemPos(b), 30, 240);
       }
       if (s.cabin.stage >= 3) warm.push(at(s.cabin.x + s.cabin.w / 2, s.cabin.y + s.cabin.h, 20, 150, 0.95));
       if (s.bunker.open) warm.push(at(s.bunker.x + s.bunker.w / 2, s.bunker.y + s.bunker.h / 2, 12, 110, 0.9));
       if (s.crate) warm.push(at(s.crate.x, s.crate.y, 20, 80, 0.85));
-      const sight = RE.vision(c) * 2.6;
-      darken([at(p.x, p.y, 30, sight * 1.3), ...(friend ? [at(friend.x, friend.y, 30, sight, 0.95)] : []), ...warm], c.dark * 0.92);
+      darken([...own, ...warm], c.dark * 0.95);
       if (c.dark > 0 && c.dark < 0.8) { // 노을·새벽빛
         ctx.fillStyle = `rgba(255,105,45,${0.2 * Math.sin((Math.PI * c.dark) / 0.8)})`;
         ctx.fillRect(0, 0, W, H);
@@ -1255,7 +1481,8 @@ const View = (() => {
   const toWorld = (x, y) => unIso(x / scale + ox, y / scale + oy);
   // 건설 대상 칸: 마우스가 있으면 그 칸, 없으면 바라보는 앞 칸
   function aim(s) {
-    const at = hover ? toWorld(hover.x, hover.y) : { x: s.player.x + s.face[0] * T, y: s.player.y + s.face[1] * T };
+    const far = UI.mode.build && !UI.mode.remove && RE.BUILDS[UI.mode.type].home ? 2 : 1; // 거점 터는 내 발을 덮지 않게 한 칸 더 앞
+    const at = hover ? toWorld(hover.x, hover.y) : { x: s.player.x + s.face[0] * T * far, y: s.player.y + s.face[1] * T * far };
     return { tx: Math.floor(at.x / T), ty: Math.floor(at.y / T) };
   }
   // 세상 자리가 지금 화면에서 어디인지
@@ -1265,10 +1492,12 @@ const View = (() => {
   };
 
   function ghost(s) {
-    const { tx, ty } = aim(s), [x, y] = onScreen(tx * T + 8, ty * T + 8);
+    const { tx, ty } = aim(s), home = !UI.mode.remove && RE.BUILDS[UI.mode.type].home;
+    const n = home ? RE.LOT[home] : 1, x0 = (tx - ((n - 1) >> 1)) * T, y0 = (ty - ((n - 1) >> 1)) * T, size = n * T;
+    const [x, y] = onScreen(x0 + size / 2, y0 + size / 2);
     const bad = UI.mode.remove || RE.placeCheck(s, UI.mode.type, tx, ty);
     if (!UI.mode.remove) {
-      const o = ART.place[UI.mode.type];
+      const o = ART.placed(UI.mode.type, UI.mode.rot);
       ctx.globalAlpha = 0.65;
       ctx.drawImage(o.img, x - o.ax, y - o.ay);
       ctx.globalAlpha = 1;
@@ -1276,7 +1505,7 @@ const View = (() => {
     ctx.strokeStyle = bad ? '#ff6470' : '#e9ff9d';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    for (const [i, [dx, dy]] of [[0, -16], [32, 0], [0, 16], [-32, 0]].entries()) i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy);
+    for (const [i, [dx, dy]] of [[0, -16], [32, 0], [0, 16], [-32, 0]].entries()) i ? ctx.lineTo(x + dx * n, y + dy * n) : ctx.moveTo(x + dx * n, y + dy * n);
     ctx.closePath();
     ctx.stroke();
   }
@@ -1311,11 +1540,12 @@ const View = (() => {
       case 'enter': return up(RE.doorOut(s, tg.where), 84);
       case 'exit': return up(RE.doorIn(s), 96);
       case 'station': case 'bed': case 'fuel': return up(itemPos(tg.ref), 62);
+      case 'well': return up(itemPos(tg.ref), 70);
       case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return up({ x: tg.tx * T + 8, y: tg.ty * T + 8 }, 16);
       case 'tap': case 'hearth': return up({ x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 }, 80);
       case 'crate': return up(tg.ref, 56);
       case 'crop': return up(itemPos(tg.ref), tg.ref.type === 'quarry' ? 84 : 36);
-      case 'revive': return s.mate && up(s.mate.player, 56);
+      case 'revive': { const q = s.crew.find(q => q.down > 0 && q.inside === s.inside); return q && up(q.player, 56); }
       case 'site': if (tg.ref) return up(itemPos(tg.ref), 48); return up({ x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 }, tg.where === 'cabin' ? 150 : 56);
       default: return null;
     }
@@ -1336,9 +1566,12 @@ const View = (() => {
     ctx.fillStyle = a.kind === 'revive' ? '#ffd0dc' : '#ffd25e';
     ctx.fillRect(x - 24, y + 2, fill, 2);
   };
+  const TINT = ['#8fd8ff', '#ffd25e', '#b4e66e', '#ff9ec4']; // 사람 번호의 색 (0 = 방장)
   function mateMarks(s) {
-    const m = s.mate;
-    if (!m || m.inside !== s.inside) return;
+    for (const m of s.crew) mateMark(s, m);
+  }
+  function mateMark(s, m) {
+    if (m.inside !== s.inside) return;
     const p = m.player, [x, y] = onScreen(p.x, p.y);
     if (m.down) { // 구조 신호와 남은 시간
       const lift = Math.round(Math.sin(time * 8) * 4);
@@ -1349,8 +1582,17 @@ const View = (() => {
       ctx.fillRect(x - 3, y - 41 + lift, 6, 5);
       bar(x - 20, y + 16, 40, Math.max(0, m.down) / 45, '#ff6470');
     } else {
-      arrow(x, y - 88, '#8fd8ff');
-      if (m.hp < RE.maxHp(s)) bar(x - 16, y + 12, 32, m.hp / RE.maxHp(s), '#ff6470');
+      arrow(x, y - 88, TINT[m.id]);
+      if (m.job) { // 머리 위 직업 이름
+        ctx.font = '700 12px NanumSquare, "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = HD.OUT;
+        ctx.strokeText(RE.nameOf(m), x, y - 98);
+        ctx.fillStyle = TINT[m.id];
+        ctx.fillText(RE.nameOf(m), x, y - 98);
+      }
+      if (m.hp < RE.maxHp(s, m)) bar(x - 16, y + 12, 32, m.hp / RE.maxHp(s, m), '#ff6470');
       if (m.action) progress(p, m.action);
       const near = Math.hypot(p.x - s.player.x, p.y - s.player.y) < 28;
       if (near && !s.down) { // 온기
@@ -1419,7 +1661,7 @@ const View = (() => {
     const call = s.ping && s.ping.inside === s.inside ? s.ping : null;
     if (call) { // 동료가 가리킨 곳
       const k = (time * 1.6) % 1, r = 10 + k * 20, [x, y] = onScreen(call.x, call.y);
-      ctx.strokeStyle = call.by === (s.me || 0) ? '#8fd8ff' : '#ffd25e';
+      ctx.strokeStyle = TINT[call.by] || '#8fd8ff';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.ellipse(x, y, r, r / 2, 0, 0, Math.PI * 2);
@@ -1430,7 +1672,7 @@ const View = (() => {
     const spots = [['cabin', ART.house, 32, 32], ['bunker', ART.hatch, 32, 32]].filter(([k]) => s.known[k])
       .map(([k, ...icon]) => [s[k].x + s[k].w / 2, s[k].y + s[k].h / 2, ...icon]);
     if (s.crate) spots.push([s.crate.x, s.crate.y, ART.crate.img, 36, 32]);
-    if (s.mate) spots.push([spot(s.mate).x, spot(s.mate).y, ART.faces[s.mate.outfit], 32, 32, '#8fd8ff']);
+    for (const q of s.crew) spots.push([spot(q).x, spot(q).y, ART.faces[q.outfit], 32, 32, TINT[q.id]]);
     for (const [wx, wy, icon, iw, ih, tint] of spots) {
       const [sx, sy] = onScreen(wx, wy, 20), dx = sx - W / 2, dy = sy - H / 2;
       if (Math.abs(dx) < W / 2 && Math.abs(dy) < H / 2) continue;
@@ -1454,6 +1696,9 @@ const View = (() => {
     if (!map || map.state !== s) build(s);
     updateFog(s);
     consume(s);
+    for (const q of people(s)) body(s, q, s.paused ? 0 : dt);
+    snares = snares.filter(q => (q.t += dt) < 6);
+    if (playing && !s.paused && !s.popups.length && !s.over) ambience(s, dt);
     // 피가 나면 처음에 한 번 크게, 그 뒤로 똑·두근을 되풀이한다. 상태만 보므로 함께하는 손님에게도 들린다
     if (!playing || !(s.bleed > 0) || s.over) dripIn = 0;
     else if (!dripIn) { SFX.play('bleed'); dripIn = 1.8; }
@@ -1475,6 +1720,14 @@ const View = (() => {
     else outdoor(s, c, dt);
     lighting(s, c);
     ambient(s, c);
+    if (playing && s.bleed > 0 && !s.over) { // 다친 동안 가장자리가 두근거린다
+      const W = canvas.width, H = canvas.height, beat = calm ? 0 : Math.max(0, Math.sin(time * 5.2)) ** 3;
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
+      g.addColorStop(0, 'rgba(150,0,12,0)');
+      g.addColorStop(1, `rgba(150,0,12,${0.4 + beat * 0.3})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
     if (playing) {
       markers(s);
       UI.hud(s, c);

@@ -4,7 +4,20 @@
   const { C, OUT, rnd, noise, make, P, oval, poly, cel, line, strap, dot, sprite } = HD;
   const at = (ox, oy) => (u, v, z = 0) => [ox + (u - v) * 2, oy + u + v - z]; // u 오른쪽 아래, v 왼쪽 아래, z 위
   const face = (g, pts, color, lw = 1.6) => cel(g, poly(pts), [color], 0, lw);
+  // 가구 방향: (u, v) 를 90도씩 돌린다
+  const TURN = [(u, v) => [u, v], (u, v) => [-v, u], (u, v) => [-u, -v], (u, v) => [v, -u]];
+  const turned = (p, r) => {
+    if (!r) return p;
+    const q = (u, v, z) => p(...TURN[r](u, v), z);
+    q.turn = TURN[r];
+    q.base = p;
+    return q;
+  };
   function box(g, p, u0, v0, u1, v1, z0, z1, c, lw = 1.6) {
+    if (p.turn) { // 돌린 상자도 보이는 세 면은 같다: 돌린 자리의 범위를 새로 잡는다
+      const [a, b] = p.turn(u0, v0), [x, y] = p.turn(u1, v1);
+      return box(g, p.base, Math.min(a, x), Math.min(b, y), Math.max(a, x), Math.max(b, y), z0, z1, c, lw);
+    }
     face(g, [p(u0, v1, z0), p(u1, v1, z0), p(u1, v1, z1), p(u0, v1, z1)], c[0], lw);
     face(g, [p(u1, v0, z0), p(u1, v1, z0), p(u1, v1, z1), p(u1, v0, z1)], c[1], lw);
     face(g, [p(u0, v0, z1), p(u1, v0, z1), p(u1, v1, z1), p(u0, v1, z1)], c[2], lw);
@@ -105,16 +118,72 @@
     if (!gone) for (const [x, y] of v === 1 ? [[16, 29], [30, 18], [43, 29], [30, 32]] : [[15, 27], [26, 17], [38, 22], [45, 32], [29, 33], [20, 36]]) fruit(g, x, y);
   })))]));
   // bushes[열매][snowy][gone]
-  const debris = [0, 1].map(v => both(snow => sprite(72, 56, 36, 42, g => {
-    const p = at(36, 40);
-    box(g, p, -10, -3, 2, 7, 0, 10, v ? C.plank : C.metal);
-    strap(g, C.wood[0], 4, [8, 44], [46, 22]);
-    strap(g, C.plank[0], 4, [28, 46], [62, 34]);
-    cel(g, poly([[38, 24], [58, 18], [62, 36], [44, 42]]), v ? C.rust : C.slate, 3);
-    for (const [x, y] of [[43, 27], [56, 23], [57, 33]]) dot(g, C.steel[2], x, y, 2, 2);
-    cel(g, oval(20, 45, 6, 3.6), C.metal, 1.6);
-    if (snow) for (const [x, y] of [[28, 26], [50, 21], [16, 34]]) cel(g, oval(x, y, 8, 3), C.snow, 1.4, 1);
+  // 잔해 = 정체 모를 상자. 흙에 반쯤 묻혔고 틈으로 빛이 샌다. 0 사슬로 봉인, 1 뚜껑이 들려 있다
+  const debris = [0, 1].map(v => both(snow => sprite(80, 68, 40, 50, g => {
+    const p = at(40, 45), steel = (w, ...pts) => strap(g, C.metal[0], w, ...pts);
+    cel(g, P('M5 49 Q14 36 40 39 Q66 35 76 49 Q62 63 40 63 Q18 62 5 49 Z'), snow ? C.snow : C.deep, 3); // 파헤쳐진 흙
+    box(g, p, -9, -6, 9, 6, -2, 11, C.wood);
+    for (const z of [3, 7]) line(g, C.wood[1], 1.2, p(-9, 6, z), p(9, 6, z), p(9, -6, z));
+    const lift = v ? 9 : 4.4; // 틈
+    face(g, [p(-9, 6, 11), p(9, 6, 11), p(9, 6, 11 + lift), p(-9, 6, 11 + lift)], v ? '#241819' : '#ffe27a', v ? 1.2 : 0.6);
+    face(g, [p(9, -6, 11), p(9, 6, 11), p(9, 6, 11 + lift), p(9, -6, 11 + lift)], v ? '#3c2b2c' : '#f7a531', v ? 1.2 : 0.6);
+    if (v) { // 어둠 속에 번뜩이는 것과 비어져 나온 지도
+      for (const [u, z, c] of [[-5, 13, '#ffe27a'], [-2, 14.5, '#f7a531'], [1.5, 12.6, '#ffe27a']]) { const [x, y] = p(u, 6.2, z); cel(g, oval(x, y, 2.6, 1.6), [c], 0, 1); }
+      face(g, [p(3, 6.6, 13), p(8, 6.6, 15), p(8, 9.4, 4), p(3, 9.4, 3)], C.bone[0], 1.4);
+      line(g, C.red[0], 1.4, p(4, 8, 10), p(7, 8.6, 7));
+    }
+    const top = 11 + lift;
+    box(g, p, -9.6, -6.6, 9.6, 6.6, top, top + 4.4, C.plank);
+    box(g, p, -9.6, -3.6, 9.6, 3.6, top + 4.4, top + 8, C.plank);
+    for (const u of [-6, 6]) {
+      steel(3, p(u, 6.2, -1), p(u, 6.2, 10.6));
+      steel(3, p(u, 6.8, top), p(u, 6.8, top + 4.4), p(u, 3.8, top + 8), p(u, -3.6, top + 8));
+    }
+    if (!v) { // 사슬과 자물쇠
+      for (let i = 0; i <= 11; i++) {
+        const [x, y] = p(-9.4 + i * 1.7, 7.2, 10 - Math.sin((i / 11) * Math.PI) * 5);
+        cel(g, oval(x, y, 2.8, 1.9, i % 2 ? 1 : -0.2), C.steel, 1, 1.2);
+      }
+    }
+    const [lx, ly] = p(v ? -4 : 0, 7.4, v ? 6 : 6.4);
+    cel(g, P(`M${lx - 6} ${ly - 4} L${lx + 6} ${ly - 4} L${lx + 5} ${ly + 5} L${lx} ${ly + 9} L${lx - 5} ${ly + 5} Z`), v ? C.rust : C.gold, 2);
+    cel(g, oval(lx, ly, 1.9), [OUT], 0, 0);
+    cel(g, poly([[lx - 1, ly + 1], [lx + 1, ly + 1], [lx + 1.8, ly + 5.4], [lx - 1.8, ly + 5.4]]), [OUT], 0, 0);
+    cel(g, P('M8 53 Q16 45 26 52 Q34 55 40 59 Q26 63 14 60 Z'), snow ? C.snow : C.boot, 2.4); // 앞을 덮은 흙
+    cel(g, P('M52 58 Q62 49 72 53 Q68 61 58 61 Z'), snow ? C.snow : C.boot, 2.4);
+    if (v) { // 곁의 해골: 누가 먼저 왔었다
+      cel(g, oval(68, 52, 6, 5), C.bone, 2, 1.4);
+      for (const x of [66, 70]) cel(g, oval(x, 52, 1.4), [OUT], 0, 0);
+      strap(g, C.bone[0], 2, [56, 60], [70, 61]);
+    } else {
+      strap(g, C.bone[0], 2.2, [10, 40], [20, 36]);
+      for (const [x, y] of [[9, 39], [10, 42], [20, 34], [22, 37]]) cel(g, oval(x, y, 2), C.bone, 1, 1);
+    }
+    if (snow) for (const [x, y, w] of [[34, 18, 9], [50, 24, 7], [16, 52, 7]]) cel(g, oval(x, y + (v ? -5 : 1), w, 3), C.snow, 1.4, 1);
   })));
+  // 덫: [벌린, 다문]
+  const snare = [0, 1].map(shut => sprite(56, 46, 28, 30, g => {
+    strap(g, C.metal[0], 2.4, [43, 33], [49, 36], [47, 41], [53, 43]); // 말뚝 사슬
+    if (!shut) {
+      for (const [w, c] of [[7, OUT], [3.6, C.metal[0]]]) { g.lineWidth = w; g.strokeStyle = c; g.stroke(oval(28, 30, 19, 10)); }
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2, x = 28 + Math.cos(a) * 19, y = 30 + Math.sin(a) * 10;
+        cel(g, poly([[x - 2.2, y], [x, y - 6], [x + 2.2, y]]), C.steel, 1, 1.2);
+      }
+      cel(g, oval(28, 30, 7, 3.6), C.rust, 1.6);
+      return;
+    }
+    for (const [x, y] of [[20, 36], [34, 38], [27, 40], [41, 30]]) cel(g, oval(x, y, 4.4, 2), C.red, 1, 0);
+    for (const [y, peak, c] of [[26, 2, C.metal], [32, 9, C.steel]]) { // 먼 턱, 가까운 턱
+      strap(g, c[0], 3.6, [9, y], [15, peak + 5], [28, peak], [41, peak + 5], [47, y]);
+      for (let i = 0; i < 7; i++) {
+        const x = 15 + i * 4.4, top = peak + Math.abs(x - 28) * 0.36;
+        cel(g, poly([[x - 2, top + 1], [x, top + 9], [x + 2, top + 1]]), c, 1, 1.2);
+      }
+    }
+    for (const [x, y] of [[21, 19], [30, 22], [36, 18]]) cel(g, oval(x, y, 1.8, 3), C.red, 1, 0);
+    for (const x of [9, 47]) cel(g, oval(x, 30, 4, 5), C.rust, 2, 1.4);
+  }));
   const branch = both(snow => sprite(44, 28, 22, 18, g => {
     strap(g, C.wood[0], 3, [6, 20], [20, 14], [38, 10]);
     strap(g, C.wood[0], 2, [18, 15], [14, 7]);
@@ -415,22 +484,32 @@
   const crate = sprite(72, 64, 36, 42, g => coffer(g, at(36, 42), 9, 7, 13, 8));
 
   // ── 실내 가구 ──
-  const piece = (w, h, ay, draw) => sprite(w, h, w / 2, ay, g => draw(g, at(w / 2, ay)));
-  const bed = piece(104, 84, 52, (g, p) => {
+  // turn(r) = r(0~3) 방향 그림. 그리는 함수는 r 로 앞면이 보이는지(0·3) 안다
+  const piece = (w, h, ay, draw) => {
+    const make = r => sprite(w, h, w / 2, ay, g => draw(g, turned(at(w / 2, ay), r), r));
+    const views = [make(0)];
+    views[0].turn = r => views[r] || (views[r] = make(r));
+    return views[0];
+  };
+  const depth = (r, u, v) => { const [a, b] = TURN[r](u, v); return a + b; }; // 클수록 앞 (나중에 그린다)
+  const bed = piece(104, 84, 52, (g, p, r) => {
+    const head = () => box(g, p, -12, -8, -10, 8, 0, 26, C.deep), far = depth(r, -11, 0) < 0;
+    if (far) head();
     box(g, p, -11, -8, 11, 8, 0, 9, C.wood);
     box(g, p, -10, -7, 10, 7, 9, 14, C.cream);
-    box(g, p, -2, -7.4, 10.4, 7.4, 12, 16, C.coral);
-    box(g, p, -9, -5, -5, 5, 14, 18, C.snow);
-    box(g, p, -12, -8, -10, 8, 0, 26, C.deep);
+    const cover = [[depth(r, 4.2, 0), () => box(g, p, -2, -7.4, 10.4, 7.4, 12, 16, C.coral)], [depth(r, -7, 0), () => box(g, p, -9, -5, -5, 5, 14, 18, C.snow)]];
+    for (const [, draw] of cover.sort((a, b) => a[0] - b[0])) draw();
+    if (!far) head();
   });
-  const table = piece(80, 68, 44, (g, p) => {
-    for (const [u, v] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) post(g, p, u, v, 0, 15, 1.2, C.deep);
+  const legs = (r, n) => [[-n, -n], [n, -n], [-n, n], [n, n]].sort((a, b) => depth(r, ...a) - depth(r, ...b)); // 뒤 다리부터
+  const table = piece(80, 68, 44, (g, p, r) => {
+    for (const [u, v] of legs(r, 5)) post(g, p, u, v, 0, 15, 1.2, C.deep);
     box(g, p, -7, -7, 7, 7, 14, 19, C.plank, 1.8);
     cel(g, oval(...p(0, 1, 22), 6, 3.4), C.cream, 1.6);
     cel(g, oval(...p(-2, -3, 23), 3, 4), C.glass, 1.2);
   });
-  const chair = piece(64, 68, 46, (g, p) => {
-    for (const [u, v] of [[-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]]) post(g, p, u, v, 0, 11, 1, C.deep);
+  const chair = piece(64, 68, 46, (g, p, r) => {
+    for (const [u, v] of legs(r, 3.5)) post(g, p, u, v, 0, 11, 1, C.deep);
     box(g, p, -5, -5, 5, 5, 10, 14, C.plank);
     box(g, p, -5, -5, -3, 5, 14, 30, C.wood);
   });
@@ -449,30 +528,32 @@
     foliage(g, [[19, 36, 9], [37, 36, 9], [28, 24, 12], [28, 38, 10]], C.leaf, 71, false);
   });
   const chest = piece(72, 60, 40, (g, p) => coffer(g, p, 7, 5, 10, 6));
-  const stove = piece(72, 96, 72, (g, p) => {
+  const stove = piece(72, 96, 72, (g, p, r) => {
+    for (const [u, v] of legs(r, 4)) post(g, p, u, v, 0, 3, 1, C.coal);
     box(g, p, -6, -6, 6, 6, 3, 26, C.slate);
     box(g, p, -7, -7, 7, 7, 26, 30, C.coal);
     box(g, p, -2, -4, 2, 0, 30, 56, C.coal);
+    if (r === 1 || r === 2) return; // 아궁이가 뒤로 돌았다
     face(g, [p(-3.5, 6, 8), p(3.5, 6, 8), p(3.5, 6, 18), p(-3.5, 6, 18)], C.fire[0], 2);
     flame(g, ...p(0, 6, 9), 1, 5);
-    for (const u of [-4, 4]) post(g, p, u, 4, 0, 3, 1, C.coal);
   });
-  const shelf = piece(64, 100, 78, (g, p) => {
+  const shelf = piece(64, 100, 78, (g, p, r) => {
     box(g, p, -7, -4, 7, 4, 0, 50, C.wood);
-    for (const z of [6, 21, 36]) {
+    for (const z of r === 1 || r === 2 ? [] : [6, 21, 36]) {
       face(g, [p(-6, 4, z), p(6, 4, z), p(6, 4, z + 12), p(-6, 4, z + 12)], C.deep[1], 1.2);
       [C.red, C.navy, C.gold, C.mint, C.cream].forEach((c, i) => line(g, c[0], 3.4, p(-4.6 + i * 2.3, 4, z + 1), p(-4.6 + i * 2.3, 4, z + 8 + (i % 2) * 3)));
     }
   });
-  const tank = [0, 1].map(f => piece(72, 72, 52, (g, p) => {
+  const tank = [0, 1].map(f => piece(72, 72, 52, (g, p, r) => {
+    const front = r === 1 || r === 2 ? -5 : 5; // 어항은 어느 쪽에서나 물고기가 보인다
     box(g, p, -7, -5, 7, 5, 0, 12, C.deep);
     box(g, p, -7, -5, 7, 5, 12, 30, C.water);
     for (const [u, z, c] of [[-3, 19, C.fire], [3, 24, C.gold]]) {
-      const [x, y] = p(u + (f ? 1.6 : 0), 5, z);
+      const [x, y] = p(u + (f ? 1.6 : 0), front, z);
       cel(g, oval(x, y, 4, 2.4), c, 1, 1);
       cel(g, poly([[x - 3, y], [x - 7, y - 3], [x - 7, y + 3]]), c, 0, 1);
     }
-    for (const u of [-4, 4]) dot(g, C.glass[2], ...p(u, 5, 26 - f * 2), 2, 2);
+    for (const u of [-4, 4]) dot(g, C.glass[2], ...p(u, front, 26 - f * 2), 2, 2);
   }));
   const trophy = piece(64, 92, 72, (g, p) => {
     post(g, p, 0, 0, 0, 26, 2, C.deep);
@@ -481,6 +562,8 @@
     for (const x of [28, 36]) dot(g, C.gold[2], x - 1, 34, 2.4, 2.4);
     cel(g, oval(32, 43, 3, 2.2), C.coal, 0.6, 1);
   });
+  delete chest.turn; // 둥근 뚜껑과 방패는 돌려 그리면 어긋난다: 좌우 뒤집기만
+  delete trophy.turn;
   const pump = piece(64, 96, 72, (g, p) => {
     box(g, p, -5, -5, 5, 5, 0, 10, C.metal);
     post(g, p, 0, 0, 10, 40, 2, C.steel);
@@ -499,6 +582,52 @@
     face(g, [p(-8, 4, 0), p(8, 4, 0), p(8, 4, 18), p(0, 4, 24), p(-8, 4, 18)], C.coal[1], 2);
     for (const z of [12, 24]) line(g, C.stone[1], 1.4, p(-14, 4, z), p(-9, 4, z));
   });
+
+  // ── 짓는 집터 (48×48): 0 말뚝과 줄, 1 다진 땅, 2 나무 바닥, 3 콘크리트 바닥 ──
+  const lot = [0, 1, 2, 3].map(k => piece(212, 150, 86, (g, p) => {
+    const R = 24, corners = [[-R, -R], [R, -R], [R, R], [-R, R]];
+    const flat = (z, r = R) => [p(-r, -r, z), p(r, -r, z), p(r, r, z), p(-r, r, z)];
+    if (k === 1) {
+      cel(g, poly(flat(0, R + 2)), C.deep, 0, 2);
+      face(g, flat(1), '#9a6a42', 1);
+      for (let i = 0; i < 46; i++) { const [x, y] = p(rnd(i, 1, 71) * 44 - 22, rnd(i, 2, 71) * 44 - 22, 1); cel(g, oval(x, y, 3 + rnd(i, 3, 71) * 3, 1.4), [i % 3 ? '#7e5232' : '#b88457'], 0, 0); }
+      for (const v of [-12, 0, 12]) line(g, '#7e5232', 1.2, p(-22, v, 1), p(22, v, 1));
+    }
+    if (k >= 2) {
+      const c = k === 2 ? C.plank : C.stone;
+      box(g, p, -R, -R, R, R, 0, 6, c, 2);
+      if (k === 2) {
+        for (let u = -18; u < R; u += 6) line(g, C.plank[1], 1.3, p(u, -R, 6), p(u, R, 6));
+        for (let i = 0; i < 14; i++) dot(g, C.plank[1], ...p(-21 + (i % 7) * 6, i < 7 ? -16 : 14, 6), 3, 2);
+      } else {
+        for (const u of [-8, 8]) { line(g, C.stone[1], 1.4, p(u, -R, 6), p(u, R, 6)); line(g, C.stone[1], 1.4, p(-R, u, 6), p(R, u, 6)); }
+        for (let i = 0; i < 60; i++) dot(g, i % 2 ? C.stone[1] : '#c9c4b8', ...p(rnd(i, 1, 72) * 44 - 22, rnd(i, 2, 72) * 44 - 22, 6), 2, 1);
+      }
+    }
+    for (const [u, v] of corners) { // 모서리: 처음엔 말뚝, 바닥이 깔리면 기둥
+      post(g, p, u, v, 0, k >= 2 ? 40 : 13, k >= 2 ? 1.6 : 1.2, k === 3 ? C.metal : C.wood);
+    }
+    if (k < 2) {
+      for (let i = 0; i < 4; i++) line(g, '#efe3c2', 1.6, p(...corners[i], 11), p(...corners[(i + 1) % 4], 11));
+      for (const [u, v] of corners) cel(g, poly([p(u, v, 13), p(u, v, 19), p(u + 5, v, 16)]), C.red, 1, 1.2);
+    }
+    if (k === 0) { strap(g, C.wood[0], 3, p(26, 8, 2), p(30, 2, 24)); cel(g, poly([p(25, 9, 5), p(29, 13, 2), p(24, 14, 0), p(21, 10, 3)]), C.metal, 2); } // 삽
+    if (k === 2) for (let i = 0; i < 3; i++) box(g, p, 4, 27 + i * 0.5, 22, 30 + i * 0.5, i * 3, i * 3 + 2.6, C.plank, 1.3); // 남은 판자
+    if (k === 3) for (const u of [8, 15]) box(g, p, u, 27, u + 5, 31, 0, 5, C.cream, 1.3); // 시멘트 포대
+  }));
+
+  // ── 태양광 가로등: [꺼짐, 켜짐] ──
+  const streetlamp = [0, 1].map(on => piece(72, 132, 116, (g, p) => {
+    box(g, p, -4, -4, 4, 4, 0, 6, C.stone);
+    post(g, p, 0, 0, 6, 76, 1.8, C.charcoal);
+    face(g, [p(-7, -5, 96), p(7, -5, 96), p(7, 5, 88), p(-7, 5, 88)], C.navy[1], 2); // 태양광 판
+    for (const u of [-3, 2]) line(g, C.navy[2], 1.2, p(u, -5, 96), p(u, 5, 88));
+    post(g, p, 0, 0, 76, 90, 1, C.metal);
+    const [x, y] = p(0, 0, 72);
+    cel(g, poly([[x - 11, y - 6], [x + 11, y - 6], [x + 7, y + 8], [x - 7, y + 8]]), on ? C.fire : C.glass, 2);
+    cel(g, poly([[x - 13, y - 6], [x, y - 13], [x + 13, y - 6]]), C.metal, 2);
+    if (on) cel(g, oval(x, y + 1, 5, 4), ['#fff6c8'], 0, 0);
+  }));
 
   // ── 충전 설비와 AI 로봇 ──
   const solar = piece(80, 80, 56, (g, p) => {
@@ -1011,7 +1140,7 @@
   const inHand = (tool, tier) => g => {
     g.scale(0.8, 0.8);
     g.translate(-24, -46);
-    TOOLS[tool](g, METALS[tier] || C.metal);
+    (TOOLS[tool] || TOOLS.sword)(g, METALS[tier] || C.metal);
   };
   function limb(g, L, [s, e, h]) { // 어깨 → 팔꿈치 → 손
     const coat = C[L.coat], turn = Math.atan2(h[1] - e[1], h[0] - e[0]) + Math.PI / 2;
@@ -1040,7 +1169,7 @@
           g.rotate(pose.angle);
           g.scale(0.88, 0.88);
           g.translate(-24, -46);
-          TOOLS[tool](g, METALS[tier]);
+          (TOOLS[tool] || TOOLS.sword)(g, METALS[tier]); // 새 무기는 칼 자세를 빌린다
           g.restore();
         }
         if (name === 'shoot' && pose.s < 0.75) { // 메긴 화살
@@ -1432,6 +1561,31 @@
   });
   const backFaces = player.map(h => { const c = make(40, 40); c.getContext('2d').drawImage(h.back.idle[0], -13, 4); return c; });
 
+  // ── 마당 ──
+  const flowerbed = sprite(72, 56, 36, 34, g => {
+    const p = at(36, 34);
+    face(g, [p(-7, -7), p(7, -7), p(7, 7), p(-7, 7)], C.deep[0], 1.6);
+    [[-4, -4], [2, -5], [-5, 2], [0, 0], [-2, 5], [5, 0], [3, 5]].forEach(([u, v], i) => { // 뒤에서 앞으로
+      const [x, y] = p(u, v);
+      cel(g, oval(x, y - 2, 6, 3.6), C.leaf, 1.4, 1.2);
+      cel(g, oval(x, y - 6, 3.4), [C.red, C.gold, C.cream, C.coral][i % 4], 1, 1.2);
+      dot(g, C.straw[2], x - 1, y - 7, 2, 2);
+    });
+  }, false).img;
+  const well = sprite(80, 96, 40, 72, g => {
+    const p = at(40, 72);
+    box(g, p, -7, -7, 7, 7, 0, 12, C.stone, 1.8);
+    face(g, [p(-5, -5, 12), p(5, -5, 12), p(5, 5, 12), p(-5, 5, 12)], C.glass[1], 1.6);
+    line(g, C.glass[2], 1.4, p(-3, 2, 12), p(1, -2, 12));
+    post(g, p, -6, 0, 12, 42, 1.3, C.deep);
+    strap(g, C.straw[1], 1.4, p(0, 0, 44), p(0, 0, 26));
+    box(g, p, -1.8, -1.8, 1.8, 1.8, 20, 27, C.wood, 1.4);
+    post(g, p, 6, 0, 12, 42, 1.3, C.deep);
+    face(g, [p(-10, -6, 38), p(10, -6, 38), p(10, 0, 50), p(-10, 0, 50)], C.plank[2], 1.8);
+    face(g, [p(-10, 0, 50), p(10, 0, 50), p(10, 7, 38), p(-10, 7, 38)], C.plank[0], 1.8);
+    face(g, [p(10, -6, 38), p(10, 0, 50), p(10, 7, 38)], C.plank[1], 1.8);
+  }).img;
+
   // ── ART 에 덮어쓴다 ──
   // 칸에 놓는 그림과 그 칸 가운데가 그림 안에서 어디인지
   const at2 = (img, ax, ay) => ({ img, ax, ay });
@@ -1440,11 +1594,28 @@
     fence: at2(rails[10], 42, 48), wall: at2(wall[10], 42, 46), gate: at2(gate[0][0], 42, 48), flag: at2(flag[0], 24, 90), sapling: at2(sapling[0], 28, 52),
     quarry: at2(quarry[1], 48, 76), ballista: at2(ballista, 56, 80), firepot: at2(firepot, 32, 46), campfire: at2(fire[0], 32, 50), torch: at2(torch[0], 16, 70), tower: at2(tower, 64, 150),
     bench: at2(bench, 48, 52), furnace: at2(furnace[0], 42, 66), solar, generator: generator[0], robot: robotDock, bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
+    streetlamp: streetlamp[0], house: at2(cabin[2], 116, 164), bunker: bunker[1][0], flowerbed: at2(flowerbed, 36, 34), well: at2(well, 40, 72),
   };
   const build = Object.fromEntries(Object.entries(place).map(([k, v]) => [k, crop(v.img)]));
+  // 방향(rot 0~3)에 맞는 그림. 네 방향 그림이 없는 것은 홀수 방향에서 좌우로 뒤집는다
+  const mirrored = new Map();
+  const flip = o => {
+    const c = HD.make(o.img.width, o.img.height), g = c.getContext('2d');
+    g.translate(c.width, 0);
+    g.scale(-1, 1);
+    g.drawImage(o.img, 0, 0);
+    return { img: c, ax: c.width - o.ax, ay: o.ay };
+  };
+  const placed = (type, rot = 0) => {
+    const o = place[type];
+    if (!o || !rot) return o;
+    if (o.turn) return o.turn(rot);
+    if (!(rot & 1)) return o;
+    return mirrored.get(type) || mirrored.set(type, flip(o)).get(type);
+  };
   Object.assign(ART, {
-    CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
+    CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, snare, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
+    place, placed, streetlamp, lot, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
   });
 })();

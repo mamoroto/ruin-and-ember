@@ -10,10 +10,14 @@ const RE = (() => {
   const COMBO_WINDOW = 1.6, DROP_AT = 45, DROP_FALL = 4;
   const REVIVE = 3, DOWN = 45, HUDDLE = 28, HELP = 32;
   const ROAD = 1.5, CHAT_MAX = 80; // 길 위에서 빨라지는 배수
+  const AURA = 56; // 직업 오라가 닿는 거리
 
   // 땅: pace = 걷는 빠르기, wild = 처음 흩어진 자원(칸당 확률), fresh = 개척하면 새로 생기는 자원(개수)
   const MEADOW = 0, FOREST = 1, ROCKY = 2, SWAMP = 3, SAND = 4, SNOW = 6, VOLCANO = 8;
   const YARD = 48;
+  const NOWHERE = -10000; // 아직 짓지 않은 거점의 자리: 지도 밖이라 어떤 것과도 닿지 않는다
+  const LOT = { cabin: 3, bunker: 2 }; // 거점 터의 한 변 (칸)
+  const YARD_COZY = 96; // 거점에서 이만큼 안에 놓은 것은 마당이라 아늑함에 든다
   const OLD_LANDS = 5; // 지도 1판(올려둔 버전의 저장)은 앞의 다섯 땅만 쓴다. 앞 다섯의 wild 를 바꾸면 옛 저장이 어긋난다
   const BIOMES = [
     { name: '초원', pace: 1, wild: { tree: 0.022, rock: 0.008, bush: 0.03, branch: 0.012, pebble: 0.01 }, fresh: { tree: 8, bush: 8, branch: 4 } },
@@ -32,7 +36,7 @@ const RE = (() => {
     wood: '목재', stone: '돌', grass: '풀', iron: '철 조각', berry: '산딸기', grape: '머루', ember: '불꽃열매', fish: '생선',
     hide: '가죽', hardwood: '단단한 목재', rope: '밧줄', ingot: '철괴', steel: '강철괴',
     page: '설계도 조각', cooked: '열매구이', grilled: '생선구이', stew: '생선 스튜', bandage: '붕대',
-    dirt: '흙', arrow: '화살',
+    dirt: '흙', arrow: '화살', farrow: '불화살', parrow: '독화살', bullet: '총알', htorch: '손 횃불',
     wire: '전선', board: '회로 기판', cell: '배터리 셀', tire: '폐타이어', // 잔해·보급에서 줍는 것
     motor: '모터', battery: '배터리 팩', chain: '톱 체인', bar: '안내판', frame: '강철 프레임', circuit: '제어 회로', // 만드는 부품
   };
@@ -70,7 +74,16 @@ const RE = (() => {
     circuit: '트럭과 채집 로봇의 두뇌',
     axe: '나무를 벤다. 싸울 때도 쓴다. 철도끼부터 고목을 벨 수 있다',
     pick: '바위와 철광을 캔다',
-    sword: '싸움용. 공격력 돌창 3 · 철검 5 · 강철검 8',
+    sword: '두루 무난한 칼. 공격력 돌칼 3 · 철검 5 · 강철검 8',
+    dagger: '아주 빠르고 짧다. 동료를 노리는 적의 뒤를 치면 2.5배',
+    twin: '한 번에 두 번 벤다. 치명타가 자주 터진다',
+    long: '느리지만 앞의 적을 한꺼번에 벤다',
+    spear: '멀리 닿고 뒤에 선 적까지 꿴다',
+    mace: '느리고 무겁다. 적을 기절시킨다. 그때 동료가 칼로 치면 처형(2배)',
+    gun: '가장 세고 멀리 쏜다. 총알이 든다',
+    farrow: '맞은 적이 3초 동안 탄다. 동료의 철퇴로 치면 폭발, 동료의 독이 든 적에게 쏘면 독 구름',
+    parrow: '맞은 적이 8초 동안 아프고 느려진다. 동료가 불화살을 쏘면 둘레로 퍼진다',
+    bullet: '총으로 쏜다. 한 번에 8발을 만든다',
     bow: '손에 들고 E로 멀리서 쏜다. 화살이 든다. 공격력 나무 활 4 · 강화 활 9(더 멀리 간다)',
     hammer: '건설과 수리에 필요하다',
     rod: '물가에서 낚시한다. 철 낚싯대는 입질이 빠르고 더 많이 낚는다',
@@ -89,7 +102,9 @@ const RE = (() => {
     campfire: '몸을 녹이고 요리한다. 장작이 다 타면 꺼진다',
     fence: '적을 막는 값싼 울타리',
     gate: '나는 지나가고 적은 막는 문',
-    torch: '둘레의 안개를 걷어 낸다',
+    torch: '땅에 꽂아 밤을 밝힌다',
+    htorch: '들고 다니는 불. 어두울 때 T로 켠다. 하나가 100초 타고, 비에는 빨리 닳는다',
+    flash: '배터리로 켜는 손전등. 횃불보다 멀리, 바라보는 쪽을 비춘다',
     bench: '도구를 만들고, 제작법을 연구하고, 수리한다',
     bridge: '물 위를 건널 수 있게 한다',
     furnace: '철괴와 강철괴를 만든다',
@@ -115,13 +130,22 @@ const RE = (() => {
   // 탈것: speed = 빠르기 배수, drain = 달릴 때 초당 배터리, carry = 타는 동안 늘어나는 한도
   const RIDES = { bike: { speed: 1.5, drain: 0 }, moto: { speed: 2.3, drain: 0.7 }, truck: { speed: 1.9, drain: 1, carry: 100 } };
   const BOT = { range: 150, speed: 46, drain: 0.5 };
+  const TORCH_TIME = 100, FLASH_DRAIN = 0.25; // 손 횃불 하나가 타는 초, 손전등이 초당 쓰는 배터리
+  // 지금 손에서 빛나는 것: 'flash' | 'torch' | ''
+  const lightOf = (s, q = s) => (!q.light ? '' : s.tools.flash && s.power > 0 ? 'flash' : q.burn > 0 ? 'torch' : '');
   const BOT_JOBS = ['tree', 'oldtree', 'rock', 'ore', 'bush', 'branch', 'pebble', 'reed'];
   const FUEL = { campfire: { wood: 2, add: 150, max: 400, low: 60 }, generator: { wood: 3, add: 90, max: 300, low: 30 } };
   const TOOLS = {
     axe: ['', '돌도끼', '철도끼', '강철도끼'],
     pick: ['', '돌곡괭이', '철곡괭이', '강철곡괭이'],
-    sword: ['', '돌창', '철검', '강철검'],
+    sword: ['', '돌칼', '철검', '강철검'],
+    dagger: ['', '철단검', '강철단검'],
+    twin: ['', '철쌍검', '강철쌍검'],
+    long: ['', '철장검', '강철장검'],
+    spear: ['', '돌창', '철창'],
+    mace: ['', '돌철퇴', '강철철퇴'],
     bow: ['', '나무 활', '강화 활'],
+    gun: ['', '소총'],
     hammer: ['', '망치'],
     rod: ['', '낚싯대', '철 낚싯대'],
     hoe: ['', '괭이'],
@@ -131,10 +155,33 @@ const RE = (() => {
     armor: ['', '가죽 갑옷'],
     raincoat: ['', '우비'],
     overalls: ['', '작업복'],
-    saw: ['', '전기톱'], drill: ['', '전동 착암기'],
+    saw: ['', '전기톱'], drill: ['', '전동 착암기'], flash: ['', '손전등'],
     bike: ['', '자전거'], moto: ['', '오토바이'], truck: ['', '사륜 트럭'],
   };
-  const HAND = ['axe', 'pick', 'sword', 'bow', 'hammer', 'rod', 'hoe', 'shovel', 'saw', 'drill']; // 손에 들 수 있는 것
+  const HAND = ['axe', 'pick', 'sword', 'bow', 'hammer', 'rod', 'hoe', 'shovel', 'saw', 'drill', 'dagger', 'twin', 'long', 'spear', 'mace', 'gun']; // 손에 들 수 있는 것. 앞 아홉은 숫자 키 순서라 뒤에만 붙인다
+  // 근접 무기: dmg[단계], every = 다음 타격까지 초, reach = 닿는 거리. 칼을 앞에 둬야 도끼와 같을 때 칼을 든다
+  const MELEE = {
+    sword: { dmg: [0, 3, 5, 8] },
+    axe: { dmg: [0, 2, 3, 4] },
+    dagger: { dmg: [0, 4, 6], every: 0.22, reach: 19, back: 2.5 },
+    twin: { dmg: [0, 3, 5], every: 0.42, hits: 2 },
+    long: { dmg: [0, 8, 12], every: 0.65, reach: 30, sweep: true },
+    spear: { dmg: [0, 4, 7], every: 0.46, reach: 38, pierce: 52 },
+    mace: { dmg: [0, 9, 15], every: 0.85, stun: 1.2 },
+  };
+  const BLADES = ['sword', 'dagger', 'twin', 'long'];
+  const WEARS_OUT = [...Object.keys(MELEE), 'bow', 'gun', 'pick', 'hammer', 'saw', 'drill']; // 칠 때 닳는 것
+  const ARROWS = ['arrow', 'farrow', 'parrow'];
+  const GUN = { dmg: 22, range: 170, every: 1.1 };
+  // 직업: 시작할 때 고르고, 옷을 갈아입어도 그대로다. aura = 곁의 동료에게 주는 것
+  const JOBS = {
+    guard: { name: '파수꾼', hp: 40, melee: 1.2, harm: 0.8, desc: '체력 +40 · 근접 +20% · 받는 피해 -20%', aura: '곁의 동료가 덜 다친다' },
+    hunter: { name: '사냥꾼', speed: 1.12, ranged: 1.35, loot: true, desc: '이동 +12% · 활·총 +35% · 사냥감에서 하나 더', aura: '곁의 동료 치명타가 잦아진다' },
+    medic: { name: '의무병', heal: 1.5, revive: 2, desc: '먹기·붕대 +50% · 살리기 2배 빠름', aura: '곁의 동료 체력이 서서히 찬다' },
+    maker: { name: '기술자', work: 1.35, save: true, desc: '캐기·수리 +35% · 도구가 절반만 닳는다', aura: '곁의 동료 일이 빨라진다' },
+  };
+  const jobOf = q => JOBS[q.job] || {};
+  const nameOf = q => jobOf(q).name || '동료';
   const CLOTHES = ['coat', 'armor', 'raincoat', 'overalls'];
   // 활: 들고 있으면 멀리서 쏜다. every = 다음 화살까지 걸리는 초
   const BOW = [null, { dmg: 4, range: 120, every: 0.75 }, { dmg: 9, range: 150, every: 0.6 }];
@@ -149,10 +196,10 @@ const RE = (() => {
   const spotHash = n => (Math.imul(n.x >> 4, 73856093) ^ Math.imul(n.y >> 4, 19349663)) >>> 0;
   const berryOf = n => BERRIES[spotHash(n) % 3];
   const salvageOf = n => ({ wire: 1, ...[{ cell: 2 }, { board: 1, cell: 1 }, { tire: 2 }, { cell: 1, tire: 1 }][spotHash(n) % 4] });
-  const WILD_MAX = 4; // 한꺼번에 돌아다니는 사냥감
+  const WILD_MAX = 2, WILD_EVERY = 45; // 한꺼번에 돌아다니는 사냥감, 새로 나타나는 간격(초)
   // 내구도: 단계별로 쓸 수 있는 횟수. 다 닳으면 못 쓰고, 수리하면 다시 쓴다 (사라지지 않는다)
   const LIFE = {
-    axe: [60, 140, 300], pick: [60, 140, 300], sword: [80, 180, 360], bow: [80, 200], hammer: [150], rod: [40, 90], hoe: [30], shovel: [40, 150],
+    axe: [60, 140, 300], pick: [60, 140, 300], sword: [80, 180, 360], bow: [80, 200], hammer: [150], rod: [40, 90], dagger: [120, 260], twin: [100, 220], long: [90, 200], spear: [80, 180], mace: [90, 200], gun: [150], hoe: [30], shovel: [40, 150],
     armor: [30], coat: [8], raincoat: [8], overalls: [60], // 방한복·우비는 입고 넘긴 밤 수
     saw: [250], drill: [250],
   };
@@ -165,6 +212,20 @@ const RE = (() => {
     bow1: { tool: ['bow', 1], cost: { wood: 4, rope: 2 }, station: 'bench' },
     bow2: { tool: ['bow', 2], cost: { hardwood: 3, ingot: 2, rope: 2 }, station: 'bench', study: { ingot: 1, rope: 2 } },
     arrow: { name: '화살 5개', cat: 'mat', cost: { wood: 1, stone: 1 }, give: 'arrow', n: 5 },
+    farrow: { name: '불화살 5개', cat: 'mat', cost: { arrow: 5, ember: 1, grass: 1 }, give: 'farrow', n: 5, station: 'fire' },
+    parrow: { name: '독화살 5개', cat: 'mat', cost: { arrow: 5, grape: 1, grass: 4 }, give: 'parrow', n: 5 },
+    spear1: { tool: ['spear', 1], cost: { wood: 5, stone: 2, rope: 1 } },
+    spear2: { tool: ['spear', 2], cost: { ingot: 2, hardwood: 2, rope: 1 }, station: 'bench', study: { ingot: 1 } },
+    mace1: { tool: ['mace', 1], cost: { wood: 4, stone: 6, rope: 1 }, station: 'bench', study: { stone: 6 } },
+    mace2: { tool: ['mace', 2], cost: { steel: 2, ingot: 2, hardwood: 2 }, station: 'bench', study: { steel: 1 }, pages: 2 },
+    dagger1: { tool: ['dagger', 1], cost: { ingot: 2, wood: 1, hide: 1 }, station: 'bench', study: { ingot: 1 } },
+    dagger2: { tool: ['dagger', 2], cost: { steel: 2, hide: 2 }, station: 'bench', study: { steel: 1 }, pages: 1 },
+    twin1: { tool: ['twin', 1], cost: { ingot: 4, wood: 2, rope: 2 }, station: 'bench', study: { ingot: 2 } },
+    twin2: { tool: ['twin', 2], cost: { steel: 3, hide: 2, rope: 2 }, station: 'bench', study: { steel: 1 }, pages: 2 },
+    long1: { tool: ['long', 1], cost: { ingot: 5, wood: 2, hide: 1 }, station: 'bench', study: { ingot: 2 } },
+    long2: { tool: ['long', 2], cost: { steel: 4, hardwood: 2, hide: 2 }, station: 'bench', study: { steel: 1 }, pages: 3 },
+    gun: { tool: ['gun', 1], cost: { steel: 4, ingot: 3, hardwood: 3, wire: 2 }, station: 'bench', study: { steel: 2 }, pages: 4 },
+    bullet: { name: '총알 8발', cat: 'mat', cost: { ingot: 1, stone: 2 }, give: 'bullet', n: 8, station: 'bench', study: { ingot: 1 } },
     rod1: { tool: ['rod', 1], cost: { wood: 3, rope: 2 }, station: 'bench', study: { wood: 3, grass: 4 } },
     hoe: { tool: ['hoe', 1], cost: { wood: 4, stone: 3, rope: 1 }, station: 'bench' },
     shovel1: { tool: ['shovel', 1], cost: { wood: 4, stone: 4 }, station: 'bench' },
@@ -175,6 +236,8 @@ const RE = (() => {
     axe3: { tool: ['axe', 3], cost: { steel: 2, hardwood: 3 }, station: 'bench', study: { steel: 1 }, pages: 3 },
     pick3: { tool: ['pick', 3], cost: { steel: 2, hardwood: 3 }, station: 'bench', study: { steel: 1 }, pages: 3 },
     sword3: { tool: ['sword', 3], cost: { steel: 3, hardwood: 2, hide: 2 }, station: 'bench', study: { steel: 1 }, pages: 3 },
+    htorch: { name: '손 횃불', cat: 'mat', cost: { wood: 1, grass: 2 }, give: 'htorch' },
+    flash: { tool: ['flash', 1], cost: { ingot: 1, wire: 2, cell: 1 }, station: 'bench', study: { wire: 1 } },
     rope: { name: '밧줄', cat: 'mat', cost: { grass: 3 }, give: 'rope' },
     bandage: { name: '붕대', cat: 'mat', cost: { grass: 4 }, give: 'bandage' },
     ingot: { name: '철괴', cat: 'mat', cost: { iron: 2, wood: 1 }, give: 'ingot', station: 'furnace' },
@@ -205,15 +268,28 @@ const RE = (() => {
   };
   for (const r of Object.values(RECIPES)) if (r.tool) Object.assign(r, { name: TOOLS[r.tool[0]][r.tool[1]], cat: r.tool[0] === 'bag' || CLOTHES.includes(r.tool[0]) ? 'wear' : RIDES[r.tool[0]] ? 'ride' : 'tool' });
 
-  // out = 야외, in = 실내, cozy = 아늑함, floor = 바닥에 깔려 겹칠 수 있음
+  const CABIN = [
+    { name: '임시 지붕', cost: { wood: 15, grass: 10 }, perk: '잠자기·꾸미기' },
+    { name: '벽·문 복구', cost: { wood: 24, stone: 18, rope: 3 }, perk: '빗물통' },
+    { name: '강화 거점', cost: { wood: 20, stone: 24, ingot: 4 }, perk: '벽난로·텃밭' },
+  ];
+  const BUNKER_COST = { iron: 6, ingot: 4, wood: 16 };
+
+  // out = 야외, in = 실내, cozy = 아늑함(집 안과 마당), floor = 바닥에 깔려 겹칠 수 있음
+  // home = 내가 터를 골라 짓는 거점 (다시 고르면 옮긴다), dig = 삽이 있어야 한다
   const BUILDS = {
+    house: { name: '집', cost: CABIN[0].cost, out: true, home: 'cabin', hint: '빈 땅 3×3칸에 터를 잡고 다지기 → 바닥 → 벽·지붕. 다 지은 집은 다시 고르면 옮긴다' },
+    bunker: { name: '벙커', cost: BUNKER_COST, out: true, home: 'bunker', dig: true, hint: '빈 땅 2×2칸을 삽으로 판다. 다시 고르면 옮긴다' },
     campfire: { name: '모닥불', cost: { wood: 4, stone: 2, grass: 2 }, hp: 40, out: true, solid: true },
     fence: { name: '나무 울타리', cost: { wood: 2 }, hp: 60, out: true, solid: true },
     gate: { name: '울타리 문', cost: { wood: 4, rope: 1 }, hp: 80, out: true, solid: true },
     torch: { name: '횃불', cost: { wood: 1, grass: 2 }, hp: 20, out: true },
+    streetlamp: { name: '태양광 가로등', cost: { ingot: 3, wire: 2, board: 1 }, hp: 90, out: true, solid: true, study: { board: 1 }, hint: '낮에 햇빛을 모아 밤에 저절로 켜진다. 배터리가 안 든다' },
     bench: { name: '작업대', cost: { wood: 8, stone: 2 }, hp: 80, out: true, in: true, solid: true, cozy: 1 },
     // land = 개척한 땅에만, every = 거둘 것이 생기는 초, likes = 더 빨리 자라는 땅
     road: { name: '길', cost: { stone: 1 }, hp: 1, out: true, flat: true, drag: true, hint: '밟으면 빨리 걷는다. 끌어서 이어 깐다' },
+    flowerbed: { name: '꽃밭', cost: { grass: 2, berry: 1 }, hp: 1, out: true, flat: true, drag: true, cozy: 1, hint: '마당에 심으면 아늑해진다. 끌어서 이어 심는다' },
+    well: { name: '우물', cost: { stone: 20, wood: 6, rope: 2 }, hp: 150, out: true, solid: true, dig: true, cozy: 1, hint: '원하는 곳에서 깨끗한 물을 마신다. 삽이 필요하다' },
     flag: { name: '개척 깃발', cost: { wood: 10, stone: 4 }, hp: 1, out: true, hint: '새 땅에 꽂으면 자원이 새로 생긴다' },
     sapling: { name: '묘목', cost: { wood: 1, berry: 2 }, hp: 1, out: true, land: true, every: 150, into: 'tree', likes: FOREST, hint: '개척한 땅에서 나무로 자란다' },
     farm: { name: '밭', cost: { wood: 4, grass: 4 }, hp: 1, out: true, land: true, every: 90, max: 1, likes: MEADOW, verb: '거두기', time: 1, get: () => ({ berry: 1, grape: 1, ember: 1, grass: 2 }), hint: '열매 3종과 풀이 자란다' },
@@ -229,11 +305,11 @@ const RE = (() => {
     generator: { name: '발전기', cost: { motor: 1, ingot: 3, stone: 8, wire: 2 }, hp: 120, out: true, solid: true, study: { motor: 1 }, hint: '장작을 넣으면 밤에도 채운다' },
     robot: { name: 'AI 채집 로봇', cost: { circuit: 2, motor: 2, battery: 1, frame: 1, wire: 3 }, hp: 80, out: true, bot: true, study: { circuit: 1 }, hint: '배터리로 둘레의 재료를 캐 온다' },
     bed: { name: '침대', cost: { wood: 6, grass: 6 }, in: true, solid: true, cozy: 3 },
-    table: { name: '탁자', cost: { wood: 4 }, in: true, solid: true, cozy: 1 },
-    chair: { name: '의자', cost: { wood: 2 }, in: true, solid: true, cozy: 1 },
-    rug: { name: '러그', cost: { grass: 6, rope: 1 }, in: true, floor: true, cozy: 2 },
-    lamp: { name: '등불', cost: { iron: 1, wood: 1 }, in: true, solid: true, cozy: 1 },
-    plant: { name: '화분', cost: { stone: 2, grass: 2, berry: 1 }, in: true, solid: true, cozy: 2 },
+    table: { name: '탁자', cost: { wood: 4 }, hp: 30, out: true, in: true, solid: true, cozy: 1 },
+    chair: { name: '의자', cost: { wood: 2 }, hp: 20, out: true, in: true, solid: true, cozy: 1 },
+    rug: { name: '러그', cost: { grass: 6, rope: 1 }, hp: 1, out: true, in: true, floor: true, flat: true, cozy: 2 },
+    lamp: { name: '등불', cost: { iron: 1, wood: 1 }, hp: 20, out: true, in: true, solid: true, cozy: 1 },
+    plant: { name: '화분', cost: { stone: 2, grass: 2, berry: 1 }, hp: 10, out: true, in: true, solid: true, cozy: 2 },
     chest: { name: '보물 상자', cost: { wood: 6, iron: 1 }, in: true, solid: true, cozy: 1 },
     stove: { name: '난로', cost: { stone: 8, iron: 2 }, in: true, solid: true, cozy: 3, study: { stone: 4 } },
     shelf: { name: '책장', cost: { wood: 8 }, in: true, solid: true, cozy: 2, study: { wood: 6 } },
@@ -283,17 +359,16 @@ const RE = (() => {
     { wolf: 2, ghoul: 3, golem: 2, archer: 2, spider: 2, bomber: 1 },
     { wolf: 3, ghoul: 3, golem: 2, bat: 4, archer: 2, bomber: 2, spider: 1, boss: 1 },
   ];
-  const CABIN = [
-    { name: '임시 지붕', cost: { wood: 15, grass: 10 }, perk: '잠자기·꾸미기' },
-    { name: '벽·문 복구', cost: { wood: 24, stone: 18, rope: 3 }, perk: '빗물통' },
-    { name: '강화 거점', cost: { wood: 20, stone: 24, ingot: 4 }, perk: '벽난로·텃밭' },
+  const STAGE_NAME = ['없음', '짓는 중', ...CABIN.map(c => c.name)];
+  // 집은 터 다지기 → 바닥 → 벽·지붕 순서로 짓는다. cabin.step: 0 터만 잡음, 1 다짐, 2 바닥 있음
+  const FLOORS = [
+    { base: 'wood', label: '나무 바닥', cost: { wood: 12 } }, // 집 안이 더 따뜻하다
+    { base: 'concrete', label: '콘크리트 바닥', cost: { stone: 14, iron: 2 } }, // 습격 피해가 25% 준다
   ];
-  const STAGE_NAME = ['', '망가짐', ...CABIN.map(c => c.name)];
   const HOUSE_HP = [0, 0, 160, 300, 520];
   const SHELTER = [1, 1, 0.65, 0.35, 0.1];
   // 집 안에 있어도 지붕이 허술하면 비와 폭풍이 샌다 (단계별 비율). 벙커는 새지 않는다
   const LEAK = [1, 1, 0.5, 0.15, 0];
-  const BUNKER_COST = { iron: 6, ingot: 4, wood: 16 };
   const ROOMS = { cabin: [[8, 6], [11, 8], [14, 10]], bunker: [[7, 5], [10, 7], [13, 9]] };
   const EXPAND = {
     cabin: [{ wood: 30, stone: 15 }, { hardwood: 10, stone: 30, ingot: 4 }],
@@ -332,11 +407,11 @@ const RE = (() => {
   const rand = s => { let v; [s.rs, v] = nextRand(s.rs); return v; };
 
   // who = 한 일을 한 사람(0 방장, 1 손님, null 세상), where = 그때 있던 곳
-  const emit = (s, type, extra) => { s.fx.push({ type, who: s.world ? null : s.turn, where: s.world ? null : s.inside, ...extra }); };
+  const emit = (s, type, extra) => { s.fx.push({ type, who: s.world ? null : s.id, where: s.world ? null : s.inside, ...extra }); };
   const toast = (s, text) => emit(s, 'toast', { text });
   const tell = (s, text) => emit(s, 'toast', { text, who: null }); // 둘 다 알아야 하는 소식
   const deny = (s, text) => { toast(s, text); emit(s, 'deny'); return false; };
-  const popup = (s, card) => { s.popups.push(card); emit(s, 'event'); };
+  const popup = (s, card) => { s.popups.push(card); emit(s, card.loot ? 'reward' : 'event'); };
   const owns = (s, k) => (k === 'berry' ? BERRIES.reduce((n, b) => n + s.inv[b], 0) : s.inv[k]); // 비용의 berry = 열매 아무거나
   const has = (s, cost) => Object.entries(cost).every(([k, n]) => owns(s, k) >= n);
   const pay = (s, cost) => {
@@ -417,60 +492,71 @@ const RE = (() => {
   const worn = (s, k) => `${TOOLS[k][s.tools[k]]}${josa(TOOLS[k][s.tools[k]])} 다 닳았다. 제작(C)에서 수리하자`;
   function wearDown(s, k) {
     const max = lifeOf(s, k);
-    if (!max || s.used[k] >= max) return;
+    if (!max || s.used[k] >= max || (jobOf(s).save && rand(s) < 0.5)) return;
     if (++s.used[k] < max) return;
     tell(s, worn(s, k));
     emit(s, 'snap');
   }
-  // 손에 든 것이 없으면(자동) 가진 것 가운데 더 센 무기
-  const power = (tools, kind) => ({ sword: [0, 3, 5, 8][tools.sword], axe: tools.axe && tools.axe + 1, pick: tools.pick, hammer: tools.hammer && 2, saw: tools.saw && 7, drill: tools.drill && 4 }[kind] || 1);
-  const weapon = (tools, held) => (held && held !== 'bow' && tools[held] ? held
-    : tools.sword && power(tools, 'sword') >= power(tools, 'axe') ? 'sword' : tools.axe ? 'axe' : '');
+  const power = (tools, kind) => (MELEE[kind] ? MELEE[kind].dmg[tools[kind]] : { pick: tools.pick, hammer: tools.hammer && 2, saw: tools.saw && 7, drill: tools.drill && 4 }[kind]) || 1;
+  // 손에 든 것이 없으면(자동) 가진 것 가운데 초당 피해가 가장 큰 무기
+  const dps = (tools, k) => (power(tools, k) * (MELEE[k].hits || 1)) / (MELEE[k].every || 0.38);
+  const weapon = (tools, held) => (held && held !== 'bow' && held !== 'gun' && tools[held] ? held
+    : Object.keys(MELEE).filter(k => tools[k]).sort((a, b) => dps(tools, b) - dps(tools, a))[0] || '');
 
-  // ── 두 사람 ───────────────────────────────────────────
-  // 규칙은 "지금 움직이는 사람" 하나만 본다. 다른 사람의 몫은 s.mate 에 두고 차례마다 맞바꾼다.
-  const OWN = ['player', 'hp', 'food', 'temp', 'face', 'inside', 'out', 'action', 'goal', 'fishing',
-    'atkCd', 'swing', 'shooting', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed', 'web', 'ride'];
+  // ── 여러 사람 (최대 4명) ────────────────────────────────
+  // 규칙은 "지금 움직이는 사람" 하나만 본다. 다른 사람의 몫은 s.crew 에 두고 차례마다 맞바꾼다. id = 사람 번호 (방장 0)
+  const OWN = ['id', 'job', 'player', 'hp', 'food', 'temp', 'face', 'inside', 'out', 'action', 'goal', 'fishing',
+    'atkCd', 'swing', 'shooting', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed', 'web', 'ride', 'light', 'burn', 'ammo'];
   function as(s, who, fn) {
-    if (who && !s.mate) return;
-    const turn = s.turn, world = s.world;
-    const trade = () => { for (const k of OWN) [s[k], s.mate[k]] = [s.mate[k], s[k]]; };
-    if (who !== turn) { trade(); s.turn = who; }
+    const other = who === s.id ? null : s.crew.find(q => q.id === who);
+    if (who !== s.id && !other) return;
+    const world = s.world;
+    const trade = () => { if (other) for (const k of OWN) [s[k], other[k]] = [other[k], s[k]]; };
+    trade();
     s.world = false;
-    try { return fn(); } finally {
-      if (who !== turn) { trade(); s.turn = turn; }
-      s.world = world;
-    }
+    try { return fn(); } finally { trade(); s.world = world; }
   }
-  const bodies = s => (s.mate ? [s, s.mate] : [s]);
+  const bodies = s => [s, ...s.crew];
   const spot = q => (q.inside ? q.out : q.player); // 바깥 지도에서의 위치
-  const beside = (s, range) => (s.mate && s.mate.inside === s.inside && dist(s.mate.player, s.player) < range ? s.mate : null);
+  // 곁(같은 곳, range 안)의 동료 가운데 want 에 맞는 가장 가까운 사람
+  const beside = (s, range, want = () => true) => s.crew
+    .filter(q => q.inside === s.inside && dist(q.player, s.player) < range && want(q))
+    .sort((a, b) => dist(a.player, s.player) - dist(b.player, s.player))[0] || null;
+  const fallen = q => q.down > 0;
+  const standing = q => !q.down;
+  // q 곁에 그 직업의 동료가 서 있는가 (자기 직업은 자기에게 안 겹친다)
+  const aura = (s, q, job) => bodies(s).some(o => o !== q && o.job === job && !o.down && o.inside === q.inside && dist(o.player, q.player) < AURA);
   const outfitOk = i => Number.isInteger(i) && i >= 0 && i < 6;
 
-  function join(s, outfit) {
-    const at = spot(s);
-    s.mate = {
-      player: { x: at.x + 12, y: at.y, walk: 0 }, hp: maxHp(s), food: 100, temp: 100, hydration: 100, bleed: 0, face: [0, 1], inside: null, out: null,
+  function join(s, outfit, job) { // 새 동료의 번호를 돌려준다. 꽉 찼으면 0
+    const id = [1, 2, 3].find(i => !bodies(s).some(q => q.id === i));
+    if (!id) return 0;
+    const at = spot(s), q = {
+      id, job: Object.hasOwn(JOBS, job) ? job : '',
+      player: { x: at.x + id * 8, y: at.y, walk: 0 }, hp: 0, food: 100, temp: 100, hydration: 100, bleed: 0, face: [0, 1], inside: null, out: null,
       action: null, goal: null, fishing: null, atkCd: 0, swing: 0, shooting: false, dash: null, dodgeCd: 0, safe: 3, combo: 0, comboT: 0,
-      outfit: outfitOk(outfit) ? outfit : 3, held: '', wear: '', down: 0, web: 0, ride: '',
+      outfit: outfitOk(outfit) ? outfit : 3, held: '', wear: '', down: 0, web: 0, ride: '', light: 0, burn: 0, ammo: 'arrow',
     };
+    q.hp = maxHp(s, q);
+    s.crew.push(q);
+    return id;
   }
-  function part(s) {
-    s.mate = s.ping = null;
-    if (s.down) { s.down = 0; s.hp = Math.max(s.hp, 20); } // 접속이 끊겨서 지는 일은 없게
+  function part(s, id) { // id 가 없으면 모두 나간다
+    s.crew = id === undefined ? [] : s.crew.filter(q => q.id !== id);
+    if (s.ping && (id === undefined || s.ping.by === id)) s.ping = null;
+    if (s.down && s.crew.every(q => q.down)) { s.down = 0; s.hp = Math.max(s.hp, 20); } // 일으킬 사람이 없어져 지는 일은 없게
   }
-  function standUp(s) { // s 가 곁의 동료를 일으킨다
-    const m = s.mate;
-    Object.assign(m, { down: 0, hp: Math.round(maxHp(s) * 0.4), temp: Math.max(m.temp, 40), food: Math.max(m.food, 20), hydration: Math.max(m.hydration, 20), bleed: 0, safe: 2.5 });
+  function standUp(s, m) { // s 가 곁의 동료 m 을 일으킨다
+    Object.assign(m, { down: 0, hp: Math.round(maxHp(s, m) * 0.4), temp: Math.max(m.temp, 40), food: Math.max(m.food, 20), hydration: Math.max(m.hydration, 20), bleed: 0, safe: 2.5 });
     s.stats.revives = (s.stats.revives || 0) + 1;
     emit(s, 'revive', { x: m.player.x, y: m.player.y });
-    tell(s, '동료가 다시 일어섰다');
+    tell(s, `${nameOf(m)}${josa(nameOf(m))} 다시 일어섰다`);
   }
   function ping(s) {
-    if (!s.mate || (s.ping && s.ping.by === s.turn && s.ping.t > 5)) return;
-    s.ping = { x: s.player.x, y: s.player.y, inside: s.inside, by: s.turn, t: 6 };
+    if (!s.crew.length || (s.ping && s.ping.by === s.id && s.ping.t > 5)) return;
+    s.ping = { x: s.player.x, y: s.player.y, inside: s.inside, by: s.id, t: 6 };
     emit(s, 'ping', { who: null, where: null });
-    emit(s, 'toast', { text: '동료가 부른다', who: 1 - s.turn });
+    for (const q of s.crew) emit(s, 'toast', { text: `${nameOf(s)}${josa(nameOf(s))} 부른다`, who: q.id });
   }
 
   // ── 시간 ──────────────────────────────────────────────
@@ -490,7 +576,7 @@ const RE = (() => {
       dark: night ? Math.min(1, 0.45 + (at - DAY) / 22) : Math.max(0, 0.45 - (DAY - at) / 45, day > 1 ? 0.45 - at / 26 : 0),
     };
   }
-  const vision = c => 132 - 64 * c.dark - (c.storm ? 12 : 0);
+  const vision = (c, lit) => 132 - (lit ? 40 : 96) * c.dark - (c.storm ? 12 : 0); // 어두운데 불이 없으면 발치만 보인다
 
   // ── 생성 ──────────────────────────────────────────────
   function create(seed = Date.now() >>> 0, map = 2) {
@@ -528,18 +614,25 @@ const RE = (() => {
       dash: null, dodgeCd: 0, safe: 0, combo: 0, comboT: 0, crate: null, crateDay: 0,
       bag: [], events: 0,
       stats: { kills: 0, fish: 0, fences: 0, ingots: 0, hardwood: 0, crafted: 0, crates: 0 },
-      step: 0, won: false, outfit: 0, held: '', wear: '', web: 0, ride: '', power: 0,
-      used: Object.fromEntries(Object.keys(LIFE).map(k => [k, 0])), drops: [], arrows: [], wildT: 6,
+      step: 0, won: false, outfit: 0, held: '', wear: '', web: 0, ride: '', power: 0, light: 0, burn: 0,
+      used: Object.fromEntries(Object.keys(LIFE).map(k => [k, 0])), drops: [], arrows: [], wildT: 30,
       soil: new Uint8Array(MAP * MAP), filled: new Uint8Array(MAP * MAP), // 개간한 칸, 흙으로 메운 칸
       curing: [], // 메운 뒤 비옥해지길 기다리는 칸 { k, at }
       sod: {}, // 아직 잔디가 덜 자란 간 칸 → 간 시각
       diff: 1, // LEVELS 번호
       popups: [], fx: [], over: null,
-      mate: null, turn: 0, world: false, down: 0, ping: null,
+      crew: [], id: 0, job: '', ammo: 'arrow', world: false, down: 0, ping: null,
     };
     makeLand(s, gen, field);
     makeWater(s, gen, field);
     generate(s, gen);
+    // 지도를 만든 뒤 거점 자리를 비운다: 터는 내가 고른다. lot = 터를 고를 수 없던 때의 저장이 쓰던 자리
+    s.lot = {};
+    for (const where of ['cabin', 'bunker']) {
+      const r = s[where];
+      s.lot[where] = { x: r.x, y: r.y };
+      r.x = r.y = NOWHERE;
+    }
     reveal(s, mid, mid, 128);
     return s;
   }
@@ -798,23 +891,6 @@ const RE = (() => {
     }
   }
 
-  function mark(s, where) {
-    s.known[where] = true;
-    const c = center(s[where]);
-    reveal(s, c.x, c.y, 48);
-  }
-
-  function findSites(s) {
-    for (const [where, text] of [['cabin', '낡은 오두막을 발견했다'], ['bunker', '녹슨 벙커 해치를 발견했다']]) {
-      const c = center(s[where]);
-      if (!s.known[where] && s.explored[tileKey(c)]) {
-        s.known[where] = true;
-        toast(s, text);
-        emit(s, 'craft', c);
-      }
-    }
-  }
-
   // ── 상태 질의 ─────────────────────────────────────────
   const isKnown = (s, id) => !(RECIPES[id] || BUILDS[id]).study || !!s.learned[id];
   const roomSize = (s, where = s.inside) => ROOMS[where][s[where].level - 1];
@@ -832,13 +908,14 @@ const RE = (() => {
   function comfort(s) {
     const count = {};
     let sum = 0;
-    for (const item of [...s.cabin.items, ...s.bunker.items]) {
+    const yard = s.builds.filter(b => BUILDS[b.type].cozy && [s.cabin, s.bunker].some(r => rectDist(itemPos(b), r) < YARD_COZY));
+    for (const item of [...s.cabin.items, ...s.bunker.items, ...yard]) {
       count[item.type] = (count[item.type] || 0) + 1;
       if (count[item.type] <= 3) sum += BUILDS[item.type].cozy || 0; // 같은 가구는 3개까지만
     }
     return sum;
   }
-  const maxHp = s => { const c = comfort(s); return 100 + (c >= 30 ? 60 : c >= 18 ? 40 : c >= 8 ? 20 : 0); };
+  const maxHp = (s, q = s) => { const c = comfort(s); return 100 + (c >= 30 ? 60 : c >= 18 ? 40 : c >= 8 ? 20 : 0) + (jobOf(q).hp || 0); };
 
   const buildsNear = (s, type, range) => s.builds.filter(b => b.type === type && dist(cell(b.tx, b.ty), s.player) < range);
   const litFire = s => !s.inside && buildsNear(s, 'campfire', 44).some(b => b.fuel > 0);
@@ -854,7 +931,7 @@ const RE = (() => {
     if (x < 6 || y < 6 || x > SIZE - 6 || y > SIZE - 6) return { edge: true };
     const tx = (x / TILE) | 0, ty = (y / TILE) | 0, b = s.grid.get(key(tx, ty));
     if (s.water[key(tx, ty)] === WATER && !(b && b.type === 'bridge')) return { water: true };
-    for (const r of [s.cabin, s.bunker]) if (x > r.x - 4 && x < r.x + r.w + 4 && y > r.y && y < r.y + r.h + 2) return { house: r };
+    for (const r of [s.cabin, s.bunker]) if ((r !== s.cabin || r.stage >= 2) && x > r.x - 4 && x < r.x + r.w + 4 && y > r.y && y < r.y + r.h + 2) return { house: r }; // 짓는 터는 밟고 다닌다
     if (b && BUILDS[b.type].solid && !(who === 'player' && b.type === 'gate')) return { build: b };
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -950,7 +1027,7 @@ const RE = (() => {
   function nearby(s) {
     const p = s.player;
     if (s.down) return null;
-    if (s.mate && s.mate.down > 0 && beside(s, 22)) return { kind: 'revive', label: '살리기' };
+    if (beside(s, 22, fallen)) return { kind: 'revive', label: '살리기' };
     if (s.inside) {
       if (dist(p, doorIn(s)) < 13) return { kind: 'exit', label: '밖으로 나가기' };
       const fixed = fixtureAt(s);
@@ -960,7 +1037,7 @@ const RE = (() => {
       return item.type === 'bed' ? { kind: 'bed', ref: item, label: '잠자기' } : { kind: 'station', ref: item, label: '제작' };
     }
     if (s.fishing) return { kind: 'reel', label: s.fishing.phase === 'bite' ? '당기기!' : '낚싯줄 거두기' };
-    const mob = closest(s.mobs.filter(hostile), p, 27);
+    const near = reachOf(s) + 5, mob = closest(s.mobs.filter(hostile), p, near);
     if (mob) return { kind: 'mob', ref: mob, label: '공격' };
     for (const where of ['cabin', 'bunker']) {
       if (canEnter(s, where) && dist(p, doorOut(s, where)) < 15) return { kind: 'enter', where, label: where === 'cabin' ? '집에 들어가기' : '벙커에 들어가기' };
@@ -968,13 +1045,15 @@ const RE = (() => {
     if (s.crate && s.crate.fall <= 0 && dist(p, s.crate) < 22) return { kind: 'crate', ref: s.crate, label: '상자 열기' };
     const fire = closest(s.builds.filter(b => FUEL[b.type] && b.fuel < FUEL[b.type].low), p, 24, itemPos);
     if (fire && s.inv.wood >= FUEL[fire.type].wood) return { kind: 'fuel', ref: fire, label: '장작 넣기' };
-    const aim = bow(s), foe = aim && closest(s.mobs.filter(hostile), p, aim.range);
+    const aim = aimed(s), foe = aim && closest(s.mobs.filter(hostile), p, aim.range);
     if (foe) return { kind: 'mob', ref: foe, label: '쏘기' };
     const node = closest(s.nodes.filter(n => !n.gone), p, 22);
     if (node) return { kind: 'node', ref: node, label: node.type === 'bush' ? `${ITEMS[berryOf(node)]} 따기` : NODES[node.type].label };
     const crop = closest(s.builds.filter(b => b.stock > 0), p, 22, itemPos);
     if (crop) return { kind: 'crop', ref: crop, label: BUILDS[crop.type].verb };
-    const prey = closest(s.mobs.filter(m => !hostile(m)), p, aim ? aim.range : 27);
+    const well = closest(s.builds.filter(b => b.type === 'well'), p, 24, itemPos);
+    if (well && s.hydration < 95) return { kind: 'well', ref: well, label: '우물물 마시기' };
+    const prey = closest(s.mobs.filter(m => !hostile(m)), p, aim ? aim.range : near);
     if (prey) return { kind: 'mob', ref: prey, label: aim ? '쏘기' : '사냥' };
     const post = closest(s.builds.filter(b => b.type === 'bench' || b.type === 'furnace' || b.type === 'campfire'), p, 25, itemPos);
     if (post) return { kind: 'station', ref: post, label: '제작' };
@@ -991,13 +1070,14 @@ const RE = (() => {
     const p = s.player;
     switch (tg.kind) {
       case 'node': return dist(p, tg.ref) < 20;
-      case 'mob': return dist(p, tg.ref) < (bow(s) && s.inv.arrow > 0 ? bow(s).range : 22);
-      case 'revive': return !!beside(s, 22);
+      case 'mob': return dist(p, tg.ref) < (aimed(s)?.ammo ? aimed(s).range : reachOf(s));
+      case 'revive': return !!beside(s, 22, fallen);
       case 'crate': return dist(p, tg.ref) < 20;
       case 'enter': return dist(p, doorOut(s, tg.where)) < 14;
       case 'exit': return dist(p, doorIn(s)) < 12;
       case 'bed': case 'station': return dist(p, itemPos(tg.ref)) < 23;
       case 'crop': return dist(p, itemPos(tg.ref)) < 22;
+      case 'well': return dist(p, itemPos(tg.ref)) < 26;
       case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return dist(p, cell(tg.tx, tg.ty)) < 28;
       case 'tap': case 'hearth': return !!fixtureAt(s);
       case 'site': { const where = tg.where; return rectDist(p, s[where]) < 14; }
@@ -1016,11 +1096,13 @@ const RE = (() => {
     if (tg.kind === 'reel') return reel(s);
     if (s.action) return;
     switch (tg.kind) {
-      case 'revive':
-        if (!s.mate || !s.mate.down || !beside(s, 22)) return;
-        faceTo(s, s.mate.player);
-        s.action = { kind: 'revive', left: REVIVE, total: REVIVE, tick: 0.2 };
+      case 'revive': {
+        const m = beside(s, 22, fallen);
+        if (!m) return;
+        faceTo(s, m.player);
+        s.action = { kind: 'revive', who: m.id, left: REVIVE, total: REVIVE, tick: 0.2 };
         return;
+      }
       case 'mob': return attack(s, tg.ref);
       case 'crate': return openCrate(s);
       case 'enter': return enter(s, tg.where);
@@ -1028,6 +1110,7 @@ const RE = (() => {
       case 'bed': return sleep(s);
       case 'station': case 'hearth': return emit(s, 'panel', { name: 'craft' });
       case 'tap': if (fixtureAt(s)) drink(s, true); return;
+      case 'well': faceTo(s, itemPos(tg.ref)); s.goal = null; drink(s, true); return;
       case 'drink': if (s.water[key(tg.tx, tg.ty)] === WATER) { faceTo(s, cell(tg.tx, tg.ty)); s.goal = null; drink(s, false); } return;
       case 'cast': return cast(s, tg.tx, tg.ty);
       case 'till': case 'dig': case 'fill': {
@@ -1083,24 +1166,33 @@ const RE = (() => {
   function repairSite(s) {
     if (s.inside) return null;
     const p = s.player;
-    if (!s.bunker.open && rectDist(p, s.bunker) < 20) return { kind: 'bunker', where: 'bunker', name: '벙커 해치 수리', cost: BUNKER_COST };
     const nearHouse = rectDist(p, s.cabin) < 20;
     if (nearHouse && s.cabin.stage >= 2 && s.cabin.hp < HOUSE_HP[s.cabin.stage]) {
       return { kind: 'house', where: 'cabin', name: `집 수리 (내구도 ${Math.ceil(s.cabin.hp)}/${HOUSE_HP[s.cabin.stage]})`, cost: HOUSE_MEND };
     }
     const hurt = level(s, 'hammer') && closest(s.builds.filter(damaged), p, 26, itemPos);
     if (hurt) return { kind: 'build', ref: hurt, name: `${BUILDS[hurt.type].name} 수리`, cost: patchCost(hurt) };
-    const next = CABIN[s.cabin.stage - 1];
-    if (nearHouse && next) return { kind: 'cabin', where: 'cabin', name: `${s.cabin.stage + 1}단계 ${next.name} (${next.perk})`, cost: next.cost };
+    const r = s.cabin, next = CABIN[r.stage - 1];
+    if (nearHouse && r.stage < 2 && (r.step ?? 2) < 2) { // 무너진 집은 바닥이 남아 바로 벽부터
+      return { kind: 'raise', where: 'cabin', cost: {}, ...(r.step ? { name: '2/3 바닥 깔기', options: FLOORS } : { name: '1/3 터 다지기' }) };
+    }
+    if (nearHouse && next) {
+      return { kind: 'cabin', where: 'cabin', name: r.stage < 2 ? '3/3 벽과 지붕 올리기 (잠자기·꾸미기)' : `${r.stage + 1}단계 ${next.name} (${next.perk})`, cost: next.cost };
+    }
     return null;
   }
 
-  function repair(s) {
+  function repair(s, base) {
     if (s.over || s.popups.length || s.action) return;
-    const site = repairSite(s);
+    let site = repairSite(s);
     if (!site) return;
+    if (site.options) {
+      const floor = site.options.find(o => o.base === base);
+      if (!floor) return deny(s, '아래 단추로 바닥을 고르자: 나무 · 콘크리트');
+      site = { ...site, ...floor, name: `2/3 ${floor.label} 깔기`, options: undefined };
+    }
     if (!has(s, site.cost)) return deny(s, `필요: ${costText(site.cost)}`);
-    const time = site.kind === 'cabin' || site.kind === 'bunker' ? 2.4 : 0.8;
+    const time = site.kind === 'cabin' ? 2.4 : site.kind === 'raise' ? (site.base ? 5 : s.tools.shovel ? 4 : 7) : 0.8; // 삽이 있으면 빨리 다진다
     faceTo(s, site.ref ? itemPos(site.ref) : center(s[site.where]));
     s.action = { kind: 'work', site, left: time, total: time, tick: 0.2 };
   }
@@ -1116,27 +1208,27 @@ const RE = (() => {
       return;
     }
     pay(s, site.cost);
-    const other = s.mate && s.mate.action && s.mate.action.site;
-    if (other && other.kind === site.kind && site.kind !== 'house') s.mate.action = null;
+    for (const q of s.crew) { // 같은 일을 하던 동료는 손을 멈춘다
+      const other = q.action && q.action.site;
+      if (other && other.kind === site.kind && site.kind !== 'house') q.action = null;
+    }
     const r = s[site.where];
     emit(s, 'built', center(r));
     if (site.kind === 'house') {
       r.hp = Math.min(HOUSE_HP[r.stage], r.hp + 80);
       return;
     }
-    if (site.kind === 'bunker') {
-      r.open = true;
-      popup(s, {
-        art: 'hatch', title: '벙커 해치 개방',
-        body: '녹슨 해치가 열렸다.\n폭풍도 습격도 닿지 않고, 비도 새지 않는다.\n벽의 정수 펌프에서 깨끗한 물을 마신다.',
-      });
-      return;
+    if (site.kind === 'raise') {
+      r.step = (r.step || 0) + 1;
+      if (site.base) r.base = site.base;
+      return tell(s, site.base ? `${site.label} 완성 · 이제 벽과 지붕을 올리자` : '땅을 단단히 다졌다 · 이제 바닥을 깔자');
     }
     r.stage++;
     r.hp = HOUSE_HP[r.stage];
     tell(s, `오두막 ${r.stage}단계 · ${STAGE_NAME[r.stage]} 완성`);
     if (r.stage === 2) {
-      popup(s, { art: 'house', title: '내 집이 생겼다', body: '문 앞에서 E를 누르면 들어간다.\n임시 지붕은 비와 폭풍이 샌다.\n3단계는 빗물통, 4단계는 벽난로와 텃밭이 생긴다.' });
+      for (const q of bodies(s)) if (!q.inside && rectDist(q.player, r) < 4) Object.assign(q.player, doorOut(s, 'cabin')); // 벽 안에 갇히지 않게
+      popup(s, HOUSE_NEWS);
     } else if (r.stage === 3) {
       tell(s, '집 안 벽에 빗물통이 생겼다. 지붕도 덜 샌다');
       hiddenHatch(s);
@@ -1153,26 +1245,28 @@ const RE = (() => {
     const ground = a.tx !== undefined;
     const stale = ground ? !!groundCheck(s, a.kind, a.tx, a.ty)
       : a.kind === 'crop' ? !a.build.stock || !s.builds.includes(a.build) : a.ref && a.ref.gone;
-    if (reviving ? !(s.mate && s.mate.down > 0 && beside(s, 26)) : stale) { s.action = null; return; } // 동료가 먼저 끝냈다
-    const buddy = !reviving && s.mate && !s.mate.down && beside(s, HELP);
-    const theirs = buddy && buddy.action;
-    const both = !!theirs && (a.ref ? theirs.ref === a.ref : !!a.site && !!theirs.site && theirs.site.kind === a.site.kind);
-    a.left -= dt * (both ? 2 : buddy ? 1.5 : 1) * (weak(s) ? 0.7 : 1) * (!reviving && s.wear === 'overalls' && !broken(s, 'overalls') ? 1.35 : 1); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 두 배
+    const m = reviving ? beside(s, 26, q => q.id === a.who && q.down > 0) : null;
+    if (reviving ? !m : stale) { s.action = null; return; } // 동료가 먼저 끝냈다
+    const helpers = reviving ? [] : s.crew.filter(q => !q.down && q.inside === s.inside && dist(q.player, s.player) < HELP);
+    const same = helpers.filter(q => { const t = q.action; return t && (a.ref ? t.ref === a.ref : !!a.site && !!t.site && t.site.kind === a.site.kind); }).length;
+    const both = same > 0, job = jobOf(s);
+    a.left -= dt * (reviving ? job.revive || 1 : (1 + helpers.length * 0.5 + same * 0.5) * (job.work || 1) * (aura(s, s, 'maker') ? 1.25 : 1)
+      * (weak(s) ? 0.7 : 1) * (s.wear === 'overalls' && !broken(s, 'overalls') ? 1.35 : 1)); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 더 빠르다
     if (a.kind === 'node') a.ref.dug = Math.max(a.ref.dug || 0, Math.min(1, 1 - a.left / a.total)); // 손을 떼도 자원에 남는다
     a.tick += dt;
     if (a.tick >= 0.35) {
       a.tick = 0;
-      if (reviving) emit(s, 'heal', { x: s.mate.player.x, y: s.mate.player.y });
+      if (reviving) emit(s, 'heal', { x: m.player.x, y: m.player.y });
       else if (ground) emit(s, 'hit', { ...cell(a.tx, a.ty), mat: a.kind === 'fill' ? 'splash' : 'dirt' });
       else {
         const at = a.ref || (a.build ? itemPos(a.build) : a.site.ref ? itemPos(a.site.ref) : { x: center(s[a.site.where]).x, y: s[a.site.where].y + s[a.site.where].h - 8 });
-        emit(s, 'hit', { x: at.x, y: at.y, mat: a.ref ? a.ref.type : a.build && a.build.type === 'farm' ? 'bush' : a.build ? 'rock' : 'build', ...(POWERED[a.tool] ? { with: a.tool } : {}) });
+        emit(s, 'hit', { x: at.x, y: at.y, mat: a.ref ? a.ref.type : a.build && a.build.type === 'farm' ? 'bush' : a.build ? 'rock' : a.site.kind === 'raise' && !a.site.base ? 'dirt' : 'build', ...(POWERED[a.tool] ? { with: a.tool } : {}) });
       }
     }
     if (a.left > 0) return;
     s.action = null;
     if (s.wear === 'overalls' && (a.kind === 'node' || a.kind === 'crop')) wearDown(s, 'overalls');
-    if (reviving) standUp(s);
+    if (reviving) standUp(s, m);
     else if (ground) reshape(s, a.kind, a.tx, a.ty);
     else if (a.kind === 'node') {
       harvest(s, a.ref, both, a.tool);
@@ -1215,27 +1309,24 @@ const RE = (() => {
     if (kind === 'safe') {
       const loot = { ...[{ iron: 4 }, { ingot: 2 }, { iron: 2, stone: 4 }][(rand(s) * 3) | 0], page: 1 };
       gain(s, loot, s.player, true);
-      popup(s, { art: 'treasure', title: '보물 상자 발견', body: `녹슨 자물쇠를 비틀어 열었다.\n획득: ${listText(loot)}` });
+      popup(s, { art: 'treasure', loot, title: '보물 상자 발견', body: `녹슨 자물쇠를 비틀어 열었다.\n획득: ${listText(loot)}` });
     } else if (kind === 'trap') {
       s.hp = Math.max(1, s.hp - 15);
       gain(s, { iron: 3 }, s.player, true);
       emit(s, 'hurt');
+      emit(s, 'trapped', { x: s.player.x, y: s.player.y });
       s.bleed = 20;
       popup(s, { art: 'trap', title: '낡은 덫', body: '발밑에서 덫이 입을 다물었다!\n체력 -15 · 피가 난다 · 철 조각 3 획득' });
     } else if (kind === 'crate') {
       const loot = { cooked: 2, rope: 2, bandage: 2 };
       gain(s, loot, s.player, true);
-      popup(s, { art: 'treasure', title: '보물 상자', body: `누군가 남긴 상자다.\n획득: ${listText(loot)}` });
+      popup(s, { art: 'treasure', loot, title: '보물 상자', body: `누군가 남긴 상자다.\n획득: ${listText(loot)}` });
     } else {
       const loot = { berry: 3, ...(rand(s) < 0.6 ? { page: 1 } : {}) };
       gain(s, loot, s.player, true);
-      const unknown = !s.known.cabin ? 'cabin' : !s.known.bunker ? 'bunker' : null;
-      let hint = '“설계도 조각 세 장이면 강철 도구를 연구할 수 있다.”';
-      if (unknown) {
-        mark(s, unknown);
-        hint = (unknown === 'cabin' ? '“오두막은 아직 서 있다. 지붕부터 덮어라.”' : '“해치는 철괴와 나무를 원한다.”') + '\n화면 가장자리의 표시가 그 방향을 가리킨다.';
-      }
-      popup(s, { art: 'note', title: '희귀 씨앗과 쪽지', body: `획득: ${listText(loot)}\n\n${hint}` });
+      const hint = !s.known.cabin ? '“물과 나무가 가까운 평지에 터를 잡아라.”'
+        : !s.bunker.open ? '“폭풍이 오기 전에 벙커를 파 두어라. 삽이 있어야 한다.”' : '“설계도 조각 세 장이면 강철 도구를 연구할 수 있다.”';
+      popup(s, { art: 'note', loot, title: '희귀 씨앗과 쪽지', body: `획득: ${listText(loot)}\n\n${hint}` });
     }
   }
 
@@ -1243,10 +1334,9 @@ const RE = (() => {
     s.events++;
     const loot = { page: 2, stew: 2 };
     gain(s, loot, s.player, true);
-    if (!s.bunker.open) mark(s, 'bunker');
     popup(s, {
-      art: 'note', title: '숨겨진 지하 해치',
-      body: `마룻바닥 아래 해치가 열렸다.\n획득: ${listText(loot)}\n\n◆ 생존자의 쪽지\n“일곱째 밤에 북풍과 함께 그것들이 몰려온다. 내가 못 간 벙커를 표시해 둔다.”`,
+      art: 'note', loot, title: '마루 밑의 쪽지',
+      body: `마룻바닥 아래에서 꾸러미가 나왔다.\n획득: ${listText(loot)}\n\n◆ 생존자의 쪽지\n“일곱째 밤에 북풍과 함께 그것들이 몰려온다. 그 전에 벙커를 파 두어라.”`,
     });
   }
 
@@ -1267,6 +1357,24 @@ const RE = (() => {
     if (r.give && full(s, r.give)) return { known: true, why: '더 담을 수 없다' };
     if (!has(s, r.cost)) return { known: true, why: SALVAGE.some(k => r.cost[k] > s.inv[k]) ? '재료 부족 · 전선·기판·셀·타이어는 잔해와 보급 상자에서 나온다' : '재료 부족' };
     return { known: true, ok: true };
+  }
+
+  // 치트: 미리 해 보기. 주소에 ?cheat 를 붙인 화면만 부른다 (COMMANDS 에 없어 손님은 못 쓴다)
+  function cheat(s, what) {
+    if (what === 'stock') {
+      s.tools.bag = CAPS.length - 1;
+      for (const k in s.inv) s.inv[k] = cap(s);
+      s.power = POWER_MAX;
+    } else if (what === 'gear') {
+      for (const k in TOOLS) s.tools[k] = TOOLS[k].length - 1;
+      for (const k in s.used) s.used[k] = 0;
+      for (const [id, r] of Object.entries({ ...RECIPES, ...BUILDS })) if (r.study) s.learned[id] = 1;
+    } else if (what === 'time') { // 낮이면 해 질 때로, 밤이면 아침으로. 바로 앞에 놓아 습격·아침 일이 그대로 일어난다
+      const c = clock(s.t);
+      s.t = (c.day - 1) * CYCLE + (c.night ? CYCLE : DAY) - 0.02;
+    } else if (what === 'storm') s.t = Math.max(s.t, STORM_AT - 35);
+    else if (what === 'map') s.explored.fill(1);
+    else if (what === 'heal') for (const q of bodies(s)) Object.assign(q, { hp: maxHp(s, q), food: 100, hydration: 100, temp: 100, bleed: 0, web: 0, down: 0 }); // 동료까지: 한 사람만 쓰러져도 판이 끝난다
   }
 
   function research(s, id) {
@@ -1373,7 +1481,7 @@ const RE = (() => {
     if (s.bleed > 0 && s.inv.bandage > 0) {
       s.inv.bandage--;
       s.bleed = 0;
-      s.hp = clamp(s.hp + 6, 0, maxHp(s));
+      s.hp = clamp(s.hp + 6 * (jobOf(s).heal || 1), 0, maxHp(s));
       emit(s, 'bandage', { x: s.player.x, y: s.player.y });
       return toast(s, '붕대를 감아 피를 멈췄다');
     }
@@ -1385,8 +1493,9 @@ const RE = (() => {
     if (meal && hungry) {
       const [k, food, hp, temp] = meal;
       s.inv[k]--;
-      s.food = clamp(s.food + food);
-      s.hp = clamp(s.hp + hp, 0, maxHp(s));
+      const heal = jobOf(s).heal || 1;
+      s.food = clamp(s.food + food * heal);
+      s.hp = clamp(s.hp + hp * heal, 0, maxHp(s));
       s.temp = clamp(s.temp + temp);
       if (k === 'stew') s.hydration = clamp(s.hydration + 30);
       emit(s, 'eat');
@@ -1454,11 +1563,58 @@ const RE = (() => {
     }
   }
 
+  // ── 거점 터 ───────────────────────────────────────────
+  const HOUSE_NEWS = { art: 'house', title: '내 집이 생겼다', body: '문 앞에서 E를 누르면 들어간다.\n임시 지붕은 비와 폭풍이 샌다.\n3단계는 빗물통, 4단계는 벽난로와 텃밭이 생긴다.' };
+  const BUNKER_NEWS = { art: 'hatch', title: '벙커를 팠다', body: '폭풍도 습격도 닿지 않고, 비도 새지 않는다.\n벽의 정수 펌프에서 깨끗한 물을 마신다.' };
+  // (tx, ty) = 3칸 터의 가운데, 2칸 터의 왼쪽 위
+  const footprint = (where, tx, ty) => {
+    const n = LOT[where], off = (n - 1) >> 1;
+    return { x: (tx - off) * TILE, y: (ty - off) * TILE, w: n * TILE, h: n * TILE };
+  };
+  function lotCheck(s, where, tx, ty) {
+    const r = footprint(where, tx, ty), n = LOT[where], x0 = r.x / TILE, y0 = r.y / TILE;
+    if (dist(center(r), s.player) > 96) return '너무 멀다';
+    const other = s[where === 'cabin' ? 'bunker' : 'cabin'];
+    if (r.x < other.x + other.w + TILE && r.x + r.w > other.x - TILE && r.y < other.y + other.h + TILE && r.y + r.h > other.y - TILE) return '다른 거점과 너무 가깝다';
+    for (let y = y0; y <= y0 + n; y++) {
+      for (let x = x0; x < x0 + n; x++) { // 터와 문 앞 한 줄
+        const front = y === y0 + n, k = key(x, y);
+        if (x < 1 || y < 1 || x > MAP - 2 || y > MAP - 2) return '지도 밖이다';
+        if (!s.explored[k]) return '가 본 곳에만 짓는다';
+        if (front ? s.water[k] === WATER : s.water[k]) return '물 위에는 지을 수 없다';
+        const node = s.at.get(k), b = s.grid.get(k);
+        if (node && !node.gone && (!front || NODES[node.type].solid)) return '터를 비워야 한다. 나무·돌·덤불을 치우자';
+        if (b && (!front || BUILDS[b.type].solid)) return '지어 둔 것이 있다';
+        if (!front && (bodies(s).some(q => !q.inside && tileKey(q.player) === k) || s.mobs.some(m => tileKey(m) === k))) return '누군가 서 있는 자리다';
+      }
+    }
+    return null;
+  }
+  function settle(s, where, tx, ty) {
+    const r = s[where], first = !s.known[where], to = footprint(where, tx, ty);
+    Object.assign(r, { x: to.x, y: to.y });
+    s.known[where] = true;
+    for (let y = r.y / TILE; y < (r.y + r.h) / TILE; y++) { // 터 밑에서는 가지·조약돌이 다시 나지 않는다
+      for (let x = r.x / TILE; x < (r.x + r.w) / TILE; x++) { const node = s.at.get(key(x, y)); if (node) node.gone = -1; }
+    }
+    emit(s, 'built', center(r));
+    if (where === 'cabin' && r.stage < 2) { // 새 터: 다지기부터. 깔았던 바닥 재료는 돌려받는다
+      const floor = FLOORS.find(f => f.base === r.base);
+      if (floor) gain(s, floor.cost, s.player, true);
+      Object.assign(r, { step: 0, base: '' });
+      return tell(s, '터를 잡았다. 터 앞에서 E로 땅부터 다지자');
+    }
+    if (!first) return tell(s, where === 'cabin' ? '집을 옮겼다' : '벙커를 옮겼다');
+    r.open = true;
+    popup(s, BUNKER_NEWS);
+  }
+
   // ── 건설 ──────────────────────────────────────────────
   function placeCheck(s, type, tx, ty) {
     const d = BUILDS[type];
     if (!isKnown(s, type)) return '작업대에서 먼저 연구해야 한다';
-    if (type !== 'campfire' && !level(s, 'hammer')) return broken(s, 'hammer') ? worn(s, 'hammer') : '망치가 필요하다 (제작 C)';
+    if (type !== 'campfire' && !d.home && !level(s, 'hammer')) return broken(s, 'hammer') ? worn(s, 'hammer') : '망치가 필요하다 (제작 C)';
+    if (d.dig && !level(s, 'shovel')) return broken(s, 'shovel') ? worn(s, 'shovel') : '땅을 팔 삽이 필요하다 (제작 C)';
     if (s.inside ? !d.in : !d.out) return s.inside ? '밖에 놓는 것이다' : '집 안에 놓는 것이다';
     if (s.inside) {
       const [w, h] = roomSize(s);
@@ -1468,6 +1624,7 @@ const RE = (() => {
       if (d.solid && bodies(s).some(q => q.inside === s.inside && tileKey(q.player) === key(tx, ty))) return '내가 서 있는 자리다';
     } else {
       if (tx < 1 || ty < 1 || tx > MAP - 2 || ty > MAP - 2) return '지도 밖이다';
+      if (d.home) return lotCheck(s, d.home, tx, ty) || (has(s, buildCost(s, type)) ? null : `재료 부족: ${costText(d.cost)}`);
       const c = cell(tx, ty), k = key(tx, ty);
       if (dist(c, s.player) > 72) return '너무 멀다';
       if (d.water ? !s.water[k] : s.water[k] === WATER) return d.water ? '물 위에만 놓을 수 있다' : '물 위에는 놓을 수 없다';
@@ -1488,17 +1645,21 @@ const RE = (() => {
     if (!has(s, d.cost)) return `재료 부족: ${costText(d.cost)}`;
     return null;
   }
+  const buildCost = (s, type) => (BUILDS[type].home === 'cabin' && s.cabin.stage < 2 ? {} : BUILDS[type].cost);
 
-  function place(s, type, tx, ty) {
+  function place(s, type, tx, ty, rot = 0) { // rot 0~3 = 가구 방향
     if (s.over || s.popups.length) return false;
     const why = placeCheck(s, type, tx, ty);
     if (why) return deny(s, why);
     const d = BUILDS[type];
-    pay(s, d.cost);
-    if (type !== 'campfire') wearDown(s, 'hammer');
-    if (s.inside) s[s.inside].items.push({ type, tx, ty });
+    pay(s, buildCost(s, type));
+    if (type !== 'campfire' && !d.home) wearDown(s, 'hammer');
+    if (d.dig) wearDown(s, 'shovel');
+    if (d.home) { settle(s, d.home, tx, ty); return true; }
+    const turn = rot ? { rot } : {};
+    if (s.inside) s[s.inside].items.push({ type, tx, ty, ...turn });
     else {
-      const b = { type, tx, ty, hp: d.hp, cd: 0 };
+      const b = { type, tx, ty, hp: d.hp, cd: 0, ...turn };
       if (type === 'campfire') b.fuel = 240;
       if (type === 'generator') b.fuel = 0;
       if (d.every) Object.assign(b, { grow: 0, stock: 0, half: 0 });
@@ -1531,8 +1692,10 @@ const RE = (() => {
       if (b.type === 'flag') return deny(s, '개척 깃발은 뽑지 않는다');
       if (b.type === 'bridge' && bodies(s).some(q => !q.inside && tileKey(q.player) === key(tx, ty))) return deny(s, '밟고 선 다리는 뺄 수 없다');
       dropBuild(s, b);
-      const half = Object.fromEntries(Object.entries(BUILDS[b.type].cost).map(([k, n]) => [k, n >> 1]).filter(([, n]) => n));
-      if (Object.keys(half).length) gain(s, half, s.player, true);
+      const d = BUILDS[b.type]; // 꾸밈은 다 돌려받아 마음껏 옮긴다. 나머지는 절반
+      const back = Object.fromEntries(Object.entries(d.cost).map(([k, n]) => [k, d.cozy ? n : n >> 1]).filter(([, n]) => n));
+      if (Object.keys(back).length) gain(s, back, s.player, true);
+      s.hp = Math.min(s.hp, maxHp(s));
     }
     emit(s, 'break', cell(tx, ty));
     return true;
@@ -1588,8 +1751,8 @@ const RE = (() => {
     if (!c.night) return toast(s, '아직 잘 시간이 아니다');
     if (c.storm) return toast(s, '폭풍 소리에 잠들 수 없다');
     if (s.mobs.some(hostile) || s.raid.length) return toast(s, '밖에 무언가 있다. 물리치기 전에는 잘 수 없다');
-    if (s.mate && (s.mate.down || s.mate.inside !== s.inside)) return toast(s, '동료도 같은 곳 안에 있어야 잠들 수 있다');
-    if (s.mate) Object.assign(s.mate, { hp: maxHp(s), temp: 100, food: clamp(s.mate.food - 15), hydration: clamp(s.mate.hydration - 15), bleed: 0, action: null });
+    if (s.crew.some(q => q.down || q.inside !== s.inside)) return toast(s, '동료도 모두 같은 곳 안에 있어야 잠들 수 있다');
+    for (const q of s.crew) Object.assign(q, { hp: maxHp(s, q), temp: 100, food: clamp(q.food - 15), hydration: clamp(q.hydration - 15), bleed: 0, action: null });
     s.t = c.day * CYCLE;
     s.hp = maxHp(s);
     s.temp = 100;
@@ -1603,10 +1766,16 @@ const RE = (() => {
   }
 
   // ── 전투 ──────────────────────────────────────────────
-  const attackPower = s => { const t = usable(s); return power(t, weapon(t, s.held)); };
+  const meleeOf = s => weapon(usable(s), s.held);
+  const reachOf = s => MELEE[meleeOf(s)]?.reach || 22;
+  const attackPower = s => Math.round(power(usable(s), meleeOf(s)) * (jobOf(s).melee || 1));
 
   const hostile = m => !MOBS[m.type].wild || !!m.angry; // 사냥감은 먼저 덤비지 않는다
-  const bow = s => (s.held === 'bow' && BOW[level(s, 'bow')]) || null; // 활을 들었고 쓸 수 있으면 그 성능
+  const aimed = s => { // 손에 든 활·총과 지금 쏠 수 있는 탄. 탄이 없으면 ammo = ''
+    if (s.held === 'gun') return level(s, 'gun') ? { ...GUN, ammo: s.inv.bullet > 0 ? 'bullet' : '' } : null;
+    const d = s.held === 'bow' && BOW[level(s, 'bow')];
+    return d ? { ...d, ammo: [s.ammo, ...ARROWS].find(k => s.inv[k] > 0) || '' } : null;
+  };
 
   function hurtMob(s, m, damage) {
     m.hp -= damage;
@@ -1614,43 +1783,84 @@ const RE = (() => {
     s.mobs.splice(s.mobs.indexOf(m), 1);
     const d = MOBS[m.type];
     if (!d.wild) s.stats.kills++;
-    if (m.type !== 'ghoul' || rand(s) < 0.5) gain(s, d.drop, m);
+    const extra = d.wild && !s.world && jobOf(s).loot ? 1 : 0; // 사냥꾼은 하나 더
+    if (m.type !== 'ghoul' || rand(s) < 0.5) gain(s, Object.fromEntries(Object.entries(d.drop).map(([k, n]) => [k, n + extra])), m);
     emit(s, 'die', { x: m.x, y: m.y });
     if (m.type === 'boss') toast(s, `${d.name}를 쓰러뜨렸다!`);
   }
 
-  function attack(s, m) {
-    if (s.atkCd > 0 || s.inside) return;
-    const aim = bow(s), shot = !!aim && s.inv.arrow > 0;
-    if (aim && !shot && dist(m, s.player) >= 27) { // 가까우면 다른 무기로 친다
-      s.atkCd = 1; // 누르고 있어도 안내가 쏟아지지 않게
-      return deny(s, '화살이 없다. 제작(C)의 재료·음식에서 만든다');
+  // 한 대. 협공·뒤치기·연계는 다른 사람이 있어야 터진다
+  function smite(s, m, base, { used = '', ammo = '', crit = false } = {}) {
+    const w = (!ammo && MELEE[used]) || {}, d = dist(m, s.player) || 1, heavy = m.type === 'golem' || m.type === 'boss';
+    const team = !!s.crew.length && !!m.struck && m.struck.by !== s.id && s.t - m.struck.at < 1.5; // 동료와 번갈아 치면 협공
+    const prey = s.crew.find(q => q.id === m.aim); // 적이 동료를 노리는 사이 그 반대쪽에서 치면 뒤치기
+    const back = !!prey && (s.player.x - m.x) * (prey.player.x - m.x) + (s.player.y - m.y) * (prey.player.y - m.y) < 0;
+    const theirs = f => !!m[f] && m[f].by !== s.id; // 동료가 걸어 둔 상태
+    const combo = used === 'mace' && theirs('burn') ? 'blast' : !ammo && BLADES.includes(used) && theirs('daze') ? 'execute' : ammo === 'farrow' && theirs('venom') ? 'cloud' : '';
+    const damage = Math.round(base * (crit ? 2 : 1) * (team ? 1.5 : 1) * (back ? w.back || 1.5 : 1) * (combo === 'execute' ? 2 : 1));
+    m.struck = { by: s.id, at: s.t };
+    let push = (ammo ? (heavy ? 6 : 30) : heavy ? 20 : 80) * (crit ? 1.8 : 1);
+    m.stun = (heavy ? 0.08 : 0.35) * (crit ? 1.6 : 1) * (ammo ? 0.5 : 1);
+    if (w.stun) { // 철퇴: 오래 기절시키고 조금만 민다
+      m.stun = heavy ? w.stun / 3 : w.stun;
+      m.daze = { by: s.id, t: m.stun + 0.8 };
+      push = heavy ? 6 : 24;
     }
-    s.atkCd = shot ? aim.every : 0.38;
-    s.swing = 0.3;
-    s.shooting = shot; // 화면이 활 자세를 그릴지
-    faceTo(s, m);
-    s.combo = s.comboT > 0 ? s.combo + 1 : 1;
-    s.comboT = COMBO_WINDOW;
-    const team = !!s.mate && !!m.struck && m.struck.by !== s.turn && s.t - m.struck.at < 1.5; // 동료와 번갈아 치면 협공
-    m.struck = { by: s.turn, at: s.t };
-    const crit = s.combo % 3 === 0, damage = Math.round((shot ? aim.dmg : attackPower(s)) * (crit ? 2 : 1) * (team ? 1.5 : 1)); // 이어 맞히면 세 번째가 치명타
-    const d = dist(m, s.player) || 1, heavy = m.type === 'golem' || m.type === 'boss';
-    const push = (shot ? (heavy ? 6 : 30) : heavy ? 20 : 80) * (crit ? 1.8 : 1);
-    m.stun = (heavy ? 0.08 : 0.35) * (crit ? 1.6 : 1) * (shot ? 0.5 : 1);
     m.kx = ((m.x - s.player.x) / d) * push;
     m.ky = ((m.y - s.player.y) / d) * push;
+    if (ammo === 'farrow') m.burn = { by: s.id, t: 3 };
+    if (ammo === 'parrow') m.venom = { by: s.id, t: 8 };
     if (m.type === 'boar') m.angry = true;
     if (m.type === 'deer') m.scared = 4;
-    const used = shot ? 'bow' : weapon(usable(s), s.held);
-    if (shot) {
-      s.inv.arrow--;
-      s.shots.push({ x: s.player.x, y: s.player.y, z: 30, tx: m.x, ty: m.y - 4, t: 0.15, arrow: 1 });
-      emit(s, 'arrow', { x: s.player.x, y: s.player.y });
+    emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, back, combo, id: m.id, blade: used === 'sword' ? s.tools.sword : 0,
+      sound: used === 'spear' ? 'stab' : used === 'mace' ? 'smash' : BLADES.includes(used) ? 'slash' : 'mob', ...(POWERED[used] ? { with: used } : {}) });
+    if (combo === 'blast') { // 불타는 적을 철퇴로: 둘레까지 터진다
+      m.burn = null;
+      emit(s, 'boom', { x: m.x, y: m.y });
+      for (const o of s.mobs.filter(o => o !== m && hostile(o) && dist(o, m) < 40)) hurtMob(s, o, 14);
+    } else if (combo === 'cloud') { // 독 든 적에게 불: 독이 둘레로 퍼진다
+      emit(s, 'cloud', { x: m.x, y: m.y });
+      for (const o of s.mobs.filter(o => hostile(o) && dist(o, m) < 48)) {
+        o.venom = { by: s.id, t: 8 };
+        if (o !== m) hurtMob(s, o, 6);
+      }
     }
-    emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, id: m.id, blade: used === 'sword' ? s.tools.sword : 0, ...(POWERED[used] ? { with: used } : {}) });
-    hurtMob(s, m, damage);
-    if (['sword', 'bow', 'axe', 'pick', 'hammer', 'saw', 'drill'].includes(used)) wearDown(s, used);
+    hurtMob(s, m, damage + (combo === 'blast' ? 14 : 0));
+  }
+
+  // 칼끝 너머 함께 맞는가: 장검은 앞쪽 반원, 창은 겨눈 줄에 선 것
+  const swept = (p, m, o, w) => {
+    const ax = m.x - p.x, ay = m.y - p.y, bx = o.x - p.x, by = o.y - p.y, far = Math.hypot(bx, by);
+    if (ax * bx + ay * by <= 0) return false;
+    return w.sweep ? far < w.reach + 4 : far < w.pierce && Math.abs(ax * by - ay * bx) / (Math.hypot(ax, ay) || 1) < 9;
+  };
+
+  function attack(s, m) {
+    if (s.atkCd > 0 || s.inside) return;
+    const aim = aimed(s), shot = !!aim?.ammo;
+    if (aim && !shot && dist(m, s.player) >= 27) { // 가까우면 다른 무기로 친다
+      s.atkCd = 1; // 누르고 있어도 안내가 쏟아지지 않게
+      return deny(s, `${s.held === 'gun' ? '총알이' : '화살이'} 없다. 제작(C)의 재료·음식에서 만든다`);
+    }
+    const used = shot ? s.held : meleeOf(s), w = (!shot && MELEE[used]) || {}, hits = w.hits || 1;
+    s.atkCd = shot ? aim.every : w.every || 0.38;
+    s.swing = 0.3;
+    s.shooting = shot; // 화면이 겨누는 자세를 그릴지
+    faceTo(s, m);
+    const every = aura(s, s, 'hunter') ? 2 : 3, before = s.comboT > 0 ? s.combo : 0;
+    s.combo = before + hits;
+    s.comboT = COMBO_WINDOW;
+    const crit = Math.floor(s.combo / every) > Math.floor(before / every); // 이어 맞히면 치명타
+    const base = shot ? aim.dmg * (jobOf(s).ranged || 1) : attackPower(s);
+    const also = w.sweep || w.pierce ? s.mobs.filter(o => o !== m && hostile(o) && swept(s.player, m, o, w)) : [];
+    if (shot) {
+      s.inv[aim.ammo]--;
+      s.shots.push({ x: s.player.x, y: s.player.y, z: 30, tx: m.x, ty: m.y - 4, t: 0.15, arrow: aim.ammo === 'bullet' ? 0 : 1, kind: aim.ammo });
+      emit(s, aim.ammo === 'bullet' ? 'gunshot' : 'arrow', { x: s.player.x, y: s.player.y });
+    }
+    for (let i = 0; i < hits && s.mobs.includes(m); i++) smite(s, m, base, { used, ammo: shot ? aim.ammo : '', crit: crit && i === hits - 1 });
+    for (const o of also) if (s.mobs.includes(o)) smite(s, o, Math.ceil(base * 0.7), { used });
+    if (WEARS_OUT.includes(used)) wearDown(s, used);
     if (POWERED[used]) spendPower(s, 1);
   }
 
@@ -1664,7 +1874,7 @@ const RE = (() => {
 
   function damageHouse(s, amount) {
     const r = s.cabin;
-    r.hp -= amount * diffOf(s).harm;
+    r.hp -= amount * diffOf(s).harm * (r.base === 'concrete' ? 0.75 : 1);
     emit(s, 'bash', { x: r.x + r.w / 2, y: r.y + r.h - 6 });
     if (s.t - (s.alarmAt || -99) > 12) {
       s.alarmAt = s.t;
@@ -1672,10 +1882,11 @@ const RE = (() => {
     }
     if (r.hp > 0) return;
     r.stage--;
+    if (r.stage < 2) r.step = 2; // 바닥은 남는다
     r.hp = HOUSE_HP[r.stage] * 0.5;
     emit(s, 'break', center(r));
     toast(s, `집이 부서졌다. ${STAGE_NAME[r.stage]} 상태로 돌아갔다`);
-    if (r.stage < 2) for (const who of [0, 1]) as(s, who, () => { if (s.inside === 'cabin') leave(s); });
+    if (r.stage < 2) for (const who of bodies(s).map(q => q.id)) as(s, who, () => { if (s.inside === 'cabin') leave(s); });
   }
 
   function addMob(s, type, x, y, week = 0) {
@@ -1713,10 +1924,11 @@ const RE = (() => {
   }
 
   function strike(s, q, dmg, bleed = true) { // 적이나 화살이 사람을 맞힌다
-    const who = q === s ? s.turn : 1 - s.turn;
+    const who = q.id;
     if (q.safe > 0) { emit(s, 'miss', { who, x: q.player.x, y: q.player.y }); return false; }
     const armored = q.wear === 'armor' && !broken(s, 'armor');
-    q.hp = clamp(q.hp - dmg * diffOf(s).harm * (armored ? 0.65 : 1), 0, maxHp(s));
+    const harm = (jobOf(q).harm || 1) * (aura(s, q, 'guard') ? 0.8 : 1);
+    q.hp = clamp(q.hp - dmg * diffOf(s).harm * harm * (armored ? 0.65 : 1), 0, maxHp(s, q));
     q.fishing = null;
     emit(s, 'hurt', { who });
     if (armored) wearDown(s, 'armor');
@@ -1753,7 +1965,7 @@ const RE = (() => {
       const q = bodies(s).find(p => !p.inside && !p.down && Math.hypot(p.player.x - a.x, p.player.y - a.y) < 8);
       if (q && strike(s, q, a.dmg, !a.web) && a.web) {
         q.web = a.web;
-        emit(s, 'toast', { text: '거미줄에 걸렸다! 잠시 느려진다', who: q === s ? s.turn : 1 - s.turn });
+        emit(s, 'toast', { text: '거미줄에 걸렸다! 잠시 느려진다', who: q.id });
       }
       if (q || a.t <= 0 || screens(s, a.x, a.y)) s.arrows.splice(s.arrows.indexOf(a), 1);
     }
@@ -1762,7 +1974,7 @@ const RE = (() => {
   // 목표 쪽으로 한 걸음. 막으면 옆으로 돈다. smash 면 건축물 앞에서 멈추고 무엇이 막았는지 돌려준다
   function advance(s, m, goal, dt, speed, smash) {
     const d = MOBS[m.type], dx = goal.x - m.x, dy = goal.y - m.y, len = Math.hypot(dx, dy) || 1;
-    const ux = dx / len, uy = dy / len, step = speed * dt, reach = d.r * 0.6;
+    const ux = dx / len, uy = dy / len, step = speed * (m.venom ? 0.6 : 1) * dt, reach = d.r * 0.6;
     if (d.fly) { m.x = clamp(m.x + ux * step, 8, SIZE - 8); m.y = clamp(m.y + uy * step, 8, SIZE - 8); return null; }
     const hit = blocked(s, m.x + ux * (step + reach), m.y + uy * (step + reach), 'mob');
     if (!hit) { m.x += ux * step; m.y += uy * step; return null; }
@@ -1832,6 +2044,11 @@ const RE = (() => {
       const d = MOBS[m.type];
       m.cd -= dt;
       m.walk += dt;
+      for (const f of ['burn', 'venom', 'daze']) if (m[f] && (m[f].t -= dt) <= 0) m[f] = null; // null 은 손님에게도 전해진다
+      if (m.burn || m.venom) {
+        hurtMob(s, m, ((m.burn ? 4 : 0) + (m.venom ? 2 : 0)) * dt);
+        if (!s.mobs.includes(m)) continue;
+      }
       if (m.stun > 0) {
         m.stun -= dt;
         if (d.fly || !blocked(s, m.x + m.kx * dt, m.y + m.ky * dt, 'mob')) { m.x += m.kx * dt; m.y += m.ky * dt; }
@@ -1840,6 +2057,7 @@ const RE = (() => {
       let q = null, near = Infinity;
       for (const o of open) { const gap = dist(m, o.player); if (gap < near) { near = gap; q = o; } }
       if (d.wild) { roam(s, m, dt, q, near); continue; }
+      m.aim = q ? q.id : null; // 누구를 노리는지: 뒤치기 판정에 쓴다
       if (d.boom) { creep(s, m, dt, open, house); continue; }
       if (d.shoot && q && near < d.shoot.range && clearShot(s, m, q.player)) {
         m.flip = q.player.x < m.x;
@@ -1923,7 +2141,7 @@ const RE = (() => {
     if (b && (b.type === 'road' || b.type === 'bridge')) return b.type === 'road' ? ROAD : 1;
     return s.water[k] === FORD && !b ? 0.625 : s.soil[k] ? 1 : BIOMES[s.biome[k]].pace;
   };
-  const pace = (s, speed) => (weak(s) ? 0.75 : 1) * (s.web > 0 ? 0.5 : 1) * speed * footing(s);
+  const pace = (s, speed) => (weak(s) ? 0.75 : 1) * (s.web > 0 ? 0.5 : 1) * (jobOf(s).speed || 1) * speed * footing(s);
   const facing = (dx, dy) => (Math.abs(dx) >= Math.abs(dy) * 0.8 ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
   const boost = s => { // 탈것: 밖에서만, 전기로 가는 것은 배터리가 있을 때만
     const r = RIDES[s.ride];
@@ -1932,6 +2150,33 @@ const RE = (() => {
   function glide(s, dx, dy) { // 빨라도 벽을 건너뛰지 않게 잘게 나눠 옮긴다
     const n = Math.ceil(Math.hypot(dx, dy) / 5) || 1;
     for (let i = 0; i < n; i++) slide(s, dx / n, dy / n);
+  }
+
+  // 선분 a→b 가 네모 안을 지나는가
+  function crosses(a, b, x0, y0, x1, y1) {
+    let t0 = 0, t1 = 1;
+    for (const [from, d, lo, hi] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1]]) {
+      if (!d) { if (from <= lo || from >= hi) return false; continue; }
+      const [near, far] = [(lo - from) / d, (hi - from) / d].sort((i, j) => i - j);
+      t0 = Math.max(t0, near);
+      t1 = Math.min(t1, far);
+    }
+    return t0 < t1;
+  }
+  // 다음에 향할 곳: 곧장 갈 수 있으면 목적지, 거점이 막으면 돌아가는 길의 모서리
+  function waypoint(s, p, g) {
+    for (const r of [s.cabin, s.bunker]) {
+      if (r === s.cabin && r.stage < 2) continue;
+      const wall = [r.x - 5, r.y - 1, r.x + r.w + 5, r.y + r.h + 3];
+      const hit = (a, b) => crosses(a, b, ...wall);
+      if (!hit(p, g)) continue;
+      const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => ({ x: r.x - 7 + i * (r.w + 14), y: r.y - 3 + j * (r.h + 8) }));
+      const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const onward = c => (!hit(c, g) ? gap(c, g) : Math.min(...corners.map(d => (d !== c && !hit(c, d) && !hit(d, g) ? gap(c, d) + gap(d, g) : 1e9))));
+      const open = corners.filter(c => gap(p, c) > 3 && !hit(p, c));
+      if (open.length) return open.reduce((best, c) => (gap(p, c) + onward(c) < gap(p, best) + onward(best) ? c : best));
+    }
+    return g;
   }
 
   function walk(s, dt, move) {
@@ -1947,7 +2192,10 @@ const RE = (() => {
       if (g.target ? inReach(s, g.target) : Math.hypot(g.x - p.x, g.y - p.y) < 3) {
         s.goal = null;
         if (g.target) interact(s, g.target);
-      } else { dx = g.x - p.x; dy = g.y - p.y; }
+      } else {
+        const to = s.inside ? g : waypoint(s, p, g);
+        dx = to.x - p.x; dy = to.y - p.y;
+      }
     }
     const len = Math.hypot(dx, dy);
     if (!len) { p.walk = 0; return; }
@@ -1987,10 +2235,10 @@ const RE = (() => {
     if (dressed('raincoat') && c.storm) cold *= 0.75;
     let heat = 0;
     if (litFire(s)) heat = c.storm && shelter === 1 ? 1.6 : 5; // 폭풍 속 노천 불은 약해진다
-    if (home) heat = station(s, 'fire') ? 6 : s.inside === 'bunker' ? 2 : [0, 0, 1.5, 3, 3][s.cabin.stage];
+    if (home) heat = station(s, 'fire') ? 6 : s.inside === 'bunker' ? 2 : [0, 0, 1.5, 3, 3][s.cabin.stage] + (s.cabin.base === 'wood' ? 0.5 : 0);
     if (nearHouse && s.cabin.stage === 4) heat = 5;
     if (!c.night && !c.rain) heat = Math.max(heat, 0.8);
-    if (s.mate && !s.mate.down && beside(s, HUDDLE)) heat += 2.5; // 붙어 있으면 서로의 온기
+    if (beside(s, HUDDLE, standing)) heat += 2.5; // 붙어 있으면 서로의 온기
     s.temp = clamp(s.temp + (heat - cold * shelter) * dt);
     s.food = clamp(s.food - 0.2 * diffOf(s).need * dt);
     const dry = s.hydration;
@@ -2008,6 +2256,7 @@ const RE = (() => {
     }
     const soaked = c.storm && s.inside === 'cabin' && shelter > 0.3; // 폭풍이 새는 집에서는 낫지 않는다
     if (s.temp > 50 && s.food > 40 && s.hydration > 30 && !s.bleed && !soaked && zone !== VOLCANO) hp += home ? 1.2 : 0.4;
+    if (aura(s, s, 'medic')) hp += 0.6;
     s.hp = clamp(s.hp + hp * dt, 0, max);
   }
 
@@ -2019,7 +2268,7 @@ const RE = (() => {
   }
 
   const raidPlan = (s, day) => { // 오늘 밤에 올 적 { 종류: 수 }
-    const k = (1 + (((day - 1) / WIN_DAY) | 0) * 0.5) * (s.mate ? 1.5 : 1) * diffOf(s).raid;
+    const k = (1 + (((day - 1) / WIN_DAY) | 0) * 0.5) * (1 + 0.5 * s.crew.length) * diffOf(s).raid;
     return Object.fromEntries(Object.entries(RAIDS[(day - 1) % WIN_DAY]).map(([t, n]) => [t, Math.round(n * k)]));
   };
   const newFoes = day => (day > WIN_DAY ? [] : Object.keys(RAIDS[day - 1]).filter(t => MOBS[t].tip && !RAIDS.slice(0, day - 1).some(r => r[t])));
@@ -2059,7 +2308,7 @@ const RE = (() => {
   function finish(s, win) {
     if (s.over) return;
     const ending = !win ? '불씨가 꺼졌다' : s.inside === 'bunker' ? '폭풍 완벽 방어' : s.cabin.stage === 4 ? '강화 거점 생존' : '간신히 살아남다';
-    s.over = { win, ending, stage: s.cabin.stage, bunker: s.bunker.open, events: s.events, time: s.t, day: clock(s.t).day, kills: s.stats.kills, fish: s.stats.fish, comfort: comfort(s) };
+    s.over = { win, ending, stage: s.known.cabin ? s.cabin.stage : 0, bunker: s.bunker.open, events: s.events, time: s.t, day: clock(s.t).day, kills: s.stats.kills, fish: s.stats.fish, comfort: comfort(s) };
     for (const q of bodies(s)) q.action = q.goal = q.fishing = null;
     s.popups = [];
     emit(s, win ? 'win' : 'lose');
@@ -2102,19 +2351,19 @@ const RE = (() => {
     const c = s.crate;
     if (!c || c.fall > 0) return;
     s.crate = null;
-    const together = !!s.mate && !s.mate.down && !s.mate.inside && dist(s.mate.player, c) < 48;
+    const helpers = s.crew.filter(q => !q.down && !q.inside && dist(q.player, c) < 48).length, times = 1 + Math.min(2, helpers);
     const loot = {
       iron: 2 + ((rand(s) * 3) | 0), rope: 1 + ((rand(s) * 2) | 0), bandage: 1, wire: 2, cell: 2, board: 1, tire: 1,
       ...(rand(s) < 0.5 ? { cooked: 2 } : { stew: 1 }),
       ...(rand(s) < 0.35 ? { page: 1 } : {}),
       ...(clock(s.t).day >= 4 && rand(s) < 0.5 ? { ingot: 2 } : {}),
     };
-    if (together) for (const k in loot) loot[k] *= 2;
+    for (const k in loot) loot[k] *= times;
     s.stats.crates = (s.stats.crates || 0) + 1; // 이전 저장에는 없는 값
     emit(s, 'open', { x: c.x, y: c.y });
     gain(s, loot, s.player, true);
-    const how = together ? '둘이 함께 뚜껑을 열어 두 배를 건졌다.' : s.mate ? '낙하산에 실린 상자를 열었다.\n동료가 곁에 있었다면 두 배였다.' : '낙하산에 실린 상자를 열었다.';
-    popup(s, { art: 'treasure', title: '하늘에서 온 보물 상자', body: `${how}\n획득: ${listText(loot)}` });
+    const how = times > 1 ? `${helpers + 1}명이 함께 뚜껑을 열어 ${times}배를 건졌다.` : s.crew.length ? '낙하산에 실린 상자를 열었다.\n동료가 곁에 있었다면 두 배였다.' : '낙하산에 실린 상자를 열었다.';
+    popup(s, { art: 'treasure', loot, title: '하늘에서 온 보물 상자', body: `${how}\n획득: ${listText(loot)}` });
   }
 
   // ── 목표 안내 ─────────────────────────────────────────
@@ -2123,8 +2372,8 @@ const RE = (() => {
     ['제작(C)에서 돌도끼 만들기', s => s.tools.axe],
     ['풀과 밧줄로 천 가방 만들어 담는 양 늘리기', s => s.tools.bag],
     ['돌곡괭이 만들기', s => s.tools.pick],
-    ['안개 속의 낡은 오두막 찾기', s => s.known.cabin],
-    ['오두막에 임시 지붕 올리기', s => s.cabin.stage >= 2],
+    ['모닥불 피우기 (건설 B)', s => s.builds.some(b => b.type === 'campfire')],
+    ['마음에 드는 터를 골라 집 짓기 (건설 B)', s => s.known.cabin],
     ['망치를 만들고 작업대 세우기 (건설 B)', s => s.tools.hammer && s.builds.some(b => b.type === 'bench')],
     ['울타리를 6칸 둘러 밤 습격에 대비하기', s => s.stats.fences >= 6],
     ['다른 땅에 개척 깃발 꽂기 (건설 B)', s => s.builds.some(b => b.type === 'flag')],
@@ -2132,13 +2381,38 @@ const RE = (() => {
     ['작업대에서 낚싯대를 연구해 물고기 잡기', s => s.stats.fish > 0],
     ['화로를 짓고 철괴 만들기', s => s.stats.ingots > 0],
     ['철도끼를 만들어 고목 베기', s => s.stats.hardwood > 0],
-    ['집 안을 꾸며 아늑함 8 이상 만들기', s => comfort(s) >= 8],
-    ['벙커 해치 열기', s => s.bunker.open],
+    ['집 안과 마당을 꾸며 아늑함 8 이상 만들기', s => comfort(s) >= 8],
+    ['삽을 만들고 벙커 파기 (건설 B)', s => s.bunker.open],
     ['7일째 밤의 폭풍과 대습격 버티기', s => s.won],
     ['부품을 모아 전기톱 만들기', s => s.tools.saw],
     ['AI 채집 로봇을 놓아 자동으로 모으기', s => s.builds.some(b => b.type === 'robot')],
   ];
   const goalText = s => (GOALS[s.step] ? GOALS[s.step][0] : '자유롭게 짓고 살아남기');
+
+  function burn(s, dt, c) {
+    const before = clock(s.t - dt);
+    if (c.night && !before.night && !lightOf(s)) toast(s, '어두워진다. 손 횃불을 만들어 T로 켜자');
+    if (!s.light) return;
+    if (!c.dark && before.dark > 0 && !s.inside) { s.light = 0; return toast(s, '날이 밝아 불을 껐다'); }
+    if (s.tools.flash && s.power > 0) return spendPower(s, FLASH_DRAIN * dt);
+    if (s.burn <= 0) {
+      if (!(s.inv.htorch > 0)) { s.light = 0; return toast(s, '불이 꺼졌다. 손 횃불이 더 필요하다'); }
+      s.inv.htorch--;
+      s.burn = TORCH_TIME;
+    }
+    s.burn = Math.max(0, s.burn - dt * (c.rain || c.storm ? 1.6 : 1));
+  }
+  function toggleLight(s) {
+    if (s.light) { s.light = 0; return; }
+    if (!clock(s.t).dark && !s.inside) return deny(s, '아직 밝다. 해가 지면 켜자');
+    if (!(s.tools.flash && s.power > 0) && !(s.burn > 0)) {
+      if (!(s.inv.htorch > 0)) return deny(s, '손 횃불이 없다 (제작 C: 목재 1 · 풀 2)');
+      s.inv.htorch--;
+      s.burn = TORCH_TIME;
+    }
+    s.light = 1;
+    emit(s, 'light', { x: s.player.x, y: s.player.y });
+  }
 
   function tick(s, dt, move, c) { // 한 사람의 몫
     s.atkCd -= dt;
@@ -2157,29 +2431,30 @@ const RE = (() => {
     work(s, dt);
     fishingTick(s, dt);
     survive(s, dt, c);
+    burn(s, dt, c);
     if (!s.inside) {
-      reveal(s, s.player.x, s.player.y, vision(c));
-      findSites(s);
+      reveal(s, s.player.x, s.player.y, vision(c, lightOf(s)));
     }
   }
 
-  function collapse(s) { // 혼자면 끝, 둘이면 쓰러졌다가 동료가 일으킨다
-    if (!s.mate) {
+  function collapse(s) { // 혼자면 끝, 여럿이면 쓰러졌다가 동료가 일으킨다
+    if (!s.crew.length) {
       if (s.hp <= 0) finish(s, false);
       return;
     }
-    for (const who of [0, 1]) as(s, who, () => {
+    for (const who of bodies(s).map(q => q.id)) as(s, who, () => {
       if (s.hp > 0 || s.down) return;
       Object.assign(s, { hp: 0, down: DOWN, action: null, goal: null, fishing: null, dash: null });
       s.player.walk = 0;
       emit(s, 'down', { x: s.player.x, y: s.player.y });
       emit(s, 'toast', { text: '쓰러졌다. 동료를 기다리자' });
-      emit(s, 'toast', { text: '동료가 쓰러졌다! 곁에서 행동(E)으로 살리자', who: 1 - who });
+      for (const q of s.crew) emit(s, 'toast', { text: `${nameOf(s)}${josa(nameOf(s))} 쓰러졌다! 곁에서 행동(E)으로 살리자`, who: q.id });
     });
-    if (s.down < 0 || s.mate.down < 0 || (s.down && s.mate.down)) finish(s, false);
+    const all = bodies(s); // 살릴 때를 놓쳤거나 모두 쓰러지면 끝
+    if (all.some(q => q.down < 0) || all.every(q => q.down)) finish(s, false);
   }
 
-  function update(s, dt, move = { x: 0, y: 0 }, mateMove = { x: 0, y: 0 }) {
+  function update(s, dt, move = { x: 0, y: 0 }, more = []) { // more = 손님 걸음 (1명이면 하나, 여럿이면 번호순 목록)
     if (s.over || s.popups.length || s.paused) return;
     s.world = true;
     const was = clock(s.t);
@@ -2193,7 +2468,7 @@ const RE = (() => {
       toast(s, `곧 해가 진다. 오늘 밤: ${Object.entries(raidPlan(s, c.day)).map(([t, n]) => `${MOBS[t].name} ${n}`).join(' · ')}`);
     }
     if (!c.night && (s.wildT -= dt) <= 0) {
-      s.wildT = 12;
+      s.wildT = WILD_EVERY;
       stock(s);
     }
     if (s.raid.length && (s.raidTimer -= dt) <= 0) {
@@ -2206,7 +2481,8 @@ const RE = (() => {
       dropSupply(s);
     }
     if (s.crate && s.crate.fall > 0 && (s.crate.fall -= dt) <= 0) emit(s, 'thud', { x: s.crate.x, y: s.crate.y });
-    [move, mateMove].forEach((m, who) => as(s, who, () => tick(s, dt, m, c)));
+    const moves = [move, ...[].concat(more)];
+    for (const who of bodies(s).map(q => q.id)) as(s, who, () => tick(s, dt, moves[who] || { x: 0, y: 0 }, c));
     prowl(s, dt);
     volley(s, dt);
     defenses(s, dt);
@@ -2215,7 +2491,7 @@ const RE = (() => {
     cure(s);
     charge(s, dt, c);
     robots(s, dt);
-    for (const b of s.builds) if (b.type === 'torch' || BUILDS[b.type].gun) { const p = itemPos(b); if (!b.lit) { reveal(s, p.x, p.y, 56); b.lit = 1; } }
+    for (const b of s.builds) if (b.type === 'torch' || b.type === 'streetlamp' || BUILDS[b.type].gun) { const p = itemPos(b); if (!b.lit) { reveal(s, p.x, p.y, 56); b.lit = 1; } }
     if (s.ping && (s.ping.t -= dt) <= 0) s.ping = null;
     while (GOALS[s.step] && GOALS[s.step][1](s)) {
       s.step++;
@@ -2241,7 +2517,7 @@ const RE = (() => {
     const { kind, where, ref, tx, ty } = tg;
     if (kind === 'node') return { kind, i: s.nodes.indexOf(ref) };
     if (kind === 'mob') return { kind, id: ref.id };
-    if (kind === 'bed' || kind === 'station' || kind === 'fuel' || kind === 'crop') return s.inside ? { kind, i: s[s.inside].items.indexOf(ref) } : { kind, tx: ref.tx, ty: ref.ty };
+    if (kind === 'bed' || kind === 'station' || kind === 'fuel' || kind === 'crop' || kind === 'well') return s.inside ? { kind, i: s[s.inside].items.indexOf(ref) } : { kind, tx: ref.tx, ty: ref.ty };
     return { kind, where, tx, ty };
   }
   function unpack(s, d) {
@@ -2250,9 +2526,9 @@ const RE = (() => {
     if (kind === 'exit') return s.inside ? { kind } : null;
     if (kind === 'revive') return { kind };
     if (kind === 'tap' || kind === 'hearth') return s.inside ? { kind } : null;
-    if (kind === 'bed' || kind === 'station' || kind === 'fuel' || kind === 'crop') {
+    if (kind === 'bed' || kind === 'station' || kind === 'fuel' || kind === 'crop' || kind === 'well') {
       const ref = s.inside ? at(s[s.inside].items, d.i) : s.grid.get(key(whole(tx), whole(ty)));
-      const fits = ref && (kind === 'bed' ? ref.type === 'bed' : kind === 'fuel' ? Object.hasOwn(FUEL, ref.type) : kind === 'crop' ? ref.stock > 0 : true);
+      const fits = ref && (kind === 'bed' ? ref.type === 'bed' : kind === 'fuel' ? Object.hasOwn(FUEL, ref.type) : kind === 'crop' ? ref.stock > 0 : kind === 'well' ? ref.type === 'well' : true);
       return fits ? { kind, ref } : null;
     }
     if (s.inside) return null;
@@ -2266,6 +2542,7 @@ const RE = (() => {
 
   const COMMANDS = {
     act: s => interact(s),
+    light: s => toggleLight(s),
     hold: s => { // 행동 버튼을 누르고 있을 때: 되풀이해도 되는 일만 (문을 들락거리지 않게)
       const tg = nearby(s);
       if (tg && ['node', 'mob', 'site', 'revive', 'crop', 'till', 'dig', 'fill'].includes(tg.kind)) interact(s, tg);
@@ -2279,10 +2556,16 @@ const RE = (() => {
     },
     dodge: (s, move) => dodge(s, vec(move)),
     eat: s => eat(s),
-    repair: s => repair(s),
+    repair: (s, base) => repair(s, String(base)),
     craft: (s, id) => Object.hasOwn(RECIPES, id) && craft(s, id),
     research: (s, id) => (Object.hasOwn(RECIPES, id) || Object.hasOwn(BUILDS, id)) && research(s, id),
-    place: (s, type, tx, ty) => Object.hasOwn(BUILDS, type) && place(s, type, whole(tx), whole(ty)),
+    place: (s, type, tx, ty, rot) => Object.hasOwn(BUILDS, type) && place(s, type, whole(tx), whole(ty), rot & 3),
+    ammo: s => { // 다음 화살 종류 (가진 것 가운데)
+      const i = ARROWS.indexOf(s.ammo), next = [1, 2, 3].map(n => ARROWS[(i + n) % 3]).find(k => s.inv[k] > 0);
+      if (!next) return false;
+      s.ammo = next;
+      return true;
+    },
     remove: (s, tx, ty) => removeAt(s, whole(tx), whole(ty)),
     expand: s => expand(s),
     restyle: (s, what) => (what === 'floor' || what === 'wallc') && restyle(s, what),
@@ -2318,9 +2601,9 @@ const RE = (() => {
     },
     keep: s => keepGoing(s),
     chat: (s, text) => { // 둘이 할 때의 한 줄 말. 보낸 글은 믿지 않고 다듬는다
-      if (!s.mate || typeof text !== 'string') return false;
+      if (!s.crew.length || typeof text !== 'string') return false;
       const line = text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, CHAT_MAX);
-      if (line) emit(s, 'chat', { text: line, by: s.turn, who: null, where: null });
+      if (line) emit(s, 'chat', { text: line, by: s.id, name: nameOf(s), who: null, where: null });
       return !!line;
     },
   };
@@ -2339,10 +2622,10 @@ const RE = (() => {
   const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'sod', 'diff'];
   // 캐다 만 자원 [번호, 캔 비율]
   const dugs = s => s.nodes.flatMap((n, i) => (n.dug && !n.gone ? [[i, Math.round(n.dug * 100) / 100]] : []));
-  const snapshot = s => ({
-    ...pick(s, SHARED), me: person(s, s.mate), mate: person(s, s),
+  const snapshot = (s, id = 1) => ({ // id 번 손님에게 보낼 것
+    ...pick(s, SHARED), me: person(s, bodies(s).find(q => q.id === id) || s), crew: bodies(s).filter(q => q.id !== id).map(q => person(s, q)),
     cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
-    builds: s.builds.map(b => ({ type: b.type, tx: b.tx, ty: b.ty, hp: Math.ceil(b.hp), ...('fuel' in b ? { fuel: Math.ceil(b.fuel) } : {}), ...('stock' in b ? { stock: b.stock, half: b.half } : {}), ...(b.bot ? { bot: { x: Math.round(b.bot.x), y: Math.round(b.bot.y), state: b.bot.state } } : {}) })),
+    builds: s.builds.map(b => ({ type: b.type, tx: b.tx, ty: b.ty, hp: Math.ceil(b.hp), ...('fuel' in b ? { fuel: Math.ceil(b.fuel) } : {}), ...('stock' in b ? { stock: b.stock, half: b.half } : {}), ...(b.rot ? { rot: b.rot } : {}), ...(b.bot ? { bot: { x: Math.round(b.bot.x), y: Math.round(b.bot.y), state: b.bot.state } } : {}) })),
     mobs: s.mobs, extra: s.extra,
     gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.sign(n.gone)]] : [])),
     dug: dugs(s),
@@ -2386,9 +2669,9 @@ const RE = (() => {
       });
     }
     if (d.me) overlay(s, s, d.me);
-    if (d.mate) {
-      s.mate = s.mate || { player: {} };
-      overlay(s, s.mate, d.mate);
+    if (d.crew) {
+      const old = new Map(s.crew.map(q => [q.id, q]));
+      s.crew = d.crew.map(p => { const q = old.get(p.id) || { player: {} }; overlay(s, q, p); return q; });
     }
   }
   function follow(s, dt, move) { // 매 프레임: 받은 위치로 부드럽게, 내 걸음은 바로
@@ -2396,8 +2679,8 @@ const RE = (() => {
     const ease = o => { o.x += (o.hx - o.x) * k; o.y += (o.hy - o.y) * k; };
     s.mobs.forEach(ease);
     for (const a of s.arrows) { a.x += a.vx * dt; a.y += a.vy * dt; } // 다음 소식이 올 때까지 날아간다
-    if (!s.paused) for (const q of [s, s.mate]) if (q?.action?.left > 0) q.action.left -= dt; // 일하는 동작도 끊기지 않게
-    if (s.mate) { ease(s.mate.player); s.mate.player.walk = s.mate.player.hw; s.mate.face = s.mate.player.hf; }
+    if (!s.paused) for (const q of bodies(s)) if (q.action?.left > 0) q.action.left -= dt; // 일하는 동작도 끊기지 않게
+    for (const q of s.crew) { ease(q.player); q.player.walk = q.player.hw; q.face = q.player.hf; }
     if (p.hx === undefined) return;
     const moving = !s.down && !s.over && !s.paused && !s.popups.length && (move.x || move.y || s.dash);
     if (moving) {
@@ -2417,8 +2700,8 @@ const RE = (() => {
 
   // ── 저장 ──────────────────────────────────────────────
   const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
-    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'ride', 'sod', 'diff'];
-  const HOME = ['stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open'];
+    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'ride', 'sod', 'diff', 'light', 'burn', 'job', 'ammo'];
+  const HOME = ['x', 'y', 'stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open', 'step', 'base'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
 
   function save(s) {
@@ -2443,6 +2726,12 @@ const RE = (() => {
     if (!Array.isArray(s.drops)) s.drops = [];
     Object.assign(s.cabin, d.cabin);
     Object.assign(s.bunker, d.bunker);
+    if (d.cabin && d.cabin.x === undefined) { // 터를 고를 수 없던 때의 저장: 지은 것은 원래 자리에, 안 지은 것은 내가 고른다
+      for (const [where, built] of [['cabin', s.cabin.stage > 1], ['bunker', !!s.bunker.open]]) {
+        if (built) Object.assign(s[where], s.lot[where]);
+        s.known[where] = built;
+      }
+    }
     for (const e of s.extra) addNode(s, e.type, e.tx, e.ty);
     for (const [i, gone] of d.gone) if (s.nodes[i]) s.nodes[i].gone = gone;
     for (const [i, v] of d.dug || []) if (s.nodes[i]) s.nodes[i].dug = v;
@@ -2459,10 +2748,10 @@ const RE = (() => {
     TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
     ITEMS, DESC, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
-    clock, vision, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
+    clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
-    comfort, maxHp, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,
-    join, part, command, pack, snapshot, apply, follow,
+    comfort, maxHp, LOT, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,
+    join, part, command, pack, snapshot, apply, follow, JOBS, MELEE, ARROWS, nameOf, aimed,
   };
 })();
 if (typeof module !== 'undefined') module.exports = RE;

@@ -1,7 +1,11 @@
 'use strict';
 // 입력, 게임 루프, 자동 저장, 함께하기
 // save4 = 넓은 지도. 예전(작은 지도) 기록은 지우지 않고 그대로 둔다
-const SAVE_KEY = 'ruin-ember-save4', LOOK_KEY = 'ruin-ember-look', LEVEL_KEY = 'ruin-ember-level';
+const cheatKey = new URLSearchParams(location.search).get('cheat');
+const CHEAT = cheatKey !== null; // ?cheat 화면은 저장 칸이 따로다. 치트 버튼은 열쇠가 맞을 때만 나온다
+const CHEAT_PRINT = 'ea4e14ef11c956894fa2a1f8048b192e3a976e0f719fe0f3b4b8434f68a2eef0';
+let cheating = false;
+const SAVE_KEY = 'ruin-ember-save4' + (CHEAT ? '-cheat' : ''), LOOK_KEY = 'ruin-ember-look', LEVEL_KEY = 'ruin-ember-level';
 const store = { // 저장이 막힌 환경(시크릿 창 등)에서도 게임은 돌아간다
   get() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } },
   set(v) { try { localStorage.setItem(SAVE_KEY, v); } catch { /* 저장 없이 진행 */ } },
@@ -14,12 +18,12 @@ const slot = { // 직접 저장하는 3칸: { at: 저장한 때, data: 게임 }
 const SLOTS = [1, 2, 3];
 let s = RE.create();
 let playing = false;
+let god = false; // 치트: 무적
 let held = false; // 모바일 행동 버튼을 누르고 있는가
 let ended = false, saveIn = 5;
 const keys = new Set();
 const stick = { x: 0, y: 0 };
 const byId = id => document.getElementById(id);
-const DIRS = ['동', '남동', '남', '남서', '서', '북서', '북', '북동'];
 const MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
 function release() {
@@ -47,6 +51,16 @@ function setLook(i) {
   for (const b of document.querySelectorAll('[data-sex]')) b.setAttribute('aria-pressed', Number(b.dataset.sex) === ((look / 3) | 0));
 }
 
+// 고른 직업. 옷(모습)과 달리 시작할 때 정한다
+const JOB_KEY = 'ruin-ember-job';
+let job = 'guard';
+function setJob(id) {
+  job = Object.hasOwn(RE.JOBS, id) ? id : 'guard';
+  try { localStorage.setItem(JOB_KEY, job); } catch { /* 저장 없이 진행 */ }
+  for (const b of document.querySelectorAll('[data-job]')) b.setAttribute('aria-pressed', b.dataset.job === job);
+  for (const p of document.querySelectorAll('.jobDesc')) p.textContent = `${RE.JOBS[job].desc} · ${RE.JOBS[job].aura}`;
+}
+
 // 고른 난이도 (0 쉬움 · 1 보통 · 2 어려움). 새 게임과 이어하기에 적용한다
 let level = 1;
 function setLevel(i) {
@@ -68,6 +82,8 @@ function show(game) {
 function begin(game, message) {
   SFX.unlock();
   game.outfit = look;
+  game.job = job;
+  game.hp = Math.min(game.hp, RE.maxHp(game));
   game.diff = level;
   show(game);
   note(message);
@@ -78,7 +94,7 @@ function slotRow(i) {
   try { d = JSON.parse(kept.data); } catch { /* 빈 칸이거나 깨진 기록 */ }
   if (!d || d.v !== 4) return { title: '비어 있음', sub: '아직 저장한 것이 없다', used: false };
   const when = new Date(kept.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return { title: `${RE.clock(d.t).day}일째`, sub: `집 ${RE.STAGE_NAME[d.cabin.stage]} · ${when} 저장`, used: true };
+  return { title: `${RE.clock(d.t).day}일째`, sub: `집 ${RE.STAGE_NAME[d.cabin.stage > 1 || d.known.cabin ? d.cabin.stage : 0]} · ${when} 저장`, used: true };
 }
 function saveSlots() {
   if (!playing || s.me || s.over) return;
@@ -107,11 +123,11 @@ function loadSlots() {
   });
 }
 function openChat() {
-  if (!playing || !s.mate || s.popups.length || UI.panel || UI.asking) return;
+  if (!playing || !s.crew.length || s.popups.length || UI.panel || UI.asking) return;
   release();
   UI.chatOpen(true);
 }
-function setPause(on) { // 둘이면 둘 다 멈춘다
+function setPause(on) { // 함께할 때는 모두 멈춘다
   if (!playing || s.over || (on && s.popups.length)) return;
   release();
   cmd('pause', on);
@@ -119,8 +135,9 @@ function setPause(on) { // 둘이면 둘 다 멈춘다
 function fresh() {
   store.drop();
   const game = RE.create();
-  const dir = DIRS[((Math.round(game.angle / (Math.PI / 4)) % 8) + 8) % 8];
-  begin(game, `${dir}쪽 안개 너머에 오두막이 있다고 한다`);
+  game.job = job;
+  game.hp = RE.maxHp(game);
+  begin(game, '물과 나무를 보고 터를 골라 집을 짓자 · 건설(B)');
   View.banner('1일째', '일곱째 밤까지 살아남아라');
   saveNow();
 }
@@ -139,8 +156,16 @@ function input() {
 }
 
 function buildAt({ tx, ty }) {
-  if (UI.mode.remove) cmd('remove', tx, ty);
-  else cmd('place', UI.mode.type, tx, ty);
+  if (UI.mode.remove) return cmd('remove', tx, ty);
+  const lot = RE.BUILDS[UI.mode.type].home && !RE.placeCheck(s, UI.mode.type, tx, ty);
+  cmd('place', UI.mode.type, tx, ty, UI.mode.rot);
+  if (lot) { UI.mode.type = 'campfire'; UI.setBuild(false); } // 다시 열었을 때 잘못 눌러 거점을 또 옮기지 않게
+}
+const FIGHTERS = [...Object.keys(RE.MELEE), 'bow', 'gun'];
+function nextWeapon() { // Z: 가진 무기를 차례로 (맨 처음은 자동)
+  const own = ['', ...RE.HAND.filter(k => FIGHTERS.includes(k) && s.tools[k])];
+  const next = own[(own.indexOf(s.held) + 1) % own.length];
+  if (next !== s.held) cmd('equip', next);
 }
 const doIt = () => { if (UI.mode.build) buildAt(View.aim(s)); else cmd('act'); };
 const roll = () => cmd('dodge', input());
@@ -150,11 +175,11 @@ const coopStatus = text => { byId('coopStatus').textContent = text; };
 const NO_LIB = '접속 도구를 받지 못했습니다. 인터넷 연결을 확인해 주세요';
 function openCoop() {
   const hosting = Net.role === 'host', inRoom = hosting || !!s.me; // 손님은 코드만 보고, 방을 닫지는 못한다
-  for (const id of ['coopWho', 'hostBtn', 'joinRow']) byId(id).hidden = inRoom;
+  for (const id of ['coopWho', 'coopJob', 'hostBtn', 'joinRow']) byId(id).hidden = inRoom;
   for (const id of ['coopCode', 'copyBtn']) byId(id).hidden = !inRoom;
   byId('stopBtn').hidden = !hosting;
   byId('coopCode').textContent = Net.code;
-  coopStatus(inRoom ? (Net.linked ? '친구와 함께 하는 중입니다' : '친구를 기다리는 중입니다') : '');
+  coopStatus(inRoom ? (s.crew.length ? `${s.crew.length + 1}명이 함께 하는 중입니다 (최대 4명)` : '친구를 기다리는 중입니다') : '');
   release();
   byId('coop').hidden = false;
 }
@@ -165,6 +190,7 @@ async function hostRoom() {
     await Net.host({
       room: code => {
         if (!playing) resume();
+        else if (!s.me) s.job = job;
         openCoop();
         note(`방 코드 ${code} · 친구에게 알려 주세요`);
       },
@@ -173,8 +199,12 @@ async function hostRoom() {
         note('친구가 들어왔다');
         SFX.play('ping');
       },
-      left: () => { RE.part(s); note('동료와 연결이 끊겼습니다. 같은 코드로 다시 들어올 수 있어요'); },
-      command: (name, args) => RE.command(s, 1, name, ...args),
+      left: id => {
+        const gone = s.crew.find(q => q.id === id);
+        RE.part(s, id);
+        note(`${gone ? RE.nameOf(gone) : ''} 동료의 연결이 끊겼습니다. 같은 코드로 다시 들어올 수 있어요`.trim());
+      },
+      command: (id, name, args) => RE.command(s, id, name, ...args),
       lost: why => { RE.part(s); note(why); coopStatus(why); },
     });
   } catch { coopStatus(NO_LIB); }
@@ -186,7 +216,7 @@ async function joinRoom() {
   saveNow(); // 내 거점은 그대로 남겨 둔다
   coopStatus('접속 중…');
   try {
-    await Net.join(room, look, {
+    await Net.join(room, look, job, {
       world: state => { show(state); note('함께하는 방에 들어왔다'); },
       lost: (why, wasPlaying) => {
         if (!wasPlaying) return coopStatus(why);
@@ -230,7 +260,7 @@ addEventListener('keydown', e => {
   }
   if (s.paused) { // 멈춘 동안에는 다시 시작과 채팅만
     if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) setPause(false);
-    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.mate && e.target.tagName !== 'BUTTON') openChat();
+    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.crew.length && e.target.tagName !== 'BUTTON') openChat();
     else return;
     e.preventDefault();
     return;
@@ -251,9 +281,12 @@ addEventListener('keydown', e => {
     if (!e.repeat && s.tools[k]) cmd('equip', s.held === k ? '' : k);
   }
   else if (e.code === 'KeyF') cmd('eat');
-  else if (e.code === 'KeyR') cmd('repair');
+  else if (e.code === 'KeyT') { if (!e.repeat) cmd('light'); }
+  else if (e.code === 'KeyR') { if (UI.mode.build) UI.rotate(); else cmd('repair'); }
+  else if (e.code === 'KeyZ') { if (!e.repeat) nextWeapon(); }
+  else if (e.code === 'KeyG') { if (!e.repeat) cmd('ammo'); }
   else if (e.code === 'KeyQ') cmd('ping');
-  else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.mate) openChat();
+  else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.crew.length) openChat();
   else if (UI.mode.build && e.code === 'KeyX') UI.mode.remove = !UI.mode.remove;
   else if (UI.mode.build && e.code === 'Escape') UI.setBuild(false);
   else if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) setPause(true);
@@ -273,8 +306,8 @@ function pick(x, y) {
   const sx = (x - y) * 2, sy = x + y;
   const hit = (wx, wy, half, up, down = 14) => Math.abs(sx - (wx - wy) * 2) < half && sy > wx + wy - up && sy < wx + wy + down;
   const onTile = (i, half, up) => hit(i.tx * T + 8, i.ty * T + 8, half, up, 16);
-  const m = s.mate;
-  if (m && m.down && m.inside === s.inside && hit(m.player.x, m.player.y, 36, 36)) return { kind: 'revive' };
+  const m = s.crew.find(q => q.down && q.inside === s.inside && hit(q.player.x, q.player.y, 36, 36));
+  if (m) return { kind: 'revive', at: m.player };
   if (s.inside) {
     const item = s[s.inside].items.find(i => ['bed', 'bench', 'furnace', 'stove'].includes(i.type) && onTile(i, 32, 48));
     if (item) return { kind: item.type === 'bed' ? 'bed' : 'station', ref: item };
@@ -288,14 +321,8 @@ function pick(x, y) {
   if (drop && drop.fall <= 0 && hit(drop.x, drop.y, 32, 46)) return { kind: 'crate', ref: drop };
   const mob = s.mobs.find(q => hit(q.x, q.y, ART.mobs[q.type].shadow + 6, ART.mobs[q.type].top));
   if (mob) return { kind: 'mob', ref: mob };
-  for (const where of ['cabin', 'bunker']) {
-    if (!s.known[where]) continue;
-    const r = s[where], cx = (r.x + r.w / 2 - r.y - r.h / 2) * 2, cy = r.x + r.w / 2 + r.y + r.h / 2, dx = Math.abs(sx - cx);
-    const on = where === 'cabin' ? dx < 96 && sy < cy + 48 - dx / 2 && sy > cy - 130 + dx / 2 : dx / 76 + Math.abs(sy - cy) / 40 < 1;
-    if (on) return { kind: RE.canEnter(s, where) ? 'enter' : 'site', where };
-  }
-  const post = s.builds.find(b => ['bench', 'furnace', 'campfire'].includes(b.type) && onTile(b, 28, 44));
-  if (post) return { kind: post.type === 'campfire' && post.fuel < 60 && s.inv.wood >= 2 ? 'fuel' : 'station', ref: post };
+  const post = s.builds.find(b => ['bench', 'furnace', 'campfire', 'well'].includes(b.type) && onTile(b, 28, 44));
+  if (post) return { kind: post.type === 'well' ? 'well' : post.type === 'campfire' && post.fuel < 60 && s.inv.wood >= 2 ? 'fuel' : 'station', ref: post };
   const explored = (px, py) => s.explored[((py / T) | 0) * RE.MAP + ((px / T) | 0)];
   // 키 큰 나무는 잎까지 눌린다. 겹치면 앞(아래)쪽 물체를 고른다.
   const size = { oldtree: [44, 134], tree: [32, 112], rock: [26, 40], ore: [26, 40], bush: [24, 34], debris: [30, 34], reed: [18, 52] };
@@ -303,6 +330,12 @@ function pick(x, y) {
     .filter(n => !n.gone && hit(n.x, n.y, ...(size[n.type] || [20, 22]), 12) && explored(n.x, n.y))
     .sort((a, b) => b.x + b.y - a.x - a.y)[0];
   if (node) return { kind: 'node', ref: node };
+  for (const where of ['cabin', 'bunker']) {
+    if (!s.known[where]) continue;
+    const r = s[where], cx = (r.x + r.w / 2 - r.y - r.h / 2) * 2, cy = r.x + r.w / 2 + r.y + r.h / 2, dx = Math.abs(sx - cx);
+    const on = where === 'cabin' && s.cabin.stage >= 2 ? dx < 96 && sy < cy + 48 - dx / 2 && sy > cy - 130 + dx / 2 : dx / 76 + Math.abs(sy - cy) / 40 < 1;
+    if (on) return { kind: RE.canEnter(s, where) ? 'enter' : 'site', where };
+  }
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
   if (s.water[ty * RE.MAP + tx] && s.held === 'shovel' && s.hydration >= 35 && !RE.groundCheck(s, 'fill', tx, ty) && explored(x, y)) return { kind: 'fill', tx, ty };
   const close = Math.hypot(tx * T + 8 - s.player.x, ty * T + 8 - s.player.y) < 28;
@@ -326,7 +359,7 @@ function spot(tg) {
     case 'site': return { x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 };
     case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return cell(tg.tx, tg.ty);
     case 'tap': case 'hearth': return { x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 };
-    case 'revive': return s.mate.player;
+    case 'revive': return tg.at;
     default: return tg.ref.tx === undefined ? tg.ref : cell(tg.ref.tx, tg.ref.ty);
   }
 }
@@ -393,7 +426,7 @@ canvas.addEventListener('pointermove', e => {
     const { tx, ty } = View.aim(s), id = `${tx},${ty}`;
     if (id === painted || RE.placeCheck(s, UI.mode.type, tx, ty)) continue; // 놓을 수 없는 칸은 조용히 지나간다
     painted = id;
-    cmd('place', UI.mode.type, tx, ty);
+    cmd('place', UI.mode.type, tx, ty, UI.mode.rot);
   }
   if (e.pointerType !== 'mouse') View.point(null);
 });
@@ -442,7 +475,25 @@ onTap('craftBtn', () => UI.open('craft'));
 onTap('buildBtn', () => UI.setBuild(true));
 onTap('bagBtn', () => UI.open('bag'));
 onTap('eat', () => cmd('eat'));
-onTap('repair', () => cmd('repair'));
+onTap('lightBtn', () => cmd('light'));
+document.addEventListener('click', e => { if (e.target.closest?.('button')) SFX.play('click'); });
+byId('cheat').hidden = true;
+if (cheatKey) crypto.subtle?.digest('SHA-256', new TextEncoder().encode(cheatKey)).then(h => {
+  cheating = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === CHEAT_PRINT;
+  byId('cheat').hidden = !cheating;
+});
+onTap('cheatBtn', () => { byId('cheatList').hidden = !byId('cheatList').hidden; });
+for (const b of byId('cheatList').children) {
+  b.addEventListener('click', () => {
+    if (!cheating) return;
+    if (s.me || guest()) return note('남의 방에서는 치트를 쓸 수 없다');
+    if (b.dataset.cheat === 'god') { god = !god; b.setAttribute('aria-pressed', god); }
+    else RE.cheat(s, b.dataset.cheat);
+    b.blur();
+  });
+}
+onTap('repair', () => cmd('repair', byId('repair').dataset.base));
+onTap('repair2', () => cmd('repair', byId('repair2').dataset.base));
 onTap('ping', () => cmd('ping'));
 onTap('restart', () => (s.me ? leaveRoom() : fresh()));
 onTap('keep', () => { cmd('keep'); release(); saveNow(); }); // 끝 화면은 s.over 가 풀리면 닫힌다
@@ -482,6 +533,16 @@ const saved = RE.load(store.get());
   let kept = 0;
   try { kept = Number(localStorage.getItem(LOOK_KEY)) || 0; } catch { /* 처음 값 */ }
   setLook(saved ? saved.outfit : kept);
+}
+{ // 저장된 직업 > 지난번에 고른 직업
+  const marks = { guard: 'long1', hunter: 'bow1', medic: 'bandage', maker: 'hammer1' };
+  for (const box of document.querySelectorAll('.jobs')) {
+    box.innerHTML = Object.entries(RE.JOBS).map(([id, j]) => `<button type="button" class="secondary" data-job="${id}" aria-pressed="false"><span class="ico" aria-hidden="true" style="background-image:url(${ART[marks[id]].toDataURL()})"></span>${j.name}</button>`).join('');
+  }
+  for (const b of document.querySelectorAll('[data-job]')) b.addEventListener('click', () => setJob(b.dataset.job));
+  let kept = '';
+  try { kept = localStorage.getItem(JOB_KEY); } catch { /* 처음 값 */ }
+  setJob(saved?.job || kept);
 }
 { // 저장된 거점의 난이도 > 지난번에 고른 난이도
   let kept = null;
@@ -530,10 +591,12 @@ function step(now) {
     const move = input();
     Net.steer(move, held && !UI.panel, dt);
     RE.follow(s, dt, move);
-  } else if (playing && !guest() && (Net.linked || (!UI.panel && !UI.asking && byId('coop').hidden))) { // 둘이면 창을 열어도 시간은 간다
+  } else if (playing && !guest() && (Net.linked || (!UI.panel && !UI.asking && byId('coop').hidden))) { // 함께할 때는 창을 열어도 시간은 간다
     if (held && !UI.panel) cmd('hold');
-    if (Net.input.held) RE.command(s, 1, 'hold');
-    if (!View.frozen()) RE.update(s, dt, input(), Net.input); // 치명타 순간 멈칫
+    const others = Net.inputs;
+    others.forEach((m, i) => { if (m.held) RE.command(s, i + 1, 'hold'); });
+    if (!View.frozen()) RE.update(s, dt, input(), others); // 치명타 순간 멈칫
+    if (god && !s.over) RE.cheat(s, 'heal');
     if ((saveIn -= dt) <= 0) { saveIn = 5; saveNow(); }
   }
   if (playing) {
@@ -553,7 +616,7 @@ function frame(now) {
   requestAnimationFrame(frame); // 먼저 예약한다: 오류 한 번으로 화면이 영영 멈추지 않게
   framed = performance.now();
   const dt = step(now);
-  document.body.classList.toggle('coop', playing && !!s.mate);
+  document.body.classList.toggle('coop', playing && !!s.crew.length);
   byId('room').hidden = !Net.code;
   const room = `방 ${Net.code}`;
   if (byId('room').textContent !== room) byId('room').textContent = room;

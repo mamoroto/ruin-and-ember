@@ -2,8 +2,29 @@
 // 아이콘 48×48 (화면에서는 절반 안팎으로 줄여 쓴다) 와 발견 카드 96×96. 세상 그림과 같은 테두리·음영
 (() => {
   const { C, OUT, P, oval, poly, cel, line, strap, dot, sprite } = HD;
-  const icon = draw => sprite(48, 48, 0, 0, draw).img;
-  const card = draw => sprite(96, 96, 0, 0, draw).img;
+  // 칸을 넘게 그린 그림은 안으로 밀고(크면 줄여) 그린다. 가장자리에서 잘리지 않게
+  const fitted = (size, draw) => {
+    const m = size / 2, d = sprite(size * 2, size * 2, 0, 0, g => { g.translate(m, m); draw(g); }).img.getContext('2d').getImageData(0, 0, size * 2, size * 2).data;
+    let x0 = size * 2, y0 = x0, x1 = 0, y1 = 0;
+    for (let i = 3; i < d.length; i += 4) {
+      if (!d[i]) continue;
+      const x = ((i >> 2) % (size * 2)) - m, y = (((i >> 2) / (size * 2)) | 0) - m;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
+    }
+    const k = Math.min(1, (size - 2) / (x1 - x0), (size - 2) / (y1 - y0));
+    const shift = (lo, hi) => {
+      const a = m + (lo - m) * k, b = m + (hi - m) * k;
+      return a < 1 ? 1 - a : b > size - 1 ? size - 1 - b : 0;
+    };
+    return sprite(size, size, 0, 0, g => {
+      g.translate(m + shift(x0, x1), m + shift(y0, y1));
+      g.scale(k, k);
+      g.translate(-m, -m);
+      draw(g);
+    }).img;
+  };
+  const icon = draw => fitted(48, draw);
+  const card = draw => fitted(96, draw);
   const body = (g, path, c, d = 4) => cel(g, path, c, d, 2.8);
   const glint = (g, x, y, rx = 2.6, ry = rx) => { g.fillStyle = '#ffffff'; g.fill(oval(x, y, rx, ry, -0.7)); };
 
@@ -11,8 +32,8 @@
   const haft = (g, ...pts) => strap(g, C.wood[0], 4.6, ...pts);
   const axe = c => icon(g => {
     haft(g, [8, 42], [31, 17]);
-    body(g, P('M24 9 Q34 3 42 5 Q48 16 40 27 Q37 21 30 19 L22 17 Z'), c);
-    line(g, c[2], 2, [40, 8], [43, 16]);
+    body(g, P('M26 9 L33 15 Q40 15 46 17 Q50 31 34 39 Q35 28 28 23 L21 18 Z'), c);
+    line(g, c[2], 2.4, [44, 20], [45, 27], [41, 33], [37, 35]);
   });
   const pick = c => icon(g => {
     haft(g, [9, 42], [30, 19]);
@@ -42,12 +63,76 @@
     line(g, '#f6f1df', 1.6, [9, 9], [39, 39]);
     strap(g, C.leather[0], 6, [31, 13], [35, 17]);
   });
-  const arrows = icon(g => {
+  // tip = 살촉 색, extra = 살촉마다 덧그리는 것
+  const arrowsWith = (tip, extra) => icon(g => {
     for (const [dx, dy] of [[-6, -4], [0, 0], [6, 4]]) {
       strap(g, C.plank[0], 2.2, [11 + dx, 37 + dy], [32 + dx, 16 + dy]);
-      body(g, poly([[29 + dx, 14 + dy], [39 + dx, 9 + dy], [34 + dx, 19 + dy]]), C.metal, 1.5);
+      body(g, poly([[29 + dx, 14 + dy], [39 + dx, 9 + dy], [34 + dx, 19 + dy]]), tip, 1.5);
       line(g, C.red[0], 2.4, [8 + dx, 34 + dy], [13 + dx, 35 + dy], [14 + dx, 40 + dy]);
+      if (extra) extra(g, 36 + dx, 12 + dy);
     }
+  });
+  const arrows = arrowsWith(C.metal);
+  const fireArrows = arrowsWith(C.fire, (g, x, y) => {
+    body(g, P(`M${x} ${y - 9} Q${x + 7} ${y - 2} ${x + 2} ${y + 2} Q${x - 4} ${y} ${x - 2} ${y - 4} Q${x + 1} ${y - 4} ${x} ${y - 9} Z`), C.fire, 1);
+  });
+  const VENOM = ['#7cbc3e', '#4a7f24', '#b4e66e'];
+  const poisonArrows = arrowsWith(VENOM, (g, x, y) => body(g, P(`M${x + 4} ${y + 1} Q${x + 8} ${y + 7} ${x + 4} ${y + 9} Q${x} ${y + 7} ${x + 4} ${y + 1} Z`), VENOM, 1));
+  const bullets = icon(g => {
+    for (const x of [8, 20, 32]) {
+      body(g, poly([[x, 22], [x + 9, 22], [x + 9, 42], [x, 42]]), C.gold, 3);
+      body(g, P(`M${x + 1} 22 Q${x + 1} 9 ${x + 4.5} 6 Q${x + 8} 9 ${x + 8} 22 Z`), C.metal, 2);
+      line(g, C.gold[1], 1.6, [x, 37], [x + 9, 37]);
+    }
+  });
+  // 무기: 손잡이가 왼쪽 아래(10, 38)에 오고 날이 오른쪽 위를 향한다 (손에 든 그림이 이 자리를 쥔다)
+  const dagger = c => icon(g => {
+    body(g, poly([[18, 26], [31, 13], [38, 10], [35, 17], [22, 30]]), c, 2.4);
+    line(g, c[1], 1.6, [22, 26], [33, 15]);
+    haft(g, [10, 38], [18, 30]);
+    strap(g, C.leather[0], 3.4, [14, 23], [25, 34]);
+  });
+  const twin = c => icon(g => {
+    for (const m of [false, true]) {
+      g.save();
+      if (m) { g.translate(48, 0); g.scale(-1, 1); }
+      body(g, poly([[17, 27], [36, 8], [43, 5], [40, 12], [21, 31]]), c, 2.6);
+      line(g, c[1], 1.6, [22, 26], [37, 11]);
+      haft(g, [8, 40], [17, 31]);
+      strap(g, C.gold[0], 3, [14, 24], [24, 34]);
+      g.restore();
+    }
+  });
+  const long = c => icon(g => {
+    body(g, poly([[15, 25], [39, 3], [47, 1], [45, 9], [23, 33]]), c, 4);
+    line(g, c[1], 2, [21, 27], [41, 7]);
+    haft(g, [5, 43], [17, 31]);
+    strap(g, C.gold[0], 4, [10, 20], [28, 38]);
+    body(g, oval(5, 43, 3.6), C.gold, 1.6);
+  });
+  const lance = c => icon(g => {
+    haft(g, [4, 44], [34, 14]);
+    body(g, poly([[30, 11], [46, 2], [37, 18], [33, 14]]), c, 2.6);
+    strap(g, C.red[0], 2.6, [30, 18], [34, 26]);
+    strap(g, C.red[0], 2.6, [30, 18], [24, 20]);
+  });
+  const mace = c => icon(g => {
+    haft(g, [8, 42], [28, 22]);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, at = (r, t) => [33 + Math.cos(a + t) * r, 17 + Math.sin(a + t) * r];
+      body(g, poly([at(9, -0.3), at(15, 0), at(9, 0.3)]), c, 1);
+    }
+    body(g, oval(33, 17, 10), c, 4);
+    glint(g, 29, 13, 2.6, 2);
+    strap(g, C.leather[0], 5, [9, 41], [15, 35]);
+  });
+  const gun = icon(g => {
+    body(g, P('M3 40 L14 26 L22 30 L19 35 Q13 38 11 46 Z'), C.wood, 3);
+    body(g, poly([[13, 27], [24, 18], [29, 23], [20, 32]]), C.metal, 2);
+    strap(g, C.charcoal[0], 4.2, [24, 20], [45, 4]);
+    strap(g, C.wood[0], 3.4, [26, 22], [34, 16]);
+    body(g, poly([[20, 30], [25, 27], [29, 36], [24, 38]]), C.charcoal, 2);
+    line(g, C.gold[0], 2, [18, 31], [22, 35]);
   });
   const hammer = icon(g => {
     haft(g, [10, 42], [28, 21]);
@@ -270,6 +355,19 @@
 
   const icons = {
     ...parts,
+    htorch: icon(g => {
+      strap(g, C.wood[0], 6, [14, 43], [27, 24]);
+      body(g, poly([[20, 24], [29, 17], [35, 24], [26, 31]]), C.canvas, 2);
+      body(g, P('M28 3 Q42 14 37 23 Q33 29 27 25 Q20 19 26 13 Q27 16 30 16 Q33 11 28 3 Z'), C.fire, 3);
+      cel(g, oval(30, 21, 3.4, 4.4), [C.fire[2]], 0, 0);
+    }),
+    flash1: icon(g => {
+      body(g, poly([[7, 33], [24, 16], [32, 24], [15, 41]]), C.charcoal, 3);
+      body(g, poly([[22, 14], [30, 6], [42, 18], [34, 26]]), C.metal, 3);
+      cel(g, poly([[31, 7], [41, 17], [38, 20], [28, 10]]), ['#fff6c8'], 0, 1.4);
+      cel(g, oval(19, 30, 2.6), C.red, 1, 1.2);
+      for (const [a, b] of [[[40, 8], [45, 4]], [[43, 14], [47, 13]], [[34, 5], [35, 1]]]) line(g, '#ffe27a', 2.4, a, b);
+    }),
     hoe1: hoe, shovel1: spade, shovel2: digger, bag1: sack, bag3: rucksack, coat1: parka, armor1: vest, raincoat1: cape, overalls1: bibs,
     dirt: icon(g => {
       mound(g, ['#a06a40', '#6e4526', '#c2915c']);
@@ -340,7 +438,11 @@
     }),
     axe1: axe(METALS[1]), axe2: axe(METALS[2]), axe3: axe(METALS[3]),
     pick1: pick(METALS[1]), pick2: pick(METALS[2]), pick3: pick(METALS[3]),
-    sword1: spear, sword2: sword(METALS[2]), sword3: sword(METALS[3]),
+    sword1: sword(METALS[1]), sword2: sword(METALS[2]), sword3: sword(METALS[3]),
+    dagger1: dagger(METALS[2]), dagger2: dagger(METALS[3]), twin1: twin(METALS[2]), twin2: twin(METALS[3]),
+    long1: long(METALS[2]), long2: long(METALS[3]), spear1: spear, spear2: lance(METALS[2]),
+    mace1: mace(METALS[1]), mace2: mace(METALS[3]), gun1: gun,
+    farrow: fireArrows, parrow: poisonArrows, bullet: bullets,
     hammer1: hammer,
     bow1: bow(C.plank[0]), bow2: bow(C.steel[0]), arrow: arrows,
     rod1: rod(C.plank[0], C.deep[0]),
@@ -422,36 +524,55 @@
     }),
   };
 
-  // 벌린 보물 상자
+  // 벌린 보물 상자: 금화 더미·보석·진주, 반짝임
+  const star = (g, x, y, r) => cel(g, P(`M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r} Z`), ['#fff6c8'], 0, 1.2);
   const treasure = card(g => {
-    body(g, P('M12 42 Q12 10 48 10 Q84 10 84 42 Z'), C.wood, 9);
-    cel(g, P('M20 42 Q20 19 48 19 Q76 19 76 42 Z'), [C.coal[0]], 0, 2.6);
-    for (const [x, y, r] of [[28, 42, 10], [44, 36, 12], [62, 41, 11], [52, 44, 10], [36, 45, 9]]) body(g, oval(x, y, r, r * 0.7), C.gold, 3);
-    body(g, poly([[36, 30], [42, 24], [48, 30], [42, 37]]), C.red, 3);
-    body(g, oval(62, 31, 6), C.glass, 3);
-    body(g, poly([[10, 44], [86, 44], [82, 84], [14, 84]]), C.wood, 9);
-    for (const y of [57, 71]) line(g, C.wood[1], 2.4, [13, y], [83, y]);
-    strap(g, C.gold[0], 5, [11, 46], [85, 46]);
-    strap(g, C.gold[0], 5, [15, 81], [81, 81]);
-    for (const x of [27, 69]) strap(g, C.gold[0], 6, [x, 47], [x, 80]);
-    body(g, poly([[39, 46], [57, 46], [57, 66], [48, 70], [39, 66]]), C.gold, 4);
-    cel(g, oval(48, 55, 3.4), [OUT], 0, 0);
-    cel(g, poly([[46, 56], [50, 56], [51, 63], [45, 63]]), [OUT], 0, 0);
-    for (const [x, y] of [[14, 14], [84, 20], [70, 5]]) for (const [a, b] of [[[x, y - 6], [x, y + 6]], [[x - 6, y], [x + 6, y]]]) line(g, '#fff3b0', 2.6, a, b);
-  });
-  // 벌린 쇠덫: 위아래 턱의 톱니가 마주 보고 가운데 발판
-  const trap = card(g => {
-    strap(g, C.metal[0], 3.4, [76, 66], [86, 74], [82, 84], [90, 90]);
-    for (const [w, c] of [[13, OUT], [8, C.metal[2]]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(oval(46, 46, 36, 32)); }
-    line(g, C.metal[2], 2, [16, 30], [28, 19]);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + 0.2, at = (r, d = 0) => [46 + Math.cos(a + d) * 36 * r, 46 + Math.sin(a + d) * 32 * r];
-      body(g, poly([at(0.94, -0.14), at(0.52), at(0.94, 0.14)]), C.steel, 2);
+    body(g, P('M13 40 Q11 7 48 6 Q85 7 83 40 Z'), C.wood, 8);
+    cel(g, P('M20 40 Q19 14 48 13 Q77 14 76 40 Z'), C.coal, 3, 2.4);
+    for (const x of [28, 48, 68]) line(g, C.coal[2], 1.6, [x, 17], [x, 38]);
+    strap(g, C.gold[0], 3.4, [15, 36], [17, 17], [33, 8], [63, 8], [79, 17], [81, 36]);
+    for (const [x, y, r] of [[25, 44, 8], [71, 44, 8], [34, 37, 9], [62, 37, 9], [48, 32, 10], [41, 42, 9], [56, 42, 9], [48, 45, 9]]) {
+      body(g, oval(x, y, r, r * 0.66), C.gold, 3);
+      line(g, C.gold[2], 1.4, [x - r * 0.5, y - r * 0.2], [x, y - r * 0.42]);
     }
-    for (const x of [8, 84]) body(g, oval(x, 46, 6), C.rust, 2.4);
-    strap(g, C.metal[1], 4, [14, 46], [78, 46]);
-    body(g, oval(46, 46, 13, 11), C.rust, 5);
-    body(g, oval(46, 45, 5, 4), C.red, 2);
+    body(g, poly([[33, 27], [40, 20], [47, 27], [40, 38]]), C.red, 3);
+    body(g, poly([[57, 24], [63, 20], [69, 24], [66, 33], [60, 33]]), C.glass, 3);
+    for (let i = 0; i < 8; i++) cel(g, oval(18 + i * 2.6, 45 + Math.sin(i / 1.6) * 6 + i * 1.4, 2.4), C.bone, 1, 1);
+    body(g, poly([[9, 46], [87, 46], [82, 87], [14, 87]]), C.wood, 9);
+    for (const y of [59, 73]) line(g, C.wood[1], 2.2, [13, y], [83, y]);
+    strap(g, C.gold[0], 6, [10, 48], [86, 48]);
+    strap(g, C.gold[0], 5, [15, 84], [81, 84]);
+    for (const x of [25, 71]) {
+      strap(g, C.metal[0], 6, [x, 49], [x, 83]);
+      for (const y of [55, 66, 77]) cel(g, oval(x, y, 1.6), C.steel, 1, 0);
+    }
+    body(g, poly([[38, 47], [58, 47], [58, 66], [48, 73], [38, 66]]), C.gold, 4);
+    cel(g, oval(48, 56, 3.4), [OUT], 0, 0);
+    cel(g, poly([[46, 57], [50, 57], [51.5, 65], [44.5, 65]]), [OUT], 0, 0);
+    for (const [x, y, r] of [[12, 15, 8], [86, 24, 7], [74, 6, 5], [50, 22, 4]]) star(g, x, y, r);
+  });
+  // 장화를 문 쇠덫: 좌우 턱의 톱니가 파고들고 피가 고인다
+  const trap = card(g => {
+    strap(g, C.metal[0], 3.4, [76, 80], [86, 83], [80, 89], [90, 91]);
+    for (const [x, y, r] of [[30, 87, 17], [62, 89, 13]]) cel(g, oval(x, y, r, 4.4), C.red, 2, 1.4);
+    body(g, oval(48, 79, 36, 8), C.metal, 3);
+    body(g, P('M35 8 L60 8 L58 52 Q60 60 70 61 Q84 63 83 75 L83 79 L34 79 Q32 66 36 52 Z'), C.boot, 6);
+    strap(g, C.boot[2], 3.4, [35, 15], [60, 15]);
+    for (const y of [24, 33]) line(g, C.straw[0], 2, [39, y], [55, y + 4]);
+    for (const side of [-1, 1]) {
+      const X = x => 48 + side * x;
+      for (const [w, c] of [[11, OUT], [6.4, C.steel[1]]]) {
+        g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round';
+        g.stroke(P(`M${X(29)} 79 Q${X(48)} 46 ${X(23)} 31`));
+      }
+      line(g, C.steel[2], 1.8, [X(35), 64], [X(36), 52]);
+      for (const [x, y] of [[26, 36], [33, 48], [35, 60], [33, 71]]) body(g, poly([[X(x), y - 5.5], [X(x - 19), y + 1], [X(x), y + 5]]), C.steel, 1.8);
+    }
+    for (const [x, y, h] of [[40, 45, 9], [56, 57, 11], [43, 70, 8], [23, 76, 6]]) body(g, P(`M${x} ${y - h} Q${x + 6} ${y + 1} ${x} ${y + 4} Q${x - 6} ${y + 1} ${x} ${y - h} Z`), C.red, 2.4);
+    for (const x of [19, 77]) {
+      body(g, oval(x, 79, 7, 7), C.rust, 3);
+      cel(g, oval(x, 79, 2.2), C.steel, 1, 1);
+    }
   });
   Object.assign(ART, icons, { treasure, trap });
 })();

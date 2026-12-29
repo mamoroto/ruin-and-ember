@@ -51,6 +51,14 @@ const Pose = (() => {
     const far = t.two ? solve(shoulder(10 + 3 * s, -44 + (up ? 0 : 2 * s)), t.bow ? [x - 6 - 14 * (1 - s), y + 1] : [x + 7 * Math.sin(angle), y - 7 * Math.cos(angle)]) : null;
     return { s, angle, near, far, lean, sy, under: up && (s > 0.5 || !!t.bow) }; // under: 몸 뒤에 그린다
   }
-  return { BONE, STEPS, TRACKS, amount, attack, hand, pose };
+  // 새 그림(refart)은 장면 몇 장으로 그린다: 한 바퀴 중 어느 장면인가 (u = 0 이 맞는 순간)
+  const scene = (name, u) => {
+    if (name === 'reach') return 'crouch';
+    if (name === 'cut') return 'strike';
+    if (name === 'shoot') return 'idle';
+    if (u < 0.25 || u >= 0.92) return 'strike';
+    return u < 0.55 || name === 'punch' ? 'idle' : 'raise';
+  };
+  return { BONE, STEPS, TRACKS, amount, attack, hand, pose, scene };
 })();
 if (typeof module !== 'undefined') module.exports = Pose;

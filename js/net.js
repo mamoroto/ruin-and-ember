@@ -1,60 +1,62 @@
 'use strict';
-// 둘이 하기. 방장 컴퓨터가 게임을 돌리고, 손님은 조작을 보내고 결과를 받는다.
+// 함께하기(최대 4명). 방장 컴퓨터가 게임을 돌리고, 손님은 조작을 보내고 결과를 받는다.
 // PeerJS 무료 중계 서버로 서로를 찾은 뒤 직접 연결한다. 라이브러리는 함께하기를 누를 때만 받는다.
 const Net = (() => {
   const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
   const PREFIX = 'ruin-ember-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
-  const PROTO = 9, SILENT = 12000; // 이만큼 소식이 없으면 끊긴 것으로 본다
+  const PROTO = 10, SILENT = 12000, GUESTS = 3; // 이만큼 소식이 없으면 끊긴 것으로 본다
   let peer = null, conn = null, role = null, code = '', on = {}, drop = () => {};
-  let mate = { x: 0, y: 0, held: false }, outfit = 3, world = null, sent = {}, queue = [], wait = 0, heard = 0, state = null, last = '', again = 0;
+  const links = new Map(); // 방장: 연결 → { c, id, input, outfit, job, sent, queue, heard }. conn 은 손님이 방장에게 건 것
+  let world = null, wait = 0, heard = 0, state = null, last = '', again = 0;
+  const still = () => ({ x: 0, y: 0, held: false });
 
   const load = () => (window.Peer ? Promise.resolve() : new Promise((ok, no) => {
     const el = document.createElement('script');
     Object.assign(el, { src: LIB, integrity: HASH, crossOrigin: 'anonymous', onload: ok, onerror: () => { el.remove(); no(new Error('lib')); } });
     document.head.append(el);
   }));
-  const send = msg => { if (conn && conn.open) conn.send(JSON.stringify(msg)); };
+  const send = (msg, c = conn) => { if (c && c.open) c.send(JSON.stringify(msg)); };
   // 상대가 보낸 글자는 태그가 되지 못하게 바꾼다
   const read = text => { try { return JSON.parse(text, (k, v) => (typeof v === 'string' ? v.replace(/</g, '‹') : v)); } catch { return null; } };
   const axis = v => Math.max(-1, Math.min(1, Number(v) || 0));
   // 연결이 살아 있으면 중계 서버 쪽 문제는 넘긴다
-  const harmless = e => conn && conn.open && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type);
+  const harmless = e => (conn?.open || [...links.keys()].some(c => c.open)) && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type);
   const revive = me => me.on('disconnected', () => setTimeout(() => { if (peer === me && !me.destroyed && me.disconnected) me.reconnect(); }, 2000));
 
   function stop() {
     const p = peer;
     peer = conn = role = world = state = null;
     code = last = '';
-    mate = { x: 0, y: 0, held: false };
-    sent = {};
-    queue = [];
+    links.clear();
     if (p) p.destroy();
   }
 
   // ── 방장 ──
-  function lose() {
-    if (!conn) return;
-    conn = world = null;
-    mate = { x: 0, y: 0, held: false };
-    on.left();
+  function lose(c) {
+    const l = links.get(c);
+    if (!l) return;
+    links.delete(c);
+    if (l.id) on.left(l.id); // 아직 번호를 못 받은 손님은 게임에 없다
   }
   function hear(c, m, me) {
     if (peer !== me || !m) return;
+    let l = links.get(c);
     if (m.t === 'hello') {
-      if (conn && conn !== c && performance.now() - heard > 3000) lose(); // 새로고침하고 바로 다시 온 손님
-      const no = conn && conn !== c ? '이미 둘이 하고 있는 방입니다' : m.v !== PROTO ? '게임 버전이 다릅니다. 둘 다 새로고침해 주세요' : null;
-      if (no) return c.send(JSON.stringify({ t: 'no', why: no }));
-      conn = c;
-      outfit = m.outfit;
-      world = null;
-      heard = performance.now();
+      if (l) return;
+      if (links.size >= GUESTS) { // 새로고침하고 바로 다시 온 손님 자리를 비운다
+        const gone = [...links.values()].find(o => performance.now() - o.heard > 3000);
+        if (gone) { gone.c.close(); lose(gone.c); }
+      }
+      const no = links.size >= GUESTS ? '방이 가득 찼습니다 (최대 4명)' : m.v !== PROTO ? '게임 버전이 다릅니다. 모두 새로고침해 주세요' : null;
+      if (no) return send({ t: 'no', why: no }, c);
+      links.set(c, { c, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), sent: {}, queue: [], heard: performance.now() });
       return on.joined();
     }
-    if (c !== conn) return;
-    heard = performance.now();
-    if (m.t === 'in') mate = { x: axis(m.x), y: axis(m.y), held: !!m.held };
-    else if (m.t === 'cmd' && Array.isArray(m.args) && m.args.length < 6) on.command(m.name, m.args);
+    if (!l) return;
+    l.heard = performance.now();
+    if (m.t === 'in') l.input = { x: axis(m.x), y: axis(m.y), held: !!m.held };
+    else if (m.t === 'cmd' && l.id && Array.isArray(m.args) && m.args.length < 6) on.command(l.id, m.name, m.args);
   }
   async function host(handlers) {
     await load();
@@ -66,7 +68,7 @@ const Net = (() => {
     me.on('open', () => { if (peer === me) { code = room; on.room(room); } });
     me.on('connection', c => {
       c.on('data', text => hear(c, read(text), me));
-      c.on('close', () => { if (c === conn) lose(); });
+      c.on('close', () => lose(c));
     });
     me.on('error', e => {
       if (peer !== me || harmless(e) || e.type === 'peer-unavailable') return;
@@ -77,31 +79,39 @@ const Net = (() => {
   }
   // 매 프레임: 바뀐 것만 1초에 15번
   function share(s, dt) {
-    if (role !== 'host' || !conn) return;
-    if (performance.now() - heard > SILENT) { conn.close(); return lose(); }
-    if (world !== s) { // 새 손님이거나 새 게임
-      if (world && world.mate) outfit = world.mate.outfit; // 갈아입은 옷은 유지
+    if (role !== 'host' || !links.size) return;
+    for (const l of [...links.values()]) if (performance.now() - l.heard > SILENT) { l.c.close(); lose(l.c); }
+    if (world !== s) { // 새 게임: 모두 다시 앉힌다
+      for (const l of links.values()) {
+        const old = world && world.crew.find(q => q.id === l.id);
+        if (old) l.outfit = old.outfit; // 갈아입은 옷은 유지
+        l.id = 0;
+      }
       world = s;
-      if (!s.mate) RE.join(s, outfit);
-      sent = {};
-      queue = [];
       wait = 0;
-      send({ t: 'world', seed: s.seed, map: s.map });
     }
-    queue.push(...s.fx);
+    for (const l of links.values()) {
+      if (l.id || !(l.id = RE.join(s, l.outfit, l.job))) continue;
+      l.sent = {};
+      l.queue = [];
+      send({ t: 'world', seed: s.seed, map: s.map, id: l.id }, l.c);
+    }
+    for (const l of links.values()) l.queue.push(...s.fx);
     if ((wait -= dt) > 0) return;
     wait = 1 / 15;
-    if (conn.dataChannel && conn.dataChannel.bufferedAmount > 256000) return; // 밀리면 건너뛴다
-    const now = RE.snapshot(s), d = {};
-    for (const k in now) {
-      const text = JSON.stringify(now[k]);
-      if (sent[k] !== text) { sent[k] = text; d[k] = now[k]; }
+    for (const l of links.values()) {
+      if (!l.id || (l.c.dataChannel && l.c.dataChannel.bufferedAmount > 256000)) continue; // 밀리면 건너뛴다
+      const now = RE.snapshot(s, l.id), d = {};
+      for (const k in now) {
+        const text = JSON.stringify(now[k]);
+        if (l.sent[k] !== text) { l.sent[k] = text; d[k] = now[k]; }
+      }
+      send({ t: 'snap', d, fx: l.queue.splice(0) }, l.c);
     }
-    send({ t: 'snap', d, fx: queue.splice(0) });
   }
 
   // ── 손님 ──
-  async function join(room, look, handlers) {
+  async function join(room, look, job, handlers) {
     await load();
     stop();
     on = handlers;
@@ -118,7 +128,7 @@ const Net = (() => {
     me.on('open', () => {
       if (peer !== me || conn) return;
       conn = me.connect(PREFIX + room, { reliable: true });
-      conn.on('open', () => { heard = performance.now(); send({ t: 'hello', v: PROTO, outfit: look }); });
+      conn.on('open', () => { heard = performance.now(); send({ t: 'hello', v: PROTO, outfit: look, job }); });
       conn.on('data', text => {
         const m = read(text);
         if (peer !== me || !m) return;
@@ -128,7 +138,7 @@ const Net = (() => {
           clearTimeout(timer);
           code = room;
           state = RE.create(Number(m.seed) >>> 0, m.map === 1 ? 1 : 2);
-          state.me = 1;
+          state.me = state.id = [1, 2, 3].includes(m.id) ? m.id : 1; // 내 번호
           on.world(state);
         } else if (m.t === 'snap' && state) {
           RE.apply(state, m.d);
@@ -155,9 +165,10 @@ const Net = (() => {
   return {
     host, join, stop, share, steer,
     command: (name, args) => send({ t: 'cmd', name, args }),
+    // 방장: 1~3번 손님의 걸음과 누름
+    get inputs() { return [1, 2, 3].map(id => [...links.values()].find(l => l.id === id)?.input || still()); },
     get role() { return role; },
     get code() { return code; },
-    get linked() { return !!conn; },
-    get input() { return mate; },
+    get linked() { return !!conn || links.size > 0; },
   };
 })();

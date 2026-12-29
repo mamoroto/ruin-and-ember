@@ -74,6 +74,37 @@ const SFX = (() => {
   };
 
   const SOUNDS = {
+    // ── 발소리: 밟는 땅마다 ──
+    step: () => { noise(0.07, { freq: vary(1500, 0.3), vol: 0.07, q: 0.9 }); noise(0.04, { freq: vary(500), vol: 0.08, kind: 'lowpass' }); }, // 풀 '사박'
+    step_sand: () => noise(0.12, { freq: vary(2600, 0.25), to: 900, vol: 0.06, q: 0.6, attack: 0.02 }),
+    step_snow: () => { crackle(5, 0.07, { freq: 1900, vol: 0.09 }); noise(0.08, { freq: 800, vol: 0.06, attack: 0.02 }); }, // 뽀드득
+    step_wood: () => { tone(vary(190), 0.07, { type: 'triangle', vol: 0.1, to: 90 }); noise(0.025, { freq: 1200, vol: 0.06 }); },
+    step_water: () => { noise(0.16, { freq: vary(1300, 0.3), to: 400, q: 1.6, vol: 0.14 }); tone(vary(700, 0.3), 0.06, { type: 'sine', vol: 0.05, to: 1300, delay: 0.05 }); }, // 첨벙
+    // ── 둘레 소리 ──
+    cricket: () => { const f = vary(4300, 0.03); for (let i = 0; i < 4; i++) tone(f, 0.03, { type: 'sine', vol: 0.025, delay: i * 0.055 }); },
+    bird: () => { const f = vary(2400, 0.25); for (let i = 0; i < 3; i++) tone(f * (1 + i * 0.08), 0.08, { type: 'sine', vol: 0.035, to: f * 1.35, delay: i * 0.12 }); },
+    rain: () => { noise(0.55, { freq: 5200, vol: 0.05, kind: 'highpass', attack: 0.2 }); crackle(6, 0.4, { freq: 3600, vol: 0.05 }); },
+    gale: () => { noise(0.7, { freq: vary(400, 0.4), to: vary(900, 0.4), q: 1.2, vol: 0.16, attack: 0.3 }); noise(0.5, { freq: 4800, vol: 0.07, kind: 'highpass', attack: 0.2 }); },
+    fire: () => crackle(2, 0.1, { freq: 1700, vol: 0.12 }), // 장작 '타닥'
+    // ── 불·덫·보상·단추 ──
+    light: () => { noise(0.4, { freq: 300, to: 2400, q: 0.8, vol: 0.3, attack: 0.15 }); crackle(8, 0.35, { freq: 2200, vol: 0.14, delay: 0.1 }); }, // 화르륵
+    trapped: () => { // 철컥! 덫이 다문다
+      noise(0.04, { freq: 4200, vol: 0.6, kind: 'highpass' });
+      for (const f of [1730, 2610]) tone(f, 0.22, { type: 'square', vol: 0.05, to: f * 0.97 });
+      tone(120, 0.18, { type: 'sine', vol: 0.45, to: 45, delay: 0.01 });
+      crackle(4, 0.08, { freq: 2600, vol: 0.2, delay: 0.03 });
+    },
+    reward: () => { // 상자가 삐걱 열리고 → 오르는 가락 → 반짝임
+      tone(170, 0.22, { type: 'sawtooth', vol: 0.07, to: 260, cut: 900, attack: 0.04 });
+      noise(0.08, { freq: 700, vol: 0.2, delay: 0.2 });
+      [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => {
+        tone(f, 0.45, { type: 'triangle', vol: 0.11, delay: 0.24 + i * 0.07 });
+        tone(f * 2.01, 0.3, { type: 'sine', vol: 0.035, delay: 0.24 + i * 0.07 });
+      });
+      noise(0.9, { freq: 7000, vol: 0.06, kind: 'highpass', attack: 0.25, delay: 0.6 });
+      for (let i = 0; i < 7; i++) tone(vary(2600, 0.3), 0.12, { type: 'sine', vol: 0.045, delay: 0.7 + i * 0.09 });
+    },
+    click: () => tone(vary(1150, 0.05), 0.035, { type: 'triangle', vol: 0.06, to: 800 }),
     // ── 벌목 ──
     tree: () => chop(vary(1)),
     oldtree: () => chop(vary(0.72)),
@@ -186,6 +217,9 @@ const SFX = (() => {
     arrow: () => { noise(0.14, { freq: 2600, to: 900, q: 2, vol: 0.16, attack: 0.02 }); tone(230, 0.06, { type: 'triangle', vol: 0.12, to: 150 }); }, // 시위 '퉁'과 바람
     web: () => { noise(0.16, { freq: 1500, to: 400, q: 4, vol: 0.2, attack: 0.04 }); tone(320, 0.1, { type: 'sine', vol: 0.08, to: 180 }); }, // 끈적한 '퓻'
     fuse: () => { noise(0.8, { freq: 4200, to: 6500, q: 1.2, vol: 0.14, attack: 0.2 }); [0, 0.3, 0.55, 0.72].forEach(delay => tone(1100, 0.05, { vol: 0.05, delay })); }, // 치직 + 삑
+    smash: () => { const p = vary(1, 0.1); swish(p * 0.7); tone(110 * p, 0.2, { type: 'square', vol: 0.3, to: 40, delay: 0.05 }); noise(0.22, { freq: 520, to: 90, vol: 0.55, kind: 'lowpass', delay: 0.05 }); crackle(4, 0.08, { freq: 2400, vol: 0.2, delay: 0.06 }); }, // 철퇴 '쿵'
+    gunshot: () => { noise(0.05, { freq: 2200, vol: 0.6, kind: 'highpass' }); noise(0.3, { freq: 900, to: 120, vol: 0.55, kind: 'lowpass' }); tone(170, 0.12, { type: 'square', vol: 0.25, to: 50 }); },
+    cloud: () => { noise(0.5, { freq: 700, to: 260, q: 1.2, vol: 0.28, attack: 0.08 }); tone(210, 0.3, { type: 'sine', vol: 0.18, to: 320 }); }, // 독 구름
     boom: () => { noise(0.5, { freq: 900, to: 90, vol: 0.6, kind: 'lowpass' }); tone(95, 0.45, { type: 'sine', vol: 0.5, to: 30 }); crackle(9, 0.3, { freq: 2200, vol: 0.2, delay: 0.05 }); },
     snap: () => { noise(0.03, { freq: 3600, vol: 0.4, kind: 'highpass' }); crackle(6, 0.1, { freq: 1800, vol: 0.3, delay: 0.02 }); jingle([330, 220], 0.11, { type: 'square', vol: 0.07 }); }, // 뚝 부러지는 느낌
     splash: () => { noise(0.18, { freq: 1800, vol: 0.18 }); noise(0.1, { freq: 700, vol: 0.12, delay: 0.06 }); },
@@ -222,6 +256,17 @@ const SFX = (() => {
         trim.gain.value = 0.6; // 압축기가 알아서 키우는 만큼 되돌려 예전 음량을 지킨다
         bus.connect(trim);
         trim.connect(ac.destination);
+        const room = ac.createConvolver(), wet = ac.createGain(); // 짧은 울림: 소리가 허공에서 뚝 끊기지 않게
+        const len = (ac.sampleRate * 0.45) | 0, echo = ac.createBuffer(2, len, ac.sampleRate);
+        for (let c = 0; c < 2; c++) {
+          const d = echo.getChannelData(c);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+        }
+        room.buffer = echo;
+        wet.gain.value = 0.14;
+        trim.connect(room);
+        room.connect(wet);
+        wet.connect(ac.destination);
         hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); // 1초짜리 잡음 하나를 돌려 쓴다
         const data = hiss.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
