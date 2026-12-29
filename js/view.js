@@ -121,6 +121,7 @@ const View = (() => {
           const actor = people(s).find(q => q.id === e.who);
           if ((e.mat === 'dirt' || e.mat === 'splash') && RE.digger(s) && ['dig', 'fill'].includes(actor?.action?.kind)) continue;
           SFX.play(e.with || (e.mat !== 'mob' ? e.mat : e.sound));
+          if (e.with === 'drill' && e.mat === 'ore') SFX.play('ore'); // 굴착기로 캐도 쇳돌은 쇳소리가 난다
           if (e.crit || e.team || e.back || e.combo) SFX.play('crit');
           burst(e.x, e.y, CHIPS[e.mat] || CHIPS.build, 9);
           if (e.damage) {
@@ -171,7 +172,9 @@ const View = (() => {
           if (time - bashAt < 0.3) continue;
           bashAt = time;
           break;
-        case 'die': burst(e.x, e.y, ['#553a78', '#bd3b2e', '#b9c2d2', '#2c1d45'], 26); break;
+        case 'die': burst(e.x, e.y, ['#553a78', '#bd3b2e', '#b9c2d2', '#2c1d45'], 26); SFX.play(`die_${e.kind}`); continue;
+        case 'rubble': burst(e.x, e.y, ['#b4afa2', '#857b6c', '#8f8a80'], 30, 1, 10); break;
+        case 'orebreak': burst(e.x, e.y, ['#cfd8e8', '#8a96ad', '#ffd25e'], 30, 1, 10); break;
         case 'splash': burst(e.x, e.y, ['#cdeae6', '#f6f1df', '#4f93a2'], 12, 0.7, 4); break;
         case 'till': case 'fill': burst(e.x, e.y, CHIPS.dirt, 20, 0.7, 4); break;
         case 'hurt': shake = 2; flash = 0.3; break;
@@ -1740,14 +1743,17 @@ const View = (() => {
     const wide = !UI.mode.remove && RE.BUILDS[UI.mode.type].pave === RE.PAVE.dirt && s.held === 'shovel' && RE.digger(s); // 굴착기 3×3
     const n = home ? RE.LOT[home] : wide ? 3 : 1, x0 =(tx - ((n - 1) >> 1)) * T, y0 = (ty - ((n - 1) >> 1)) * T, size = n * T;
     const [x, y] = onScreen(x0 + size / 2, y0 + size / 2);
-    const bad = UI.mode.remove || RE.placeCheck(s, UI.mode.type, tx, ty);
-    if (!UI.mode.remove) {
+    const sel = RE.BUILDS[UI.mode.type];
+    const spin = !UI.mode.remove && !sel.floor && !sel.pave && RE.turnable(s, tx, ty); // 놓인 가구 위: 누르면 돈다
+    const bad = !spin && (UI.mode.remove || RE.placeCheck(s, UI.mode.type, tx, ty));
+    if (spin) tag('누르면 돌리기', x, y - 48);
+    else if (!UI.mode.remove) {
       const o = ART.placed(UI.mode.type, UI.mode.rot);
       ctx.globalAlpha = 0.65;
       ctx.drawImage(o.img, x - o.ax, y - o.ay);
       ctx.globalAlpha = 1;
     }
-    ctx.strokeStyle = bad ? '#ff6470' : '#e9ff9d';
+    ctx.strokeStyle = bad ? '#ff6470' : spin ? '#8fd3ff' : '#e9ff9d';
     ctx.lineWidth = 3;
     ctx.beginPath();
     for (const [i, [dx, dy]] of [[0, -16], [32, 0], [0, 16], [-32, 0]].entries()) i ? ctx.lineTo(x + dx * n, y + dy * n) : ctx.moveTo(x + dx * n, y + dy * n);

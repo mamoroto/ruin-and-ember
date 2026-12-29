@@ -161,41 +161,58 @@
     }
     if (snow) for (const [x, y, w] of [[34, 18, 9], [50, 24, 7], [16, 52, 7]]) cel(g, oval(x, y + (v ? -5 : 1), w, 3), C.snow, 1.4, 1);
   })));
-  // 덫: [벌린, 다문]
-  const snare = [0, 1].map(shut => sprite(56, 46, 28, 30, g => {
-    strap(g, C.metal[0], 2.4, [43, 33], [49, 36], [47, 41], [53, 43]); // 말뚝 사슬
+  // 쇠덫: [벌린, 다문]. 톱니 턱 두 짝, 옆의 용수철, 말뚝 사슬
+  const jaws = (g, cx, cy, rx, ry, dir) => Array.from({ length: 11 }, (_, i) => { const t = (Math.PI * i) / 10; return [cx - rx * Math.cos(t), cy + dir * ry * Math.sin(t)]; });
+  const tooth = (g, [x, y], dx, dy, c) => cel(g, poly([[x - dy * 0.3, y + dx * 0.3], [x + dx, y + dy], [x + dy * 0.3, y - dx * 0.3]]), c, 1, 1.1);
+  const snare = [0, 1].map(shut => sprite(72, 52, 32, 32, g => {
+    g.fillStyle = 'rgba(20, 14, 10, .3)';
+    g.fill(oval(32, 36, 27, 10));
+    for (let k = 0; k < 4; k++) cel(g, oval(52 + k * 3.6, 36 + k * 2.6, 2.8, 1.8, 0.6), C.metal, 1, 1.1); // 사슬
+    face(g, [[64, 44], [68, 42], [69, 49], [66, 50]], C.wood[0], 1.4); // 말뚝
+    const coil = x => { for (let k = 0; k < 3; k++) strap(g, C.metal[0], 1.8, [x - 4, 26 + k * 4.6], [x + 4, 29 + k * 4.6]); };
+    strap(g, C.metal[0], 3, [9, 32], [55, 32]); // 바닥 틀
     if (!shut) {
-      for (const [w, c] of [[7, OUT], [3.6, C.metal[0]]]) { g.lineWidth = w; g.strokeStyle = c; g.stroke(oval(28, 30, 19, 10)); }
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2, x = 28 + Math.cos(a) * 19, y = 30 + Math.sin(a) * 10;
-        cel(g, poly([[x - 2.2, y], [x, y - 6], [x + 2.2, y]]), C.steel, 1, 1.2);
+      for (const dir of [-1, 1]) {
+        const pts = jaws(g, 32, 32, 21, 11, dir);
+        strap(g, C.metal[0], 3.2, ...pts);
+        for (let i = 1; i < 10; i++) tooth(g, pts[i], (32 - pts[i][0]) * 0.1, -6, C.steel);
       }
-      cel(g, oval(28, 30, 7, 3.6), C.rust, 1.6);
-      return;
-    }
-    for (const [x, y] of [[20, 36], [34, 38], [27, 40], [41, 30]]) cel(g, oval(x, y, 4.4, 2), C.red, 1, 0);
-    for (const [y, peak, c] of [[26, 2, C.metal], [32, 9, C.steel]]) { // 먼 턱, 가까운 턱
-      strap(g, c[0], 3.6, [9, y], [15, peak + 5], [28, peak], [41, peak + 5], [47, y]);
-      for (let i = 0; i < 7; i++) {
-        const x = 15 + i * 4.4, top = peak + Math.abs(x - 28) * 0.36;
-        cel(g, poly([[x - 2, top + 1], [x, top + 9], [x + 2, top + 1]]), c, 1, 1.2);
+      cel(g, oval(32, 32, 9, 4.6), C.rust, 1.6, 1.4); // 밟는 판
+      line(g, C.rust[1], 1.4, [25, 32], [39, 32]);
+      dot(g, C.steel[2], 30, 29, 4, 2);
+    } else {
+      for (const [cy, rx, ry, c, skip] of [[32, 18, 23, C.metal, 0], [36, 20, 20, C.steel, 1]]) {
+        const pts = jaws(g, 32, cy, rx, ry, -1);
+        strap(g, c[0], 3.6, ...pts);
+        for (let i = 1 + skip; i < 10; i += 2) {
+          const dx = 32 - pts[i][0], dy = cy - pts[i][1], k = 8 / (Math.hypot(dx, dy) || 1);
+          tooth(g, pts[i], dx * k, dy * k, c);
+        }
       }
+      for (const [x, y] of [[27, 39], [36, 41]]) cel(g, oval(x, y, 2.4, 1.2), C.red, 1, 0);
+      dot(g, C.red[0], 31, 22, 2, 4);
     }
-    for (const [x, y] of [[21, 19], [30, 22], [36, 18]]) cel(g, oval(x, y, 1.8, 3), C.red, 1, 0);
-    for (const x of [9, 47]) cel(g, oval(x, 30, 4, 5), C.rust, 2, 1.4);
+    coil(9);
+    coil(55);
   }));
+  // 나뭇가지: 가늘게 갈라진 마른 가지 두 대가 엇갈려 떨어져 있다. 통나무처럼 굵지 않게
   const branch = both(snow => sprite(64, 44, 32, 30, g => {
     g.fillStyle = 'rgba(20, 14, 10, .3)';
-    g.fill(oval(33, 33, 27, 7));
-    strap(g, C.wood[1], 8, [8, 32], [24, 26], [40, 24], [56, 17]);
-    strap(g, C.wood[0], 5, [8, 31], [24, 25], [40, 23], [56, 16]);
-    for (const [a, b, c] of [[[24, 26], [20, 17], [23, 10]], [[39, 24], [46, 31], [56, 33]], [[44, 22], [44, 13], [49, 7]]]) strap(g, C.wood[0], 3.4, a, b, c);
-    line(g, C.wood[2], 1.6, [12, 29], [23, 23], [32, 22]);
-    line(g, C.wood[1], 1.4, [27, 27], [34, 25]);
-    cel(g, oval(8, 32, 4.6, 5.6, -0.5), C.plank, 1.4, 1.6); // 잘린 끝
-    cel(g, oval(8, 32, 2, 2.6, -0.5), C.tan, 0, 1);
-    for (const [x, y, a, c] of [[23, 9, -0.5, C.leaf2], [18, 13, 0.7, C.leaf], [50, 7, 0.4, C.straw], [57, 33, -0.2, C.leaf2]]) cel(g, oval(x, y, 5.4, 3, a), snow ? C.snow : c, 1.4, 1.3);
-    if (snow) for (const [x, y] of [[22, 21], [44, 19]]) cel(g, oval(x, y, 8, 3, -0.2), C.snow, 1.4, 1);
+    g.fill(oval(33, 33, 25, 6));
+    const twigs = (color, w, paths) => {
+      for (const [p, k] of paths) line(g, OUT, w * k + 2, ...p);
+      for (const [p, k] of paths) line(g, color, w * k, ...p);
+    };
+    twigs(C.deep[2], 2.2, [[[[11, 23], [20, 27], [30, 26], [43, 32], [55, 34]], 1], [[[20, 27], [22, 19]], 0.6], [[[30, 26], [34, 20], [33, 16]], 0.6], [[[43, 32], [45, 38]], 0.6]]);
+    twigs(C.wood[0], 3.2, [
+      [[[9, 36], [18, 32], [26, 33], [35, 27], [46, 25], [53, 20]], 1],
+      [[[18, 32], [15, 25], [17, 19]], 0.55], [[[35, 27], [31, 21], [27, 18]], 0.55],
+      [[[46, 25], [47, 17], [51, 12]], 0.6], [[[46, 25], [55, 27], [60, 25]], 0.55], [[[26, 33], [32, 38]], 0.5],
+    ]);
+    line(g, C.wood[2], 1.2, [11, 35], [18, 31], [25, 32], [34, 26], [45, 24]);
+    for (const [x, y] of [[21, 32], [39, 27]]) dot(g, C.wood[1], x, y, 3, 2); // 옹이
+    for (const [x, y, a, c] of [[17, 17, -1.1, C.straw], [52, 11, 0.7, C.leaf2], [61, 24, 0.1, C.straw], [26, 16, -0.4, C.leaf2]]) cel(g, oval(x, y, 3.4, 1.8, a), snow ? C.snow : c, 1.2, 1.1);
+    if (snow) for (const [x, y] of [[23, 30], [41, 23]]) cel(g, oval(x, y, 5, 2, -0.3), C.snow, 1, 1);
   }));
   const pebble = both(snow => sprite(40, 28, 20, 18, g => {
     rock(g, 14, 20, 8, 11, C.stone, snow);
@@ -511,13 +528,24 @@
     face(g, [p(-3, 9, 2), p(3, 9, 2), p(2, 9, 9 + f * 2), p(-1, 9, 11 - f * 2)], C.fire[f], 0);
     for (const z of [7, 14]) line(g, C.stone[1], 1.3, p(9, -9, z), p(9, 9, z));
   }).img);
+  // 가시 덫: 나무 틀 두른 구덩이에 쇠촉 말뚝
   const spikes = sprite(80, 56, 40, 32, g => {
     const p = at(40, 32);
-    face(g, [p(-8, -8), p(8, -8), p(8, 8), p(-8, 8)], C.deep[0], 1.6);
-    for (const [u, v] of [[-4, -5], [3, -5], [-5, 1], [1, 0], [6, 1], [-2, 5], [4, 6]]) {
-      const [x, y] = p(u, v);
-      cel(g, poly([[x - 3.6, y], [x + 1, y - 14], [x + 3.6, y]]), C.plank, 1.8, 1.4);
+    face(g, [p(-8, -8), p(8, -8), p(8, 8), p(-8, 8)], C.deep[1], 1.6);
+    face(g, [p(-5.5, -5.5), p(5.5, -5.5), p(5.5, 5.5), p(-5.5, 5.5)], C.coal[1], 0);
+    const beam = (u0, v0, u1, v1) => box(g, p, u0, v0, u1, v1, 0, 4, C.wood, 1.4);
+    beam(-8, -8, 8, -6);
+    beam(-8, -6, -6, 8);
+    // 뒤에서 앞으로. 바깥 말뚝은 밖을 향해 눕는다
+    for (const [u, v, lean, h] of [[-3.5, -3.5, -4, 17], [-4.5, 1, -7, 15], [1.5, -4, 3, 17], [0, 0.5, 0, 19], [-2, 4.5, -5, 15], [5, -2, 7, 16], [4.5, 2.5, 6, 16], [2.5, 5, 2, 15]]) {
+      const [x, y] = p(u, v), tx = x + lean, ty = y - h;
+      cel(g, poly([[x - 3.4, y], [tx - 1.6, ty + 6], [tx + 1.6, ty + 6], [x + 3.4, y]]), C.plank, 1.6, 1.4);
+      cel(g, poly([[tx - 2.8, ty + 7], [tx + lean * 0.2, ty - 1], [tx + 2.8, ty + 7]]), C.steel, 1.2, 1.3);
+      line(g, C.straw[0], 2, [x - 2.6, y - 4], [x + 2.6, y - 5]); // 묶은 새끼줄
     }
+    beam(6, -6, 8, 8);
+    beam(-6, 6, 6, 8);
+    for (const [u, v] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) { const [x, y] = p(u, v, 4); dot(g, C.steel[2], x - 1, y - 1, 3, 2); }
   }).img;
   const tower = sprite(128, 184, 64, 150, g => {
     const p = at(64, 150);
@@ -657,7 +685,75 @@
     box(g, p, -4, -4, 4, 4, 0, 12, C.rust);
     foliage(g, [[19, 36, 9], [37, 36, 9], [28, 24, 12], [28, 38, 10]], C.leaf, 71, false);
   });
-  const chest = piece(72, 60, 40, (g, p) => coffer(g, p, 7, 5, 10, 6));
+  // 보관함: 보물상자와 헷갈리지 않게 뚜껑이 평평하고 앞에 손잡이·서랍·문이 보인다. 크기는 담는 양을 따른다
+  const boxSides = (p, r, a, b) => { // 네 방향 모두에서 보이는 앞(뒤)면과 옆면
+    const v = r === 1 || r === 2 ? -b : b, u = r < 2 ? a : -a, i = r % 2;
+    return {
+      front: r === 0 || r === 3, i, j: 1 - i, at: (x, z) => p(x, v, z), side: (y, z) => p(u, y, z),
+      f: (u0, u1, z0, z1) => [p(u0, v, z0), p(u1, v, z0), p(u1, v, z1), p(u0, v, z1)],
+      s: (v0, v1, z0, z1) => [p(u, v0, z0), p(u, v1, z0), p(u, v1, z1), p(u, v0, z1)],
+    };
+  };
+  const feet = (g, p, a, b, z) => { for (const [u, v] of [[-a, -b], [a - 3, -b], [-a, b - 3], [a - 3, b - 3]]) box(g, p, u, v, u + 3, v + 3, 0, z, C.coal, 1.3); };
+
+  // 나무 보관함: 널빤지 궤짝. 손구멍과 이름표
+  const chest = piece(72, 64, 42, (g, p, r) => {
+    const q = boxSides(p, r, 7, 6);
+    box(g, p, -7, -6, 7, 6, 0, 12, C.wood, 1.8);
+    for (const z of [4, 8]) { line(g, C.deep[1], 1.2, q.at(-7, z), q.at(7, z)); line(g, C.deep[1], 1.2, q.side(-6, z), q.side(6, z)); }
+    for (const u of [-7, 5]) face(g, q.f(u, u + 2, 0, 12), C.deep[q.i], 1.2);
+    for (const v of [-6, 4]) face(g, q.s(v, v + 2, 0, 12), C.deep[q.j], 1.2);
+    face(g, q.s(-2, 2, 7, 9.6), C.coal[1], 1.4);
+    if (q.front) {
+      face(g, q.f(-2.8, 2.8, 3.6, 8.6), C.cream[0], 1.4);
+      for (const z of [5.2, 7]) line(g, C.deep[1], 1, q.at(-1.6, z), q.at(1.6, z));
+    }
+    box(g, p, -7.8, -6.8, 7.8, 6.8, 12, 15, C.plank, 1.8);
+    for (const v of [-2.3, 2.3]) line(g, C.plank[1], 1, p(-7.8, v, 15), p(7.8, v, 15));
+  });
+
+  // 철 보관함: 서랍 세 칸
+  const iron = ['#848da0', '#5d6577', '#a7b0c2'];
+  const lid = (g, p, a, b, z, c) => { // 윗면의 눌린 판과 모서리 못
+    face(g, [p(-a, -b, z), p(a, -b, z), p(a, b, z), p(-a, b, z)], c, 1.3);
+    for (const [u, v] of [[-a - 1, -b - 1], [a + 1, -b - 1], [a + 1, b + 1], [-a - 1, b + 1]]) { const [x, y] = p(u, v, z); dot(g, C.steel[2], x - 1, y - 1, 2, 2); }
+  };
+  const chest2 = piece(80, 76, 52, (g, p, r) => {
+    const q = boxSides(p, r, 7.5, 6);
+    feet(g, p, 7.5, 6, 2);
+    box(g, p, -7.5, -6, 7.5, 6, 2, 27, iron, 1.8);
+    for (const z of [19, 21.5, 24]) line(g, C.coal[0], 1.2, q.side(-3, z), q.side(3, z));
+    if (q.front) for (const z of [4, 11.8, 19.6]) {
+      face(g, q.f(-6.2, 6.2, z, z + 6), iron[q.i ? 0 : 2], 2);
+      face(g, q.f(-2.4, 2.4, z + 2.2, z + 4.2), C.gold[2], 1.4);
+    }
+    box(g, p, -8.2, -6.6, 8.2, 6.6, 27, 29.5, C.slate, 1.8);
+    lid(g, p, 5.8, 4.2, 29.5, iron[1]);
+  });
+
+  // 강철 금고: 두꺼운 몸통에 둥근 손잡이 바퀴와 다이얼
+  const vault = ['#4c7390', '#35546e', '#6f98b4'];
+  const chest3 = piece(96, 96, 68, (g, p, r) => {
+    const q = boxSides(p, r, 9.5, 8);
+    const ring = (x, z, rx) => Array.from({ length: 17 }, (_, k) => q.at(x + rx * Math.cos((k * Math.PI) / 8), z + rx * 2.2 * Math.sin((k * Math.PI) / 8)));
+    feet(g, p, 9.5, 8, 4);
+    box(g, p, -9.5, -8, 9.5, 8, 4, 34, vault, 2);
+    face(g, q.s(-5.6, 5.6, 9, 29), vault[q.j], 1.6);
+    for (const z of [6.6, 31.6]) for (const y of [-6.5, 0, 6.5]) { const [x, k] = q.side(y, z); dot(g, C.steel[2], x - 1, k - 1, 2, 2); }
+    if (q.front) {
+      face(g, q.f(-7.4, 7.4, 7, 31), vault[q.i ? 0 : 2], 2);
+      face(g, q.f(-5.8, 5.8, 9.4, 28.6), vault[q.i], 1.4);
+      for (const z of [11, 23]) face(g, q.f(-8.8, -7, z, z + 4), C.gold[0], 1.2);
+      face(g, ring(1.4, 17, 3.2), C.coal[0], 1.4);
+      line(g, C.steel[2], 2, ...ring(1.4, 17, 3.2));
+      line(g, C.steel[2], 1.6, q.at(-1.8, 17), q.at(4.6, 17));
+      line(g, C.steel[2], 1.6, q.at(1.4, 10), q.at(1.4, 24));
+      face(g, ring(1.4, 17, 1), C.gold[0], 1.2);
+      face(g, ring(-3.6, 24.4, 1.3), C.gold[0], 1.2);
+    }
+    box(g, p, -10.2, -8.6, 10.2, 8.6, 34, 37, C.slate, 2);
+    lid(g, p, 7.4, 6, 37, vault[1]);
+  });
   const stove = piece(72, 96, 72, (g, p, r) => {
     for (const [u, v] of legs(r, 4)) post(g, p, u, v, 0, 3, 1, C.coal);
     box(g, p, -6, -6, 6, 6, 3, 26, C.slate);
@@ -692,8 +788,7 @@
     for (const x of [28, 36]) dot(g, C.gold[2], x - 1, 34, 2.4, 2.4);
     cel(g, oval(32, 43, 3, 2.2), C.coal, 0.6, 1);
   });
-  delete chest.turn; // 둥근 뚜껑과 방패는 돌려 그리면 어긋난다: 좌우 뒤집기만
-  delete trophy.turn;
+  delete trophy.turn; // 방패는 돌려 그리면 어긋난다: 좌우 뒤집기만
   const pump = piece(64, 96, 72, (g, p) => {
     box(g, p, -5, -5, 5, 5, 0, 10, C.metal);
     post(g, p, 0, 0, 10, 40, 2, C.steel);
@@ -1865,7 +1960,6 @@
     face(g, [p(-2.6, 2.6, 12), p(2.6, 2.6, 12), p(2.6, 7.4, 12), p(-2.6, 7.4, 12)], C.glass[ok ? 2 : 0], 1.2);
     if (ok) dot(g, C.glass[2], 35, 50, 2.4, 4);
   }).img);
-  // 철 상자·강철 금고: 상자 그림에 쇠 색을 입힌다
   const dyed = (o, color) => {
     const c = HD.make(o.img.width, o.img.height), g = c.getContext('2d');
     g.drawImage(o.img, 0, 0);
@@ -1876,8 +1970,6 @@
     g.drawImage(o.img, 0, 0);
     return { img: c, ax: o.ax, ay: o.ay };
   };
-  const chest2 = dyed(chest, '#8b97ad');
-  const chest3 = dyed(piece(84, 72, 46, (g, p) => coffer(g, p, 9, 6, 13, 7)), '#3f86b8');
 
   // ── 캠핑용품 ──
   const orange = ['#e8833a', '#b85a22', '#f6a95c'], sage = ['#7f9a5a', '#5b7240', '#a3bd77'];

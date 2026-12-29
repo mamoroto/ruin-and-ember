@@ -154,11 +154,76 @@ const SFX = (() => {
       tone(1500, 0.18, { type: 'triangle', vol: 0.1, to: 900, delay: 0.07 });
       crackle(4, 0.07, { freq: 3200, vol: 0.2, delay: 0.06 });
     },
-    die: () => { // 비명이 꺼지며 무너짐
-      tone(vary(330), 0.36, { type: 'sawtooth', vol: 0.11, to: 70, cut: 1800 });
-      tone(vary(220), 0.4, { type: 'square', vol: 0.05, to: 50, cut: 900, delay: 0.03 });
-      noise(0.36, { freq: 1400, to: 200, vol: 0.22, kind: 'lowpass', delay: 0.05 });
-      tone(75, 0.2, { type: 'sine', vol: 0.34, to: 35, delay: 0.3 });
+    // ── 괴물마다 다른 마지막 소리 ──
+    die_wolf: () => { // 깨갱! → 풀썩
+      const p = vary(1, 0.08);
+      tone(760 * p, 0.13, { type: 'sawtooth', vol: 0.12, to: 420 * p, cut: 2400, attack: 0.01 });
+      tone(640 * p, 0.22, { type: 'sawtooth', vol: 0.1, to: 190 * p, cut: 1800, delay: 0.16 });
+      noise(0.2, { freq: 500, vol: 0.3, kind: 'lowpass', delay: 0.38 });
+      tone(80, 0.18, { type: 'sine', vol: 0.36, to: 40, delay: 0.38 });
+    },
+    die_boar: () => { // 꿰에엑 → 쿵
+      const p = vary(1, 0.08);
+      tone(420 * p, 0.14, { type: 'sawtooth', vol: 0.13, to: 880 * p, cut: 2600, attack: 0.02 });
+      tone(880 * p, 0.3, { type: 'sawtooth', vol: 0.12, to: 240 * p, cut: 2200, delay: 0.13 });
+      tone(130, 0.35, { type: 'square', vol: 0.08, to: 70, cut: 600, delay: 0.1 });
+      noise(0.3, { freq: 360, vol: 0.45, kind: 'lowpass', delay: 0.44 });
+      tone(70, 0.28, { type: 'sine', vol: 0.45, to: 32, delay: 0.44 });
+    },
+    die_deer: () => { // 가늘게 우는 소리 → 풀밭에 쓰러짐
+      const p = vary(1, 0.06);
+      tone(980 * p, 0.28, { type: 'triangle', vol: 0.1, to: 720 * p, attack: 0.05 });
+      tone(730 * p, 0.42, { type: 'sine', vol: 0.09, to: 330 * p, delay: 0.24, attack: 0.04 });
+      noise(0.22, { freq: 900, vol: 0.2, q: 0.6, delay: 0.62 });
+      tone(90, 0.16, { type: 'sine', vol: 0.28, to: 45, delay: 0.62 });
+    },
+    die_ghoul: () => { // 낮은 신음 → 흙처럼 부스러짐
+      const p = vary(1, 0.1);
+      tone(150 * p, 0.62, { type: 'sawtooth', vol: 0.14, to: 55 * p, cut: 700, attack: 0.1 });
+      tone(226 * p, 0.5, { type: 'square', vol: 0.05, to: 80 * p, cut: 900, attack: 0.12, delay: 0.05 });
+      noise(0.45, { freq: 800, to: 200, vol: 0.2, kind: 'lowpass', delay: 0.35 });
+      crackle(10, 0.35, { freq: 900, vol: 0.16, delay: 0.4 });
+    },
+    die_golem: () => { // 갈라짐 → 돌무더기가 쿵, 쿵, 쿵
+      noise(0.04, { freq: 3000, vol: 0.45, kind: 'highpass' });
+      tone(70, 0.7, { type: 'sawtooth', vol: 0.12, to: 30, cut: 400, attack: 0.08 });
+      crackle(18, 0.6, { freq: 900, vol: 0.28, delay: 0.1 });
+      [0.18, 0.34, 0.52].forEach((delay, i) => {
+        tone(95 - i * 14, 0.22, { type: 'sine', vol: 0.45, to: 34, delay });
+        noise(0.14, { freq: 420, vol: 0.34, kind: 'lowpass', delay });
+      });
+    },
+    die_boss: () => { // 긴 포효 → 무너져 내림 → 땅울림
+      tone(240, 1.1, { type: 'sawtooth', vol: 0.16, to: 46, cut: 1100, attack: 0.15 });
+      tone(182, 1.2, { type: 'square', vol: 0.08, to: 40, cut: 800, attack: 0.2 });
+      noise(1, { freq: 700, to: 90, vol: 0.4, kind: 'lowpass', delay: 0.5 });
+      crackle(16, 0.7, { freq: 1100, vol: 0.24, delay: 0.7 });
+      tone(55, 0.9, { type: 'sine', vol: 0.55, to: 28, delay: 0.95 });
+    },
+    die_bat: () => { // 찍, 찍 → 파닥파닥
+      const p = vary(1, 0.08);
+      tone(3200 * p, 0.07, { type: 'square', vol: 0.11, to: 1900 * p });
+      tone(2600 * p, 0.09, { type: 'square', vol: 0.09, to: 1200 * p, delay: 0.08 });
+      for (const delay of [0.16, 0.24, 0.31]) noise(0.035, { freq: 1500, vol: 0.4, q: 0.8, delay });
+    },
+    die_archer: () => { // 뼈가 와르르, 마지막에 해골 '톡'
+      for (const delay of [0, 0.06, 0.11, 0.19, 0.25, 0.34]) {
+        tone(vary(820, 0.35), 0.045, { type: 'triangle', vol: 0.16, to: 500, delay });
+        noise(0.016, { freq: vary(2800), vol: 0.2, delay });
+      }
+      tone(260, 0.1, { type: 'triangle', vol: 0.18, to: 150, delay: 0.44 });
+    },
+    die_bomber: () => { // 벌레가 '퍽' 하고 으깨짐
+      noise(0.12, { freq: 1400, to: 220, q: 2, vol: 0.45 });
+      tone(230, 0.14, { type: 'sine', vol: 0.34, to: 55 });
+      noise(0.2, { freq: 600, to: 1700, q: 4, vol: 0.18, delay: 0.1, attack: 0.03 });
+      tone(1500, 0.3, { type: 'sine', vol: 0.04, to: 300, delay: 0.14 });
+    },
+    die_spider: () => { // 치이익 바람 빠짐 → 다리가 오그라듦
+      noise(0.42, { freq: 5200, to: 1400, q: 0.9, vol: 0.4, attack: 0.03 });
+      tone(520, 0.2, { type: 'sawtooth', vol: 0.12, to: 160, cut: 1200 });
+      crackle(8, 0.28, { freq: 3000, vol: 0.22, delay: 0.2 });
+      noise(0.1, { freq: 500, vol: 0.34, kind: 'lowpass', delay: 0.42 });
     },
     // ── 다침·피·치료 ──
     hurt: () => { // 맞는 충격 + '윽'
@@ -189,7 +254,25 @@ const SFX = (() => {
       tone(vary(660, 0.05), 0.16, { type: 'sine', vol: 0.09, to: 990, delay: 0.04 });
     },
     // ── 그 밖 ──
-    rock: () => { noise(0.05, { freq: 3200, vol: 0.3 }); tone(520, 0.06, { vol: 0.05, to: 300 }); },
+    rock: () => { // 곡괭이가 돌에: '딱' → 묵직한 '턱' → 돌가루
+      const p = vary(1, 0.1);
+      noise(0.012, { freq: 2600 * p, vol: 0.34, kind: 'highpass' });
+      noise(0.09, { freq: 950 * p, vol: 0.42, q: 1.6 });
+      tone(190 * p, 0.1, { type: 'sine', vol: 0.34, to: 75 * p });
+      crackle(5, 0.14, { freq: 1500 * p, vol: 0.14, delay: 0.04 });
+    },
+    rubble: () => { // 바위가 갈라져 와르르
+      noise(0.35, { freq: 520, to: 120, vol: 0.5, kind: 'lowpass' });
+      tone(85, 0.3, { type: 'sine', vol: 0.42, to: 36 });
+      crackle(14, 0.42, { freq: 1300, vol: 0.24 });
+      for (const delay of [0.1, 0.2, 0.33]) noise(0.06, { freq: vary(700, 0.3), vol: 0.24, delay });
+    },
+    orebreak: () => { // 광석 덩이가 '쩡' 떨어져 나와 차르르
+      noise(0.03, { freq: 4600, vol: 0.4, kind: 'highpass' });
+      for (const [f, v] of [[880, 0.12], [1320, 0.09], [1760, 0.06], [2640, 0.04]]) tone(f, 0.6, { type: 'sine', vol: v, to: f * 0.99 });
+      tone(110, 0.2, { type: 'sine', vol: 0.3, to: 45, delay: 0.02 });
+      crackle(9, 0.36, { freq: 4200, vol: 0.14, delay: 0.1 });
+    },
     crunch: () => { noise(0.07, { freq: 2400, q: 0.6, vol: 0.28 }); noise(0.09, { freq: 1400, q: 0.7, vol: 0.22, delay: 0.06 }); }, // 자갈 밟는 소리
     bush: () => noise(0.12, { freq: 2200, vol: 0.12 }),
     debris: () => { noise(0.1, { freq: 900, vol: 0.2 }); tone(140, 0.08, { to: 100 }); },
@@ -212,9 +295,24 @@ const SFX = (() => {
       tone(280, 0.5, { type: 'sine', vol: 0.12, to: 520 });
       tone(520, 0.9, { type: 'sine', vol: 0.1, to: 240, delay: 0.5 });
     },
-    ore: () => { noise(0.05, { freq: 3600, vol: 0.28 }); tone(760, 0.09, { type: 'triangle', vol: 0.12, to: 640 }); },
-    branch: () => noise(0.07, { freq: 1100, vol: 0.2 }),
-    pebble: () => { noise(0.04, { freq: 2800, vol: 0.18 }); tone(400, 0.04, { vol: 0.04, to: 300 }); },
+    ore: () => { // 곡괭이가 쇳돌에: '챙' 하고 길게 우는 쇳소리, 튀는 조각
+      const p = vary(1, 0.06);
+      noise(0.01, { freq: 5200, vol: 0.3, kind: 'highpass' });
+      for (const [f, v, d] of [[1240, 0.12, 0.42], [1870, 0.07, 0.34], [3310, 0.045, 0.22]]) tone(f * p, d, { type: 'sine', vol: v, to: f * p * 0.995 });
+      noise(0.06, { freq: 1100 * p, vol: 0.2, q: 2 });
+      for (let i = 0; i < 3; i++) tone(vary(4200, 0.25), 0.07, { type: 'sine', vol: 0.03, delay: 0.1 + i * 0.06 });
+    },
+    branch: () => { // 마른 가지 '똑' → 바스락
+      noise(0.018, { freq: 2600, vol: 0.34, kind: 'highpass' });
+      tone(vary(520), 0.05, { type: 'triangle', vol: 0.12, to: 240 });
+      crackle(6, 0.13, { freq: 1900, vol: 0.13, delay: 0.03 });
+    },
+    pebble: () => { // 조약돌 '달그락'
+      for (let i = 0; i < 3; i++) {
+        tone(vary(900 + i * 260, 0.12), 0.035, { type: 'triangle', vol: 0.09, to: 600, delay: i * 0.055 });
+        noise(0.014, { freq: vary(3000), vol: 0.12, delay: i * 0.055 });
+      }
+    },
     reed: () => noise(0.1, { freq: 3000, vol: 0.12 }),
     place: () => { tone(200, 0.08, { type: 'triangle', vol: 0.25, to: 120 }); noise(0.05, { freq: 900, vol: 0.18 }); },
     break: () => { noise(0.25, { freq: 700, vol: 0.35 }); tone(120, 0.2, { type: 'sawtooth', vol: 0.08, to: 50 }); },
@@ -251,7 +349,7 @@ const SFX = (() => {
   };
 
   // ── 배경음악: assets/music 의 CC0 곡을 조용히 튼다 (출처는 assets/music/CREDITS.txt) ──
-  const TRACKS = { day: ['day', 0.14], night: ['night', 0.24], danger: ['danger', 0.15], cave: ['danger', 0.1] }; // [곡, 크기]
+  const TRACKS = { day: ['day', 0.1], night: ['night', 0.07], danger: ['danger', 0.025], cave: ['danger', 0.015] }; // [곡, 크기] 곡마다 녹음 크기가 달라 값이 제각각이다
   const players = {};
   let quiet = false, last = 0;
   try { quiet = localStorage.getItem('ruin-bgm') === 'off'; } catch {}

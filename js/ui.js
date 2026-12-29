@@ -308,9 +308,8 @@ const UI = (() => {
       : !s.tools.hammer && mode.type !== 'campfire' && !d.home && d.pave !== RE.PAVE.dirt ? '망치가 있어야 짓는다 · 제작(C)'
         : d.dig && !s.tools.shovel ? '삽이 있어야 판다 · 제작(C)'
         : !RE.isKnown(s, mode.type) ? '작업대 곁 제작(C) → 설비 연구'
-          : `${d.name}: ${needs(s, d.cost) || '재료 안 듦'} · ${d.hint || RE.DESC[mode.type]}`);
+          : `${d.name}: ${needs(s, d.cost) || '재료 안 듦'} · ${d.hint || RE.DESC[mode.type]}${d.in && !d.floor && !d.pave ? ' · 놓은 뒤 다시 누르면 돌아간다' : ''}`);
     $('bbRemove').setAttribute('aria-pressed', mode.remove);
-    $('bbTurn').hidden = !RE.BUILDS[mode.type].in;
     $('roomTools').hidden = !s.inside;
     if (!s.inside) return;
     const more = RE.expandCost(s), [w, h] = RE.roomSize(s);
@@ -517,7 +516,6 @@ const UI = (() => {
       if (b.dataset.ammo !== undefined) { if (b.dataset.ammo) actions.cmd('ammo'); } else if (b.dataset.ride !== undefined) actions.cmd('ride', b.dataset.ride);
       else equip(b, s);
     });
-    on('bbTurn', rotate);
     $('musicBtn').addEventListener('click', () => { SFX.setMusic(!SFX.musicOn); put($('musicBtn'), SFX.musicOn ? '배경음악 · 켜짐' : '배경음악 · 꺼짐'); $('musicBtn').setAttribute('aria-pressed', SFX.musicOn); });
     on('bagFood', (b, s) => { actions.cmd('eat', b.dataset.eat); bagBody(s); });
     on('bagRides', (b, s) => { actions.cmd('ride', b.dataset.ride); bagBody(s); });

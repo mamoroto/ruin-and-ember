@@ -157,9 +157,16 @@ function input() {
 
 function buildAt({ tx, ty }) {
   if (UI.mode.remove) return cmd('remove', tx, ty);
+  const d = RE.BUILDS[UI.mode.type]; // 놓인 가구를 다시 누르면 돌린다. 바닥을 까는 중에는 밑에 깐다
+  if (!d.floor && !d.pave && RE.turnable(s, tx, ty)) return cmd('turn', tx, ty);
   const lot = RE.BUILDS[UI.mode.type].home && !RE.placeCheck(s, UI.mode.type, tx, ty);
   cmd('place', UI.mode.type, tx, ty, UI.mode.rot);
   if (lot) { UI.mode.type = 'campfire'; UI.setBuild(false); } // 다시 열었을 때 잘못 눌러 거점을 또 옮기지 않게
+}
+function turnHere() { // R·우클릭: 가리킨 가구를 돌리고, 없으면 놓을 방향을 돌린다
+  const { tx, ty } = View.aim(s);
+  if (!UI.mode.remove && RE.turnable(s, tx, ty)) cmd('turn', tx, ty);
+  else UI.rotate();
 }
 const FIGHTERS = [...Object.keys(RE.MELEE), 'bow', 'gun'];
 function nextWeapon() { // Z: 가진 무기를 차례로 (맨 처음은 자동)
@@ -283,7 +290,7 @@ addEventListener('keydown', e => {
   }
   else if (e.code === 'KeyF') cmd('eat');
   else if (e.code === 'KeyT') { if (!e.repeat) cmd('light'); }
-  else if (e.code === 'KeyR') { if (UI.mode.build) UI.rotate(); else cmd('repair'); }
+  else if (e.code === 'KeyR') { if (UI.mode.build) turnHere(); else cmd('repair'); }
   else if (e.code === 'KeyZ') { if (!e.repeat) nextWeapon(); }
   else if (e.code === 'KeyG') { if (!e.repeat) cmd('ammo'); }
   else if (e.code === 'KeyM') { if (!e.repeat) UI.emotes(); }
@@ -399,6 +406,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   if (UI.mode.build) {
     View.point(e.clientX, e.clientY);
+    if (mouse && e.button === 2) return turnHere();
     const tile = View.aim(s);
     buildAt(tile);
     painted = `${tile.tx},${tile.ty}`;
@@ -442,6 +450,7 @@ canvas.addEventListener('pointermove', e => {
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { trail = null; });
 canvas.addEventListener('pointerleave', () => View.point(null));
+canvas.addEventListener('contextmenu', e => e.preventDefault()); // 우클릭은 돌리기에 쓴다
 
 // ── 터치 조이스틱 ──
 const joy = byId('joy');

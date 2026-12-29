@@ -1406,9 +1406,24 @@ console.log('OK: 생존·방어 검사 통과');
   const fake = { currentTime: 0, sampleRate: 8000, destination: {}, resume() {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createDynamicsCompressor: node, createConvolver: node, createBuffer: (c, n, rate) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) }) };
   const songs = {}; // 가짜 <audio>: 어느 곡이 틀어졌는지만 본다
   function Audio(src) { const a = songs[src.split('/').pop()] = { src, paused: true, play() { a.paused = false; return Promise.resolve(); }, pause() { a.paused = true; } }; return a; }
-  const SFX = new Function('window', 'Audio', require('node:fs').readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;')({ AudioContext: function () { return fake; } }, Audio);
+  const load = math => new Function('window', 'Audio', 'Math', require('node:fs').readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;')({ AudioContext: function () { return fake; } }, Audio, math);
+  const SFX = load(Math);
   SFX.unlock();
-  for (const name of ['crunch', 'tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', 'die', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat', 'shot', 'arrow', 'web', 'fuse', 'boom', 'snap', 'step', 'step_sand', 'step_snow', 'step_wood', 'step_water', 'cricket', 'bird', 'rain', 'gale', 'fire', 'light', 'trapped', 'reward', 'click']) {
+  const deaths = Object.keys(RE.MOBS).map(t => `die_${t}`);
+  { // 난수를 고정하고 소리마다 쓰는 높낮이를 적어 서로 다른지 본다
+    const heard = [], keep = fake.createOscillator, mute = fake.createBiquadFilter;
+    const spy = make => () => { const n = make(), set = n.frequency.setValueAtTime; n.frequency.setValueAtTime = (v, t) => { heard.push(Math.round(v)); set(v, t); }; return n; };
+    fake.createOscillator = spy(keep);
+    fake.createBiquadFilter = spy(mute);
+    const still = load(Object.assign(Object.create(Math), { random: () => 0.5 }));
+    still.unlock();
+    const names = [...deaths, 'rock', 'ore', 'pebble', 'branch', 'rubble', 'orebreak'];
+    const prints = names.map(name => { heard.length = 0; still.play(name); assert.ok(heard.length, `${name} 소리 없음`); return heard.join(); });
+    assert.strictEqual(new Set(prints).size, names.length, '효과음이 서로 달라야 한다');
+    fake.createOscillator = keep;
+    fake.createBiquadFilter = mute;
+  }
+  for (const name of ['crunch', 'tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', ...deaths, 'rubble', 'orebreak', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat', 'shot', 'arrow', 'web', 'fuse', 'boom', 'snap', 'step', 'step_sand', 'step_snow', 'step_wood', 'step_water', 'cricket', 'bird', 'rain', 'gale', 'fire', 'light', 'trapped', 'reward', 'click']) {
     const before = started;
     SFX.play(name);
     assert.ok(started > before, `${name} 소리 없음`);
@@ -1425,9 +1440,9 @@ console.log('OK: 생존·방어 검사 통과');
   for (const [mood, file] of [['day', 'day.mp3'], ['night', 'night.mp3'], ['danger', 'danger.mp3'], ['cave', 'danger.mp3']]) {
     hear(mood);
     assert.deepStrictEqual(playing(), [file], `${mood} 곡`);
+    assert.ok(gains.every(g => g.value >= 0 && g.value <= 0.12), `${mood} 배경음악은 조용해야 한다`);
     assert.ok(require('node:fs').existsSync(`${__dirname}/assets/music/${file}`), `${file} 없음`);
   }
-  assert.ok(gains.every(g => g.value >= 0 && g.value <= 0.3), '배경음악은 조용해야 한다');
   SFX.setMusic(false);
   const silent = started;
   SFX.music('day');
@@ -1952,6 +1967,57 @@ const lost = m => 500 - m.hp;
   assert.strictEqual(RE.snapshot(s).builds[0].rot, 3);
 }
 console.log('OK: 4인·직업·무기·연계·가구 방향 검사 통과');
+
+{ // 놓은 가구는 건설 중에 다시 눌러 90도씩 돌린다
+  const s = arena();
+  s.tools.hammer = 1; s.inv.wood = 40; s.inv.grass = 20;
+  RE.command(s, 0, 'place', 'chair', 66, 64);
+  const b = s.builds[0];
+  Object.assign(s.player, { x: 64 * 16 + 8, y: 64 * 16 + 8 });
+  assert.strictEqual(RE.turnable(s, 66, 64), b);
+  RE.command(s, 0, 'turn', 66, 64);
+  assert.strictEqual(b.rot, 1);
+  for (let i = 0; i < 3; i++) RE.command(s, 0, 'turn', 66, 64);
+  assert.ok(!('rot' in b), '네 번이면 제자리');
+  assert.ok(!RE.turnable(s, 67, 64), '빈 칸');
+  assert.strictEqual(RE.command(s, 0, 'turn', 67, 64), false);
+  RE.command(s, 0, 'place', 'fence', 68, 64);
+  assert.ok(!RE.turnable(s, 68, 64), '울타리는 돌리지 않는다');
+  s.player.x -= 100;
+  assert.strictEqual(RE.command(s, 0, 'turn', 66, 64), false, '멀리서는 못 돌린다');
+  assert.ok(!('rot' in b));
+  // 집 안: 바닥이 아니라 그 위의 가구가 돌아간다
+  s.inside = 'cabin';
+  s.cabin.items.push({ type: 'rug', tx: 1, ty: 1 }, { type: 'table', tx: 1, ty: 1 });
+  RE.command(s, 0, 'turn', 1, 1);
+  assert.deepStrictEqual(s.cabin.items.slice(-2).map(i => i.rot || 0), [0, 1]);
+}
+console.log('OK: 놓은 가구 돌리기 검사 통과');
+
+{ // 괴물은 종류를 실어 죽는다
+  for (const type of Object.keys(RE.MOBS)) {
+    const s = arena();
+    s.tools.sword = 3;
+    foe(s, s.player.x + 14, s.player.y, { type, hp: 1 });
+    s.held = 'sword';
+    RE.command(s, 0, 'act');
+    assert.strictEqual(s.fx.find(e => e.type === 'die')?.kind, type, `${type} 죽는 소리`);
+  }
+}
+{ // 바위·광맥: 캘 때는 저마다의 소리, 다 캐면 부서지는 소리
+  for (const [type, broke] of [['rock', 'rubble'], ['ore', 'orebreak']]) {
+    const s = RE.create(1);
+    s.mobs = [];
+    s.tools.pick = 1;
+    const n = s.nodes.find(q => q.type === type && !q.gone);
+    Object.assign(s.player, { x: n.x, y: n.y + 12 });
+    RE.interact(s, { kind: 'node', ref: n });
+    step(s, 8);
+    assert.ok(s.fx.some(e => e.type === 'hit' && e.mat === type), `${type} 캐는 소리`);
+    assert.ok(n.gone && s.fx.some(e => e.type === broke), `${type} 부서지는 소리`);
+  }
+}
+console.log('OK: 캐기·괴물 효과음 알림 검사 통과');
 
 { // 바닥: 삽으로 다진 칸 위에 깐다. 위에는 가구를 놓을 수 있고, 걷기·아늑함·보호·소리 효과가 있다
   const { PAVE } = RE;

@@ -931,7 +931,7 @@ const RE = (() => {
         const d = NODES[n.type];
         n.gone = regrowTime(s, d);
         n.dug = 0;
-        if (n.type === 'tree' || n.type === 'oldtree') emit(s, 'fell', { x: n.x, y: n.y });
+        broke(s, n);
         Object.assign(bot, { load: yieldOf(n, 2), state: 'back', i: -1 });
         continue;
       }
@@ -1648,7 +1648,7 @@ const RE = (() => {
       else if (ground) emit(s, 'hit', { ...cell(a.tx, a.ty), mat: a.kind === 'fill' ? 'splash' : 'dirt' });
       else {
         const at = a.ref || (a.build ? itemPos(a.build) : a.site.ref ? itemPos(a.site.ref) : { x: center(s[a.site.where]).x, y: s[a.site.where].y + s[a.site.where].h - 8 });
-        emit(s, 'hit', { x: at.x, y: at.y, mat: a.ref ? a.ref.type : a.kind === 'water' ? 'splash' : a.build && a.build.type === 'farm' ? 'bush' : a.build ? 'rock' : a.site.kind === 'raise' && !a.site.base ? 'dirt' : 'build', ...(POWERED[a.tool] ? { with: a.tool } : {}) });
+        emit(s, 'hit', { x: at.x, y: at.y, mat: a.ref ? a.ref.type : a.kind === 'water' ? 'splash' : a.build && a.build.type === 'farm' ? 'bush' : a.build ? 'build' : a.site.kind === 'raise' && !a.site.base ? 'dirt' : 'build', ...(POWERED[a.tool] ? { with: a.tool } : {}) });
       }
     }
     if (a.left > 0) return;
@@ -1675,6 +1675,11 @@ const RE = (() => {
     ore: { iron: 1 + tier, stone: 1 }, bush: { [berryOf(n)]: 2, grass: 2 }, branch: { wood: 2 }, pebble: { stone: 2 }, reed: { grass: 3 },
   })[n.type];
 
+  // 다 캤을 때 나는 소리: 나무는 쓰러지고, 바위와 광맥은 부서진다
+  function broke(s, n) {
+    const sound = { tree: 'fell', oldtree: 'fell', rock: 'rubble', ore: 'orebreak' }[n.type];
+    if (sound) emit(s, sound, { x: n.x, y: n.y });
+  }
   function harvest(s, n, both, tool = NODES[n.type].tool) {
     if (n.gone) return;
     const d = NODES[n.type], tier = !d.tool ? 0 : POWERED[tool] ? 4 : s.tools[tool];
@@ -1683,7 +1688,7 @@ const RE = (() => {
     if (d.tool) wearDown(s, tool);
     if (POWERED[tool]) spendPower(s, POWERED[tool].use);
     if (n.type === 'debris') { gain(s, salvageOf(n), n); return discover(s); }
-    if (n.type === 'tree' || n.type === 'oldtree') emit(s, 'fell', { x: n.x, y: n.y });
+    broke(s, n);
     const got = yieldOf(n, tier);
     if (both) { got[Object.keys(got)[0]]++; tell(s, '함께 해서 덤을 얻었다'); }
     if (got.hardwood) s.stats.hardwood += got.hardwood;
@@ -2171,6 +2176,21 @@ const RE = (() => {
     s.grid.delete(key(b.tx, b.ty));
   }
 
+  // 건설 중에 다시 눌러 돌리는 가구: 그 칸에서 맨 위의 것 (바닥·포장·러그는 아니다)
+  function turnable(s, tx, ty) {
+    const here = s.inside ? s[s.inside].items.filter(i => i.tx === tx && i.ty === ty) : [s.grid.get(key(tx, ty))].filter(Boolean);
+    return here.find(i => BUILDS[i.type].in && !BUILDS[i.type].floor && !BUILDS[i.type].pave);
+  }
+  function turnAt(s, tx, ty) {
+    const it = !s.over && !s.popups.length && turnable(s, tx, ty);
+    if (!it) return false;
+    if (!s.inside && dist(cell(tx, ty), s.player) > 72) return deny(s, '너무 멀다');
+    const rot = ((it.rot | 0) + 1) & 3;
+    if (rot) it.rot = rot; else delete it.rot;
+    emit(s, 'place', cell(tx, ty));
+    return true;
+  }
+
   function removeAt(s, tx, ty) {
     if (s.over || s.popups.length) return false;
     if (s.inside) {
@@ -2283,7 +2303,7 @@ const RE = (() => {
     if (!d.wild) s.stats.kills++;
     const extra = d.wild && !s.world ? (jobOf(s).loot ? 1 : 0) + (s.relics.includes('charm') ? 1 : 0) : 0; // 사냥꾼·부적은 하나 더
     if (m.type !== 'ghoul' || rand(s) < 0.5) gain(s, Object.fromEntries(Object.entries(d.drop).map(([k, n]) => [k, n + extra])), m);
-    emit(s, 'die', { x: m.x, y: m.y });
+    emit(s, 'die', { x: m.x, y: m.y, kind: m.type });
     if (m.type === 'boss') toast(s, `${d.name}를 쓰러뜨렸다!`);
   }
 
@@ -3110,6 +3130,7 @@ const RE = (() => {
       return true;
     },
     remove: (s, tx, ty) => removeAt(s, whole(tx), whole(ty)),
+    turn: (s, tx, ty) => turnAt(s, whole(tx), whole(ty)),
     stash: (s, tx, ty, k, dir) => stash(s, whole(tx), whole(ty), String(k), dir > 0 ? 1 : -1),
     expand: s => expand(s),
     trade: (s, i) => trade(s, whole(i)),
@@ -3317,7 +3338,7 @@ const RE = (() => {
     ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, hoardAt, guardsLeft, turned, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
     clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
-    place, placeCheck, removeAt, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
+    place, placeCheck, removeAt, turnable, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
     comfort, maxHp, LOT, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,
     join, part, command, pack, snapshot, apply, follow, JOBS, MELEE, ARROWS, nameOf, aimed,
   };
