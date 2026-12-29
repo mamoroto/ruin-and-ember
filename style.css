@@ -509,46 +509,135 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 [data-skin="glass"] i { background: linear-gradient(90deg, #10131c 0 34%, #5a6072 34% 67%, #7fe0c4 67%); }
 [data-skin="paper"] i { background: linear-gradient(90deg, #efe0bb 0 34%, #9b7038 34% 67%, #7c2a1f 67%); }
 
-/* 캠핑: 초록 천막 천에 바느질 테두리 */
+/* 캠핑: 초록 천막 천 */
 :root[data-theme="camp"] { --ink: #fdf6e3; --dim: #c3cbb0; --panel: #2f3d2c; --slot: #212b20; --wood: #d9c79a; --wood-lo: #5f7153; --btn: linear-gradient(#5c7048 0 50%, #52643f 50%); --btn-hover: linear-gradient(#6f8657 0 50%, #62764c 50%); --edge: #141a12; --ember: #f39a4a; --gold: #ffd97a; }
-:root[data-theme="camp"] :is(.panel, #toast, #tip) { border: 2px dashed var(--wood); border-radius: 10px; box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--edge), 0 10px 0 4px rgba(0, 0, 0, .3); }
-:root[data-theme="camp"] .card { border: 3px dashed var(--wood); border-radius: 16px; box-shadow: 0 0 0 6px var(--panel), 0 0 0 9px var(--edge), 0 18px 0 6px rgba(0, 0, 0, .3); }
-:root[data-theme="camp"] :is(button, .slot, .chip, #goal, #need, #raid, #chatLog p, #craftList li, #slotList li, .card dl) { border-radius: 9px; }
-:root[data-theme="camp"] #goal { background: rgba(33, 43, 32, .92); border-color: var(--wood-lo); }
-:root[data-theme="camp"] #chatLog p { background: rgba(33, 43, 32, .9); }
-
-/* 먹빛: 뒤가 비치는 얇은 테두리, 장식 없음 */
+/* 먹빛: 뒤가 비치는 얇은 선 */
 :root[data-theme="glass"] { --ink: #f4f6fb; --dim: #a9b0c3; --panel: rgba(16, 19, 28, .66); --slot: rgba(255, 255, 255, .09); --wood: rgba(255, 255, 255, .24); --wood-lo: rgba(255, 255, 255, .16); --btn: linear-gradient(rgba(255, 255, 255, .15), rgba(255, 255, 255, .1)); --btn-hover: linear-gradient(rgba(255, 255, 255, .28), rgba(255, 255, 255, .22)); --edge: rgba(0, 0, 0, .5); --ember: #7fe0c4; --gold: #ffd978; }
-:root[data-theme="glass"] :is(.panel, #toast, #tip) { border: 1px solid var(--wood); border-radius: 14px; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-:root[data-theme="glass"] .card { background: rgba(16, 19, 28, .9); border: 1px solid var(--wood); border-radius: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .5); }
-:root[data-theme="glass"] button:not(.primary, #act, #repair, #repair2, #dodge, #ping, #chatBtn, #emoteBtn) { border-width: 1px; border-color: var(--wood); border-radius: 10px; box-shadow: none; text-shadow: none; }
-:root[data-theme="glass"] button[aria-pressed="true"], :root[data-theme="glass"] #bbList button.sel { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
-:root[data-theme="glass"] :is(.slot, .chip, .track, #goal, #need, #raid, #chatLog p, #craftList li, #slotList li, .card dl) { border-width: 1px; border-radius: 10px; box-shadow: none; }
+:root[data-theme="glass"] .panel { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px); }
 :root[data-theme="glass"] .track i { border-radius: 8px; background: var(--c); }
-:root[data-theme="glass"] :is(.bar, #clock strong, .card h1, .card h2) { text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
-
+:root[data-theme="glass"] .track { border-width: 1px; border-radius: 10px; box-shadow: none; }
+:root[data-theme="glass"] :is(.bar, #clock strong) { text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 /* 양피지: 밝은 종이에 먹 글씨 */
 :root[data-theme="paper"] { --ink: #35230f; --dim: #745c40; --panel: #f0e1bc; --slot: #e3ce9f; --wood: #9b7038; --wood-lo: #b99861; --btn: linear-gradient(#f9ecc8 0 50%, #efdcab 50%); --btn-hover: linear-gradient(#fff5d8 0 50%, #f8e8bc 50%); --edge: #5a3d1c; --ember: #a5430c; --gold: #8f4700; }
-:root[data-theme="paper"] :is(button, .bar, #clock strong, .card h2, #banner b, #dodge, #chatBtn, #emoteBtn) { text-shadow: none; }
-:root[data-theme="paper"] .card h1 { color: #7c2a1f; text-shadow: 0 2px 0 rgba(255, 255, 255, .7); }
-:root[data-theme="paper"] :is(.card .primary, #craftTabs button[aria-selected="true"], #ping) { color: #2a1208; background: linear-gradient(#ffd964 0 52%, #efb23a 52%); }
-:root[data-theme="paper"] #goal { background: rgba(240, 225, 188, .95); }
-:root[data-theme="paper"] #raid { background: #f4c7b4; }
-:root[data-theme="paper"] #raid b, :root[data-theme="paper"] .slot.full :is(b, i) { color: #99291a; }
-:root[data-theme="paper"] #chatLog p { background: rgba(240, 225, 188, .95); }
+:root[data-theme="paper"] :is(button, .bar, #clock strong, #banner b, #dodge, #chatBtn, #emoteBtn) { text-shadow: none; }
+:root[data-theme="paper"] #ping { color: #2a1208; background: linear-gradient(#ffd964 0 52%, #efb23a 52%); }
 :root[data-theme="paper"] :is(#storm, .costs em, .card dt, #coopStatus, #room) { color: #24558a; }
 :root[data-theme="paper"] :is(#land, .done) { color: #3d6410; }
 :root[data-theme="paper"] :is(.why, .pct) { color: #8f4700; }
-:root[data-theme="paper"] :is(.lack, .why.lack, .bar.low b) { color: #b51c1c; }
+:root[data-theme="paper"] :is(.lack, .why.lack, .bar.low b, #raid b, .slot.full b, .slot.full i) { color: #b51c1c; }
 :root[data-theme="paper"] .bar.low .track { animation-name: blink-paper; }
 @keyframes blink-paper { to { border-color: #b51c1c; background: #f3b6bd; } }
 :root[data-theme="paper"] #pauseBtn::before, :root[data-theme="paper"] #pauseBtn::after, :root[data-theme="paper"] #zoomOut::before, :root[data-theme="paper"] #zoomIn::before, :root[data-theme="paper"] #zoomIn::after { background: #24558a; }
 :root[data-theme="paper"] .tool[aria-pressed="true"] { background-color: #ffd964; }
 :root[data-theme="paper"] .tool.broken { background-color: #f3b6bd; }
-:root[data-theme="paper"] :is(.head button[aria-pressed="true"], #craftList button.learn:not(:disabled), #dodge, #chatBtn, #emoteBtn) { color: #fff; }
-:root[data-theme="paper"] :is(#craftList, #boxList, #tradeList) button:disabled { background: #d9c79d; color: #917c57; }
+:root[data-theme="paper"] :is(#dodge, #chatBtn, #emoteBtn) { color: #fff; }
 :root[data-theme="paper"] #banner { color: #f6efe0; }
 :root[data-theme="paper"] #banner b { color: #ffd25e; }
 :root[data-theme="paper"] .float:not(.dmg, .miss) { color: #ffd25e; }
-/* 보상 창은 어느 디자인에서나 밤색 금테 그대로 */
-:root[data-theme="paper"] .reward .card { --ink: #f6efe0; --dim: #b7a69c; --gold: #ffd25e; --slot: #1a1317; --edge: #120b0e; --wood: #8a5f3c; color: var(--ink); }
+
+/* ── 디자인별 틀: assets/ui/*.svg 를 9조각으로 늘여 쓴다 ── */
+:root {
+  --f-panel: url(assets/ui/wood-panel.svg) 14 fill / 14px stretch;
+  --f-card: url(assets/ui/wood-card.svg) 28 fill / 28px stretch;
+  --f-btn: url(assets/ui/wood-btn.svg) 10 fill / 8px stretch;
+  --f-on: url(assets/ui/wood-on.svg) 10 fill / 8px stretch;
+  --f-primary: url(assets/ui/wood-primary.svg) 10 fill / 8px stretch;
+  --f-slot: url(assets/ui/wood-slot.svg) 8 fill / 6px stretch;
+  --f-ring: url(assets/ui/wood-slot.svg) 8 / 5px stretch;
+  --f-title: url(assets/ui/wood-title.svg) 12 24 fill / 8px 24px stretch;
+  --title-ink: #ffd25e; --title-shadow: 0 2px 0 #120b0e; --primary-ink: #2a1208; --slot-r: 5px;
+  --round-border: 3px solid var(--edge); --round-ring: 0 0 0 3px var(--wood), 0 0 0 5px var(--edge);
+  --rule: linear-gradient(var(--wood) 0 50%, var(--edge) 50%) center / 100% 4px no-repeat;
+}
+:root[data-theme="camp"] {
+  --f-panel: url(assets/ui/camp-panel.svg) 12 fill / 12px round;
+  --f-card: url(assets/ui/camp-card.svg) 24 fill / 24px round;
+  --f-btn: url(assets/ui/camp-btn.svg) 12 fill / 9px round;
+  --f-on: url(assets/ui/camp-on.svg) 12 fill / 9px round;
+  --f-primary: url(assets/ui/camp-primary.svg) 12 fill / 9px round;
+  --f-slot: url(assets/ui/camp-slot.svg) 10 fill / 8px round;
+  --f-ring: url(assets/ui/camp-slot.svg) 10 / 6px round;
+  --f-title: url(assets/ui/camp-title.svg) 12 20 fill / 8px 20px stretch;
+  --title-ink: #33240f; --title-shadow: none; --slot-r: 9px;
+  --round-border: 3px dashed #f0dfae; --round-ring: 0 0 0 3px var(--edge);
+  --rule: repeating-linear-gradient(90deg, var(--wood) 0 7px, transparent 7px 12px) center / 100% 2px no-repeat;
+}
+:root[data-theme="glass"] {
+  --f-panel: url(assets/ui/glass-panel.svg) 14 fill / 14px stretch;
+  --f-card: url(assets/ui/glass-card.svg) 32 fill / 32px stretch;
+  --f-btn: url(assets/ui/glass-btn.svg) 11 fill / 9px stretch;
+  --f-on: url(assets/ui/glass-on.svg) 11 fill / 9px stretch;
+  --f-primary: url(assets/ui/glass-primary.svg) 11 fill / 9px stretch;
+  --f-slot: url(assets/ui/glass-slot.svg) 8 fill / 7px stretch;
+  --f-ring: url(assets/ui/glass-slot.svg) 8 / 6px stretch;
+  --f-title: url(assets/ui/glass-title.svg) 12 32 fill / 8px 28px stretch;
+  --title-ink: #ffd978; --title-shadow: 0 1px 3px rgba(0, 0, 0, .7); --primary-ink: #06231c; --slot-r: 6px; --title-pad: 16px;
+  --round-border: 2px solid #7fe0c4; --round-ring: 0 0 0 4px rgba(127, 224, 196, .22);
+  --rule: linear-gradient(90deg, var(--ember), transparent) center / 100% 2px no-repeat;
+}
+:root[data-theme="paper"] {
+  --f-panel: url(assets/ui/paper-panel.svg) 12 fill / 12px stretch;
+  --f-card: url(assets/ui/paper-card.svg) 22 fill / 22px stretch;
+  --f-btn: url(assets/ui/paper-btn.svg) 12 fill / 9px stretch;
+  --f-on: url(assets/ui/paper-on.svg) 12 fill / 9px stretch;
+  --f-primary: url(assets/ui/paper-primary.svg) 12 fill / 9px stretch;
+  --f-slot: url(assets/ui/paper-slot.svg) 10 fill / 8px stretch;
+  --f-ring: url(assets/ui/paper-slot.svg) 10 / 6px stretch;
+  --f-title: url(assets/ui/paper-title.svg) 10 26 fill / 8px 24px stretch;
+  --title-ink: #fff2d2; --title-shadow: 0 1px 0 #3a0f0a; --primary-ink: #fff2d2; --slot-r: 10px;
+  --round-border: 5px double var(--edge); --round-ring: 0 3px 0 rgba(0, 0, 0, .3);
+  --rule: linear-gradient(var(--edge) 0 25%, transparent 25% 75%, var(--edge) 75%) center / 100% 4px no-repeat;
+}
+
+.card { border: 4px solid transparent; border-image: var(--f-card); border-radius: 0; background: none; box-shadow: none; }
+.panel, #toast, #tip, #goal { border: 3px solid transparent; border-image: var(--f-panel); border-radius: 0; background: none; box-shadow: none; }
+#goal { padding-block: 8px; }
+/* 습격 예고: 같은 틀에 붉은 빛 */
+#raid { padding-block: 7px; border: 3px solid transparent; border-image: var(--f-panel); border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 0 5px rgba(255, 72, 72, .85)); }
+
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button, .secondary, .close {
+  border: 2px solid transparent; border-image: var(--f-btn); border-radius: 0; background: none; box-shadow: none; }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:hover:not(:disabled), .secondary:hover:not(:disabled), .close:hover { background: none; filter: brightness(1.18); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:active:not(:disabled), .secondary:active:not(:disabled), .close:active { box-shadow: none; transform: translateY(2px); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:disabled, .secondary:disabled { background: none; filter: grayscale(.65) brightness(.74); }
+/* 고른 상태 */
+:is(#actions, #bbList, #roomTools, .head, .tabs, #emotes, #outfits, #cheat) button[aria-pressed="true"], .tabs button[aria-selected="true"], .secondary[aria-pressed="true"], #bbList button.sel {
+  border-image: var(--f-on); background: none; box-shadow: none; }
+
+.card .primary, #repair, #repair2 { border: 3px solid transparent; border-image: var(--f-primary); border-radius: 0; background: none; box-shadow: none; color: var(--primary-ink); text-shadow: none; }
+:root[data-theme="paper"] .slot.none { opacity: .78; }
+.card .primary:active, #repair:active, #repair2:active { box-shadow: none; }
+#craftTabs button[aria-selected="true"], .tabs button[aria-selected="true"] { border-image: var(--f-primary); color: var(--primary-ink); text-shadow: none; }
+
+#inv .slot, .slot, .chip, .card dl, #craftList li, #slotList li, #chatLog p, #need { border: 2px solid transparent; border-image: var(--f-slot); border-radius: 0; background: none; box-shadow: none; }
+.sheet button.chip[aria-pressed="true"] { border-image: var(--f-on); box-shadow: none; }
+/* 도구 칸은 그림이 배경이라 가운데를 비우고 테만 두른다 */
+.tool { border: 2px solid transparent; border-image: var(--f-ring); border-radius: var(--slot-r); }
+.tool[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--gold); }
+.tool.ammo { box-shadow: 0 0 0 1px var(--gold); }
+.tool.broken { box-shadow: 0 0 0 2px #ff8095; }
+
+/* 둥근 손가락 버튼은 테두리만 디자인을 따른다 */
+#act, #dodge, #ping, #chatBtn, #emoteBtn { border: var(--round-border); box-shadow: var(--round-ring); }
+#act { background: linear-gradient(#ffa850 0 52%, #ef7d35 52%); color: #2a1208; text-shadow: none; } /* 어느 디자인이든 같은 주황 */
+
+/* 제목판 */
+.card h1, .card h2 { display: table; margin-left: auto; margin-right: auto; padding: 0 var(--title-pad, 6px); border: 6px solid transparent; border-width: 6px 18px; border-image: var(--f-title); color: var(--title-ink); text-shadow: var(--title-shadow); }
+.sheet header h2 { margin: 0; }
+.sheet h3 { display: flex; align-items: center; gap: 8px; }
+.sheet h3::after { content: ''; flex: 1; min-width: 12px; height: 6px; background: var(--rule); }
+
+/* 고르는 버튼은 저마다 자기 틀을 미리 보여 준다 */
+.skins button[data-skin="wood"] { border-image: url(assets/ui/wood-btn.svg) 10 fill / 8px; color: #f6efe0; }
+.skins button[data-skin="wood"][aria-pressed="true"] { border-image: url(assets/ui/wood-on.svg) 10 fill / 8px; }
+.skins button[data-skin="camp"] { border-image: url(assets/ui/camp-btn.svg) 12 fill / 9px; color: #fdf6e3; }
+.skins button[data-skin="camp"][aria-pressed="true"] { border-image: url(assets/ui/camp-on.svg) 12 fill / 9px; }
+.skins button[data-skin="glass"] { border-image: url(assets/ui/glass-btn.svg) 11 fill / 9px; color: #f4f6fb; }
+.skins button[data-skin="glass"][aria-pressed="true"] { border-image: url(assets/ui/glass-on.svg) 11 fill / 9px; }
+.skins button[data-skin="paper"] { border-image: url(assets/ui/paper-btn.svg) 12 fill / 9px; color: #35230f; text-shadow: none; }
+.skins button[data-skin="paper"][aria-pressed="true"] { border-image: url(assets/ui/paper-on.svg) 12 fill / 9px; }
+
+/* 보상 창은 어느 디자인에서나 밤색 나무 틀 그대로 */
+:root[data-theme="paper"] .reward .card { --ink: #f6efe0; --dim: #b7a69c; --gold: #ffd25e; --slot: #1a1317; --edge: #120b0e; --wood: #8a5f3c; color: var(--ink);
+  --f-card: url(assets/ui/wood-card.svg) 28 fill / 28px stretch; --f-primary: url(assets/ui/wood-primary.svg) 10 fill / 8px stretch; --f-slot: url(assets/ui/wood-slot.svg) 8 fill / 6px stretch;
+  --f-title: url(assets/ui/wood-title.svg) 12 24 fill / 8px 24px stretch; --title-ink: #ffd25e; --title-shadow: 0 2px 0 #120b0e; --primary-ink: #2a1208; }
