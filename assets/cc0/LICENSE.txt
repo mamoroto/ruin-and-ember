@@ -1,0 +1,4 @@
+atlas.png 의 타일 출처 (모두 CC0 1.0, 출처 표시 의무 없음). 색은 Night Forest 색표에 맞춰 바꿨다.
+- Kenney (https://kenney.nl): Tiny Town, Tiny Dungeon, Tiny Farm, Tiny Battle, Roguelike/RPG pack, 1-Bit Pack
+- Clint Bellanger (https://clintbellanger.net): Tiny Creatures
+받은 곳: https://opengameart.org

@@ -1,5 +1,5 @@
 // 도트 팩(assets/night-forest-16px, LICENSE.txt 참고)을 코드 그림 위에 덮어쓴 뒤 main.js 를 켠다.
-// 팩에 없는 그림(구울·궁수·사슴·건물·아이콘 등)은 코드 그림을 그대로 쓴다.
+// 나머지(건물·물건·아이콘·남은 몬스터)는 skin.js 가 assets/cc0 의 팩 그림으로 덮는다.
 (() => {
   // 듀얼 그리드: 점을 품은 칸 꼭짓점의 네 칸이 풀인지로 타일 번호(NW 1, NE 2, SW 4, SE 8)와 타일 안 자리를 고른다
   const autotile = (x, y, T, grass) => {
@@ -10,11 +10,11 @@
   if (typeof document === 'undefined') { module.exports = { autotile }; return; }
 
   const DIR = 'assets/night-forest-16px/night-forest-16px/';
-  const load = name => new Promise((ok, no) => {
+  const load = (name, base = DIR) => new Promise((ok, no) => {
     const i = new Image();
     i.onload = () => ok(i);
     i.onerror = () => no(new Error(name));
-    i.src = DIR + name;
+    i.src = base + name;
   });
   const canvas = (w, h, draw) => {
     const c = HD.make(w, h), g = c.getContext('2d', { willReadFrequently: true });
@@ -180,6 +180,7 @@
     mob('golem', img.golem, 7, [1, 15], '#f6eed2', [[6.5, 6.5], [9.5, 6.5]]);
     mob('boss', img.boss, 5, [1, 31], '#ffcc60', [[13, 12.5], [19, 12.5]]);
     props(img);
+    await SKIN({ load, canvas, mob });
   }
 
   swap()

@@ -1476,3 +1476,12 @@ console.log('OK: 생존·방어 검사 통과');
   for (const f of sheet.frames) assert.deepStrictEqual([f.index, f.row * sheet.sheet.cols + f.col], [f.mask, f.mask]);
   console.log('OK: 바닥 타일 검사 통과');
 }
+// 팩 그림: 팩에 없는 몬스터는 skin.js 가 CC0 시트에서 가져온다. 시트의 이름은 겹치지 않는다
+{
+  const atlas = require('./assets/cc0/atlas.json'), skin = require('fs').readFileSync('js/skin.js', 'utf8');
+  const added = [...skin.matchAll(/mob\('(\w+)'/g)].map(m => m[1]);
+  assert.deepStrictEqual(['wolf', 'bat', 'golem', 'boss', ...added].sort(), Object.keys(RE.MOBS).sort());
+  assert.strictEqual(new Set(atlas.names).size, atlas.names.length);
+  for (const n of added) assert.ok(atlas.names.includes(n), n);
+  console.log('OK: 팩 그림 검사 통과');
+}
