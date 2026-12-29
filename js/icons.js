@@ -23,8 +23,22 @@
       draw(g);
     }).img;
   };
-  const icon = draw => fitted(48, draw);
-  const card = draw => fitted(96, draw);
+  // 마무리: 왼쪽 위는 빛, 오른쪽 아래는 그늘을 한 겹 더 얹어 입체로. 테두리 색 점은 그대로
+  const polish = img => {
+    const n = img.width, g = img.getContext('2d'), p = g.getImageData(0, 0, n, n), d = p.data, o = d.slice();
+    const edge = (x, y) => { const i = (y * n + x) * 4; return x < 0 || y < 0 || x >= n || y >= n || !o[i + 3] || (o[i] === 42 && o[i + 1] === 26 && o[i + 2] === 22); }; // 바깥 또는 OUT
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (edge(x, y)) continue;
+      let k = ((n - x - y) / n) * 0.2; // 비스듬한 그러데이션
+      if (edge(x - 2, y) || edge(x, y - 2)) k += 0.3;
+      else if (edge(x + 2, y) || edge(x, y + 2)) k -= 0.22;
+      for (let c = 0, i = (y * n + x) * 4; c < 3; c++) d[i + c] = k > 0 ? o[i + c] + (255 - o[i + c]) * Math.min(k, 0.55) : o[i + c] * (1 + Math.max(k, -0.35));
+    }
+    g.putImageData(p, 0, 0);
+    return img;
+  };
+  const icon = draw => polish(fitted(48, draw));
+  const card = draw => polish(fitted(96, draw));
   const body = (g, path, c, d = 4) => cel(g, path, c, d, 2.8);
   const glint = (g, x, y, rx = 2.6, ry = rx) => { g.fillStyle = '#ffffff'; g.fill(oval(x, y, rx, ry, -0.7)); };
 
@@ -267,6 +281,89 @@
   });
   const rideIcon = (wheels, draw) => icon(g => { for (const [x, y, r] of wheels) tyre(g, x, y, r); draw(g); });
   const parts = {
+    meat: icon(g => {
+      body(g, P('M8 30 Q6 14 24 11 Q42 9 42 22 Q42 36 26 38 Q11 40 8 30 Z'), C.red, 5);
+      body(g, P('M13 28 Q13 18 25 17 Q35 17 35 23 Q35 31 25 32 Q15 34 13 28 Z'), C.coral || C.red, 2);
+      body(g, oval(22, 25, 5, 4), C.cream, 1);
+    }),
+    bbq: icon(g => {
+      strap(g, C.plank[0], 3.4, [6, 43], [16, 33]);
+      body(g, oval(27, 21, 16, 13, -0.7), C.wood, 6);
+      for (const [a, b] of [[[20, 18], [30, 30]], [[27, 12], [37, 24]]]) line(g, C.deep[1], 2.4, a, b);
+      body(g, oval(8, 41, 3.4), C.cream, 1);
+    }),
+    jerky: icon(g => {
+      for (const [x, c] of [[9, C.rust], [21, C.wood], [31, C.rust]]) {
+        body(g, P(`M${x} 9 Q${x + 9} 6 ${x + 9} 14 L${x + 7} 40 Q${x + 3} 44 ${x + 1} 39 L${x - 1} 16 Z`), c, 3);
+        line(g, c[2], 1.4, [x + 3, 14], [x + 4, 34]);
+      }
+    }),
+    mushroom: icon(g => {
+      for (const [x, y, r] of [[18, 22, 13], [33, 29, 9]]) {
+        body(g, poly([[x - r / 3, y], [x + r / 3, y], [x + r / 2.5, y + r + 3], [x - r / 2.5, y + r + 3]]), C.cream, 2);
+        body(g, P(`M${x - r} ${y + 3} Q${x - r} ${y - r} ${x} ${y - r} Q${x + r} ${y - r} ${x + r} ${y + 3} Q${x} ${y + 7} ${x - r} ${y + 3} Z`), C.red, 4);
+        dot(g, C.cream[2], x - r / 2, y - r / 2, 4, 3);
+        dot(g, C.cream[2], x + r / 4, y - r / 4, 3, 2);
+      }
+    }),
+    soup: icon(g => {
+      body(g, P('M6 22 L42 22 Q40 42 24 42 Q8 42 6 22 Z'), C.wood, 5);
+      body(g, oval(24, 22, 18, 6), C.straw, 2);
+      body(g, oval(18, 21, 4, 3), C.red, 1);
+      body(g, oval(29, 23, 3.4, 2.6), C.cream, 1);
+      for (const x of [17, 27]) line(g, 'rgba(225,230,238,.85)', 2, [x, 14], [x - 2, 9], [x + 2, 4]);
+    }),
+    juice: icon(g => {
+      body(g, poly([[13, 12], [35, 12], [32, 42], [16, 42]]), C.glass, 3);
+      body(g, poly([[15, 22], [33, 22], [31, 40], [17, 40]]), C.red, 3);
+      strap(g, C.gold[0], 2.6, [28, 24], [35, 4]);
+      body(g, oval(15, 13, 6, 6), C.coral || C.red, 2);
+    }),
+    hotpot: icon(g => {
+      body(g, P('M6 20 L42 20 L39 38 Q37 43 24 43 Q11 43 9 38 Z'), C.charcoal, 5);
+      body(g, oval(24, 20, 18, 6), C.rust, 2);
+      for (const [x, y, c] of [[16, 19, C.cream], [25, 21, C.red], [32, 18, C.straw]]) body(g, oval(x, y, 3.6, 2.8), c, 1);
+      strap(g, C.steel[0], 3, [2, 24], [8, 24]);
+      strap(g, C.steel[0], 3, [40, 24], [46, 24]);
+      for (const x of [18, 28]) line(g, 'rgba(225,230,238,.85)', 2, [x, 12], [x - 2, 7], [x + 2, 2]);
+    }),
+    emote_heart: icon(g => {
+      body(g, P('M24 42 C6 30 5 18 9 13 C15 6 22 10 24 16 C26 10 33 6 39 13 C43 18 42 30 24 42 Z'), C.red, 5);
+      dot(g, C.cream[2], 13, 15, 4, 3);
+    }),
+    emote_laugh: icon(g => {
+      body(g, oval(24, 24, 18), C.gold, 5);
+      for (const x of [17, 31]) line(g, C.deep[1], 3, [x - 4, 20], [x, 16], [x + 4, 20]);
+      body(g, P('M13 27 Q24 44 35 27 Z'), C.deep, 2);
+    }),
+    emote_cry: icon(g => {
+      body(g, oval(24, 24, 18), C.gold, 5);
+      for (const x of [17, 31]) { line(g, C.deep[1], 3, [x - 4, 19], [x + 4, 19]); body(g, P(`M${x} 22 Q${x + 5} 31 ${x} 33 Q${x - 5} 31 ${x} 22 Z`), C.glass, 2); }
+      line(g, C.deep[1], 3, [17, 38], [24, 34], [31, 38]);
+    }),
+    emote_angry: icon(g => {
+      body(g, oval(24, 24, 18), C.coral || C.red, 5);
+      line(g, C.deep[1], 3.4, [12, 15], [21, 21]);
+      line(g, C.deep[1], 3.4, [36, 15], [27, 21]);
+      for (const x of [18, 30]) body(g, oval(x, 25, 3), C.deep, 1);
+      line(g, C.deep[1], 3, [16, 37], [24, 32], [32, 37]);
+    }),
+    emote_thumb: icon(g => {
+      body(g, P('M18 22 L24 8 Q30 6 30 13 L28 20 L39 20 Q43 23 40 27 Q43 31 39 34 Q41 39 35 40 L18 40 Z'), C.straw, 5);
+      body(g, poly([[7, 22], [16, 22], [16, 41], [7, 41]]), C.glass, 3);
+    }),
+    emote_help: icon(g => {
+      body(g, oval(24, 24, 18), C.red, 5);
+      body(g, P('M20 11 L28 11 L26 28 L22 28 Z'), C.cream, 2);
+      body(g, oval(24, 35, 4), C.cream, 1);
+    }),
+    gas: icon(g => {
+      body(g, poly([[9, 13], [27, 13], [33, 7], [40, 7], [40, 43], [9, 43]]), C.red, 4);
+      body(g, poly([[31, 3], [39, 3], [39, 8], [31, 8]]), C.metal, 1);
+      body(g, poly([[13, 8], [25, 8], [25, 13], [13, 13]]), C.charcoal, 1);
+      line(g, C.red[2], 3, [15, 20], [34, 37]);
+      line(g, C.red[2], 3, [34, 20], [15, 37]);
+    }),
     wire: icon(g => {
       for (const [w, c] of [[8, OUT], [4.6, '#c45947']]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(oval(23, 26, 15, 11, -0.35)); g.stroke(oval(25, 25, 10, 7, -0.35)); }
       strap(g, C.red[0], 3.4, [34, 19], [41, 8]);
@@ -484,11 +581,23 @@
       cel(g, oval(24, 18, 5, 2.4), ['#8d8470'], 0, 1.4);
       for (const [a, b] of [[[20, 33], [28, 33]], [[24, 29], [24, 37]]]) line(g, C.red[0], 3.6, a, b);
     }),
-    note: icon(g => {
-      body(g, poly([[9, 5], [33, 5], [40, 13], [40, 43], [9, 43]]), ['#f0e4c4', '#c4b088', '#fff6dc'], 4);
-      body(g, poly([[33, 5], [33, 13], [40, 13]]), ['#c4b088'], 0);
-      for (const [y, x] of [[15, 27], [21, 33], [27, 30], [33, 23]]) line(g, C.wood[1], 2, [15, y], [x, y]);
-      body(g, oval(33, 36, 5.4), C.red, 2);
+    note: card(g => { // 두루마리 쪽지 + 밀랍 도장 + 씨앗 주머니
+      const paper = ['#f0e0b8', '#c9ac76', '#fff5d6'];
+      body(g, poly([[20, 16], [68, 16], [68, 74], [20, 74]]), paper, 7);
+      for (const y of [16, 74]) {
+        body(g, P(`M14 ${y - 7} H74 Q82 ${y} 74 ${y + 7} H14 Q6 ${y} 14 ${y - 7} Z`), paper, 5);
+        body(g, oval(14, y, 5, 7), ['#c9ac76', '#9c7f4e', '#e6cf9c'], 2);
+      }
+      for (const [y, x] of [[30, 58], [38, 62], [46, 52], [54, 60], [62, 42]]) line(g, C.wood[1], 2.6, [28, y], [x, y]);
+      strap(g, C.red[0], 4, [58, 62], [52, 84]);
+      strap(g, C.red[0], 4, [62, 62], [66, 86]);
+      body(g, oval(60, 62, 10), C.red, 3);
+      body(g, oval(60, 62, 4.6), ['#a5322a', '#7a2018', '#d2584a'], 1.4);
+      body(g, P('M68 62 Q62 58 68 54 H82 Q88 58 82 62 Q96 74 90 84 Q84 90 75 90 Q64 90 60 84 Q54 74 68 62 Z'), C.tan, 8);
+      strap(g, C.leather[0], 3.4, [68, 62], [82, 62]);
+      body(g, P('M75 62 Q68 46 79 40 Q88 50 75 62 Z'), C.leaf2, 3);
+      for (const [x, y] of [[70, 76], [80, 80], [74, 84]]) body(g, oval(x, y, 3.2), C.red, 1.4);
+      glint(g, 56, 58, 2.6, 1.8);
     }),
     house: icon(g => {
       body(g, poly([[9, 23], [39, 23], [39, 43], [9, 43]]), C.wood, 4);

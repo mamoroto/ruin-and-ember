@@ -3,17 +3,17 @@
 const SFX = (() => {
   let ac = null, bus = null, hiss = null;
 
-  function out(vol, at, dur, attack = 0) {
+  function out(vol, at, dur, attack = 0, into = bus) {
     const g = ac.createGain();
     if (attack) {
       g.gain.setValueAtTime(0.001, at);
       g.gain.exponentialRampToValueAtTime(vol, at + attack);
     } else g.gain.setValueAtTime(vol, at);
     g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-    g.connect(bus);
+    g.connect(into);
     return g;
   }
-  function tone(freq, dur, { type = 'square', vol = 0.07, to = freq, delay = 0, attack = 0, cut = 0 } = {}) {
+  function tone(freq, dur, { type = 'square', vol = 0.07, to = freq, delay = 0, attack = 0, cut = 0, into } = {}) {
     const at = ac.currentTime + delay, o = ac.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(freq, at);
@@ -25,7 +25,7 @@ const SFX = (() => {
       low.frequency.value = cut;
       src = o.connect(low);
     }
-    src.connect(out(vol, at, dur, attack));
+    src.connect(out(vol, at, dur, attack, into));
     o.start(at);
     o.stop(at + dur);
   }
@@ -82,7 +82,12 @@ const SFX = (() => {
     step_water: () => { noise(0.16, { freq: vary(1300, 0.3), to: 400, q: 1.6, vol: 0.14 }); tone(vary(700, 0.3), 0.06, { type: 'sine', vol: 0.05, to: 1300, delay: 0.05 }); }, // 첨벙
     // ── 둘레 소리 ──
     cricket: () => { const f = vary(4300, 0.03); for (let i = 0; i < 4; i++) tone(f, 0.03, { type: 'sine', vol: 0.025, delay: i * 0.055 }); },
-    bird: () => { const f = vary(2400, 0.25); for (let i = 0; i < 3; i++) tone(f * (1 + i * 0.08), 0.08, { type: 'sine', vol: 0.035, to: f * 1.35, delay: i * 0.12 }); },
+    bird: () => { // 산새 셋 중 하나: 짹짹 · 또르르 · 뻐꾹
+      const f = vary(3000, 0.12), kind = (Math.random() * 3) | 0, say = (freq, to, dur, delay, vol = 0.04) => tone(freq, dur, { type: 'sine', vol, to, delay, attack: dur * 0.2 });
+      if (kind === 0) for (let i = 0; i < 3; i++) { say(f, f * 1.55, 0.07, i * 0.2); say(f * 1.55, f * 1.1, 0.06, i * 0.2 + 0.07, 0.03); }
+      else if (kind === 1) for (let i = 0; i < 12; i++) say(f * (i % 2 ? 1.22 : 1) * (1 - i * 0.008), f * (i % 2 ? 1.18 : 1.05), 0.032, i * 0.038, 0.032);
+      else for (const late of [0, 0.95]) { say(f * 0.33, f * 0.325, 0.2, late, 0.06); say(f * 0.264, f * 0.258, 0.36, late + 0.3, 0.06); }
+    },
     rain: () => { noise(0.55, { freq: 5200, vol: 0.05, kind: 'highpass', attack: 0.2 }); crackle(6, 0.4, { freq: 3600, vol: 0.05 }); },
     gale: () => { noise(0.7, { freq: vary(400, 0.4), to: vary(900, 0.4), q: 1.2, vol: 0.16, attack: 0.3 }); noise(0.5, { freq: 4800, vol: 0.07, kind: 'highpass', attack: 0.2 }); },
     fire: () => crackle(2, 0.1, { freq: 1700, vol: 0.12 }), // 장작 '타닥'
@@ -185,6 +190,7 @@ const SFX = (() => {
     },
     // ── 그 밖 ──
     rock: () => { noise(0.05, { freq: 3200, vol: 0.3 }); tone(520, 0.06, { vol: 0.05, to: 300 }); },
+    crunch: () => { noise(0.07, { freq: 2400, q: 0.6, vol: 0.28 }); noise(0.09, { freq: 1400, q: 0.7, vol: 0.22, delay: 0.06 }); }, // 자갈 밟는 소리
     bush: () => noise(0.12, { freq: 2200, vol: 0.12 }),
     debris: () => { noise(0.1, { freq: 900, vol: 0.2 }); tone(140, 0.08, { to: 100 }); },
     dirt: () => { noise(0.11, { freq: 650, q: 0.8, vol: 0.3 }); tone(130, 0.07, { type: 'triangle', vol: 0.16, to: 80 }); }, // 흙에 꽂는 소리
@@ -229,6 +235,8 @@ const SFX = (() => {
     goal: () => jingle([784, 1047], 0.12, { type: 'triangle', vol: 0.12 }),
     enter: () => tone(160, 0.14, { type: 'triangle', vol: 0.18, to: 240 }),
     sleep: () => jingle([392, 330, 262], 0.18, { type: 'sine', vol: 0.12 }),
+    water: () => { noise(0.3, { freq: 2600, vol: 0.1 }); noise(0.25, { freq: 1500, vol: 0.09, delay: 0.12 }); },
+    purr: () => { for (let i = 0; i < 7; i++) noise(0.05, { freq: 240, vol: 0.13, delay: i * 0.07 }); jingle([880, 1175], 0.09, { type: 'sine', vol: 0.05 }); },
     dawn: () => jingle([523, 659, 784], 0.16, { type: 'sine', vol: 0.1 }),
     dodge: () => { noise(0.14, { freq: 2200, vol: 0.14 }); tone(500, 0.12, { type: 'sine', vol: 0.08, to: 160 }); },
     miss: () => tone(900, 0.08, { type: 'sine', vol: 0.08, to: 1400 }),
@@ -242,7 +250,41 @@ const SFX = (() => {
     lose: () => jingle([392, 330, 262, 196], 0.22, { type: 'triangle', vol: 0.15 }),
   };
 
+  // ── 배경음악: assets/music 의 CC0 곡을 조용히 튼다 (출처는 assets/music/CREDITS.txt) ──
+  const TRACKS = { day: ['day', 0.14], night: ['night', 0.24], danger: ['danger', 0.15], cave: ['danger', 0.1] }; // [곡, 크기]
+  const players = {};
+  let quiet = false, last = 0;
+  try { quiet = localStorage.getItem('ruin-bgm') === 'off'; } catch {}
+  function player(name) {
+    const el = new Audio(`assets/music/${name}.mp3`), gain = ac.createGain(); // 게인으로 줄여야 아이폰에서도 크기가 먹는다
+    el.loop = true;
+    gain.gain.value = 0;
+    ac.createMediaElementSource(el).connect(gain);
+    gain.connect(ac.destination);
+    return { el, gain, vol: 0 };
+  }
+  function music(mood) { // 화면을 그릴 때마다 부른다. 분위기가 바뀌면 천천히 겹쳐 넘어간다
+    if (!ac || ac.state !== 'running') return;
+    const step = Math.min(0.1, ac.currentTime - last) * 0.09; // 2초 남짓에 걸쳐
+    last = ac.currentTime;
+    const track = quiet ? null : TRACKS[mood];
+    if (track && !players[track[0]]) players[track[0]] = player(track[0]);
+    for (const [name, p] of Object.entries(players)) {
+      const goal = track && track[0] === name ? track[1] : 0;
+      p.gain.gain.value = p.vol += Math.max(-step, Math.min(step, goal - p.vol));
+      if (goal && p.el.paused) p.el.play().catch(() => {}); // 막히면 다음 화면에서 다시
+      else if (!goal && p.vol <= 0 && !p.el.paused) p.el.pause();
+    }
+  }
+  if (typeof document === 'object') document.addEventListener('visibilitychange', () => { if (document.hidden) for (const p of Object.values(players)) p.el.pause(); });
+
   return {
+    music,
+    get musicOn() { return !quiet; },
+    setMusic(on) {
+      quiet = !on;
+      try { localStorage.setItem('ruin-bgm', on ? 'on' : 'off'); } catch {}
+    },
     unlock() {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;

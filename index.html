@@ -62,7 +62,7 @@
           <button type="button" id="buildBtn" title="건설·꾸미기 (B)"><span class="ico" data-icon="house"></span><span>건설</span><small>B</small></button>
           <button type="button" id="lightBtn" title="불 켜기·끄기 (T)" aria-pressed="false"><span class="ico" data-icon="htorch"></span><span id="lightName">불 켜기</span><small id="lightInfo">T</small></button>
           <button type="button" id="eat" title="먹기·붕대 (F)"><span class="ico" data-icon="cooked"></span><span id="eatName">먹기</span><small id="eatInfo"></small></button>
-          <button type="button" id="bagBtn" title="소지품 (I)"><span class="ico" data-icon="kit"></span><span>소지품</span><small>I</small></button>
+          <button type="button" id="bagBtn" title="소지품 (Tab · I)"><span class="ico" data-icon="kit"></span><span>소지품</span><small>Tab · I</small></button>
         </div>
       </div>
     </div>
@@ -88,6 +88,8 @@
       </form>
     </div>
     <button id="chatBtn" type="button" title="채팅 (Enter)">채팅</button>
+    <button id="emoteBtn" type="button" title="감정 표현 (M)">표현</button>
+    <div id="emotes" hidden></div>
 
     <div id="joy" aria-hidden="true"><i></i></div>
     <button id="act" type="button">행동</button>
@@ -118,12 +120,18 @@
           <button id="loadBtn" class="secondary" type="button" hidden>저장 불러오기</button>
         </div>
         <button id="coopBtn" class="secondary" type="button">친구와 함께하기</button>
+        <div class="skins" role="group" aria-label="화면 디자인">
+          <button type="button" class="secondary" data-skin="wood"><i></i>나무</button>
+          <button type="button" class="secondary" data-skin="camp"><i></i>캠핑</button>
+          <button type="button" class="secondary" data-skin="glass"><i></i>먹빛</button>
+          <button type="button" class="secondary" data-skin="paper"><i></i>양피지</button>
+        </div>
       </div>
       <dl>
         <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
         <dt>행동</dt><dd>E · 대상 클릭 · 행동 버튼</dd>
         <dt>회피</dt><dd>Shift · 회피 버튼</dd>
-        <dt>창</dt><dd>C 제작 · B 건설 · I 소지품 · P 정지</dd>
+        <dt>창</dt><dd>C 제작 · B 건설 · Tab(I) 소지품 · P 정지</dd>
         <dt>도구</dt><dd>1~9나 아래 도구 칸으로 손에 들기 · Z 무기 바꾸기 · G 화살 바꾸기 · V 탈것</dd>
         <dt>불</dt><dd>밤에는 T로 손 횃불을 켠다. 불이 없으면 보이지 않는다</dd>
         <dt>화면</dt><dd>휠 · + − · 두 손가락으로 확대·축소</dd>
@@ -164,13 +172,27 @@
           <button id="saveBtn" class="secondary" type="button">저장하기</button>
           <button id="slotBtn" class="secondary" type="button">저장 불러오기</button>
         </div>
+        <div class="chips"><button id="musicBtn" class="chip" type="button"></button></div>
+        <h3>화면 디자인</h3>
+        <div class="skins" role="group" aria-label="화면 디자인">
+          <button type="button" class="secondary" data-skin="wood"><i></i>나무</button>
+          <button type="button" class="secondary" data-skin="camp"><i></i>캠핑</button>
+          <button type="button" class="secondary" data-skin="glass"><i></i>먹빛</button>
+          <button type="button" class="secondary" data-skin="paper"><i></i>양피지</button>
+        </div>
         <h3>난이도 · 적의 힘, 습격 수, 배고픔, 자원이 다시 나는 시간</h3>
         <div id="bagLevel" class="chips"></div>
         <p id="bagName"></p>
         <div id="bagItems" class="grid"></div>
         <h3>도구 · 누르면 손에 든다</h3>
         <div id="bagTools" class="chips"></div>
+        <h3 id="relicHead" hidden>유물 · 동굴에서 찾은 것</h3>
+        <div id="bagRelics" class="chips"></div>
+        <h3>음식 · 누르면 먹는다</h3>
+        <div id="bagFood" class="chips"></div>
         <p id="comfort"></p>
+        <h3>마당 구역 · 바깥에서 4칸 안에 모으면 생긴다</h3>
+        <div id="zones"></div>
         <h3>옷</h3>
         <div id="wears" class="chips"></div>
         <h3>탈것 · 누르면 타고 내린다</h3>
@@ -185,7 +207,9 @@
           <dt>열매</dt><dd>산딸기는 허기, 머루는 수분, 불꽃열매는 체온을 채운다. 먹기를 누르면 지금 필요한 것부터 먹는다. 제작에는 아무 열매나 쓴다</dd>
           <dt>개척</dt><dd>새 땅에 깃발(건설 B)을 꽂으면 자원이 새로 생긴다. 그 땅에는 묘목·밭을, 바위산에는 채석장을 놓는다</dd>
           <dt>땅</dt><dd>초원·숲·바위산·늪·모래땅·고원·설원·폭풍골·화산. 늪·모래땅·설원·폭풍골·화산은 걸음이 느리다. 설원은 체온이 떨어지고, 화산은 서 있으면 조금씩 다친다(집·벙커 둘레는 괜찮다)</dd>
-          <dt>길</dt><dd>돌 1개로 한 칸. 길 위에서는 1.5배 빠르다</dd>
+          <dt>손님</dt><dd>꽃밭에 물을 주면 하루 동안 핀다 (비가 오면 저절로). 세 칸이 피면 고양이가 와서 선물을 주고, 아늑함 5부터는 이틀에 한 번 떠돌이 상인이 들른다. 해가 지면 돌아간다</dd>
+          <dt>구역</dt><dd>바깥에서 정해진 것을 4칸 안에 모으면 효과가 생긴다. 조건은 소지품의 ‘마당 구역’에서 본다</dd>
+          <dt>바닥</dt><dd>삽을 만들고 건설(B)에서 땅을 다진 뒤, 그 위를 끌어서 깐다. 판석은 걸음 1.5배 · 콘크리트는 탈것이 빠르고 시설이 덜 부서짐 · 자갈은 밤에 적이 밟으면 소리 · 데크와 잔디는 아늑함</dd>
           <dt>저장</dt><dd>자동 저장은 이어하기, 직접 저장은 3칸</dd>
           <dt>채팅</dt><dd>함께할 때 Enter나 채팅 버튼</dd>
           <dt>정지</dt><dd>P, Esc, 화면 위 일시정지 버튼. 함께할 때는 모두 멈춘다</dd>
@@ -238,9 +262,29 @@
     </div>
   </div>
 
+  <div id="box" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="boxTitle">
+    <div class="card sheet">
+      <header><h2 id="boxTitle">상자</h2><button class="close" type="button">닫기</button></header>
+      <div class="pair">
+        <button id="boxPut" class="secondary" type="button">모두 넣기</button>
+        <button id="boxTake" class="secondary" type="button">모두 꺼내기</button>
+      </div>
+      <ul id="boxList" class="scroller"></ul>
+    </div>
+  </div>
+
+  <div id="trade" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="tradeTitle">
+    <div class="card sheet">
+      <header><h2 id="tradeTitle">떠돌이 상인</h2><button class="close" type="button">닫기</button></header>
+      <p class="note">해가 지면 떠난다</p>
+      <ul id="tradeList" class="scroller"></ul>
+    </div>
+  </div>
+
   <div id="popup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="popTitle">
     <div class="card">
       <div id="popStage"><canvas id="popArt" width="96" height="96" aria-hidden="true"></canvas></div>
+      <p id="popGrade" hidden></p>
       <h2 id="popTitle"></h2>
       <p id="popBody"></p>
       <ul id="popLoot" aria-label="얻은 것"></ul>

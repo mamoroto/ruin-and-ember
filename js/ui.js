@@ -12,7 +12,7 @@ const UI = (() => {
     build: Object.keys(RE.BUILDS).filter(id => RE.BUILDS[id].study),
   };
   const BASIC = ['wood', 'stone', 'grass', 'iron', 'berry', 'fish'];
-  const EXTRA = ['grape', 'ember', 'hide', 'hardwood', 'rope', 'ingot', 'steel', 'dirt', 'page', 'arrow', 'farrow', 'parrow', 'bullet'];
+  const EXTRA = ['grape', 'ember', 'hide', 'hardwood', 'rope', 'ingot', 'steel', 'gas', 'meat', 'mushroom', 'dirt', 'page', 'arrow', 'farrow', 'parrow', 'bullet'];
   // 가진 수/한도. 설계도 조각은 한도가 없다
   const amount = (s, k) => (k === 'page' ? `<b>${s.inv[k]}</b>` : `<b>${s.inv[k]}<i>/${RE.cap(s)}</i></b>`);
   const slot = (s, k) => `${s.inv[k] ? '' : ' none'}${k !== 'page' && s.inv[k] >= RE.cap(s) ? ' full' : ''}`;
@@ -20,7 +20,7 @@ const UI = (() => {
   // V·탈것 버튼으로 탈 것: 마지막에 탔던 것, 없으면 가장 좋은 것
   const rideKind = s => { const mine = Object.keys(RE.RIDES).filter(k => s.tools[k]); return mine.includes(lastRide) ? lastRide : mine[mine.length - 1] || ''; };
   // 배터리를 쓰거나 채우는 것이 하나라도 있으면 눈금을 보여 준다
-  const electric = s => s.power > 0 || ['saw', 'drill', 'moto', 'truck'].some(k => s.tools[k]) || s.builds.some(b => ['solar', 'generator', 'robot'].includes(b.type));
+  const electric = s => s.power > 0 || ['saw', 'drill'].some(k => s.tools[k]) || s.builds.some(b => ['solar', 'generator', 'robot'].includes(b.type));
 
   const urls = new Map();
   const url = img => urls.get(img) || urls.set(img, img.toDataURL()).get(img);
@@ -140,19 +140,20 @@ const UI = (() => {
       if (!s.tools[k]) return '';
       const name = RE.TOOLS[k][s.tools[k]], left = percent(s, k);
       return `<button type="button" class="tool${left ? '' : ' broken'}" data-equip="${k}" aria-pressed="${s.held === k}" ${tip(k, name, `${i < 9 ? `${i + 1}번 · ` : ''}내구도 ${left}%`)} aria-label="${name} 들기, 내구도 ${left}%" style="${bg(ART[k + s.tools[k]])}"><small>${i < 9 ? i + 1 : ''}</small>${left < 100 ? `<i class="wear${left <= 25 ? ' low' : ''}"><u style="width:${left}%"></u></i>` : ''}</button>${s.held === k ? ammoChip(s) : ''}`; // 든 활·총 바로 옆에 탄
-    }).join('') + (ride ? `<button type="button" class="tool ride" data-ride="${s.ride ? '' : ride}" aria-pressed="${!!s.ride}" ${tip(ride, rideName, 'V로 타고 내린다')} aria-label="${rideName} ${s.ride ? '내리기' : '타기'}" style="${bg(ART[`${ride}1`])}"><small>V</small></button>` : ''));
+    }).join('') + (ride ? `<button type="button" class="tool ride" data-ride="${s.ride ? '' : ride}" aria-pressed="${!!s.ride}" ${tip(ride, rideName, 'V로 타고 내린다')} aria-label="${rideName} ${s.ride ? '내리기' : '타기'}" style="${bg(ART[`${ride}1`])}"><small>V</small></button>` : '') + fuelChip(s));
     if (s.held !== lastHeld) { // 키로 바꿔 든 것(과 탄)이 칸 밖에 있으면 보이게 넘긴다
       lastHeld = s.held;
       ($('belt').querySelector('[data-ammo]') || $('belt').querySelector('[data-equip][aria-pressed="true"]'))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     html($('inv'), [...BASIC, ...EXTRA.filter(k => s.inv[k])]
       .map(k => `<div class="slot${slot(s, k)}" ${tip(k, RE.ITEMS[k])}>${icon(ART[k])}<b>${s.inv[k]}</b></div>`).join('') + `<span class="limit">한도 ${RE.cap(s)}</span>`);
-    const meals = s.inv.cooked + s.inv.grilled + s.inv.stew;
+    const meals = Object.keys(RE.MEALS).reduce((n, k) => n + s.inv[k], 0);
     const wrap = s.bleed > 0 && s.inv.bandage > 0; // 피가 날 때는 같은 버튼이 붕대 감기
     const lamp = RE.lightOf(s);
-    put($('lightName'), lamp ? '불 끄기' : '불 켜기');
-    put($('lightInfo'), s.tools.flash && s.power > 0 ? '손전등' : lamp ? `횃불 ${Math.ceil(s.burn)}초` : `횃불 ${s.inv.htorch}`);
-    $('lightBtn').setAttribute('aria-pressed', !!lamp);
+    const lit = lamp === 'torch' || lamp === 'flash';
+    put($('lightName'), lit ? '불 끄기' : '불 켜기');
+    put($('lightInfo'), s.tools.flash && s.power > 0 ? '손전등' : lit ? `횃불 ${Math.ceil(s.burn)}초` : lamp ? '태엽등' : `횃불 ${s.inv.htorch}`);
+    $('lightBtn').setAttribute('aria-pressed', lit);
     put($('eatName'), wrap ? '붕대' : '먹기');
     put($('eatInfo'), wrap ? `남은 ${s.inv.bandage}` : meals ? `요리 ${meals}` : `열매 ${RE.owns(s, 'berry')}`);
 
@@ -177,7 +178,16 @@ const UI = (() => {
     if (mode.build) buildBar(s);
     if (panel === 'craft') craftList(s);
     if (panel === 'bag') bagBody(s);
+    if (panel === 'box') boxBody(s);
+    if (panel === 'trade') tradeBody(s);
     cards(s);
+  }
+
+  // 기름을 먹는 것이 있으면 남은 양을 보여 준다: 통 수와 탱크에 남은 비율
+  function fuelChip(s) {
+    if (!(s.tools.moto || s.tools.truck || s.tools.shovel > 1)) return '';
+    const left = Math.round((100 * s.tank) / RE.CAN);
+    return `<span class="tool fuel${RE.fueled(s) ? '' : ' broken'}" ${tip('gas', '기름', `가방 ${s.inv.gas}통 · 탱크 ${left}%`)} style="${bg(ART.gas)}" role="img" aria-label="기름 ${s.inv.gas}통, 탱크 ${left}%"><small>${s.inv.gas}</small><i class="wear${left <= 25 ? ' low' : ''}"><u style="width:${left}%"></u></i></span>`;
   }
 
   // 활·총을 들면 지금 쏠 탄과 남은 수. 활은 눌러서(G) 화살을 바꾼다
@@ -227,7 +237,8 @@ const UI = (() => {
       button = '<button type="button" disabled>보유</button>';
     } else {
       const have = r.give ? ` <i>보유 ${s.inv[r.give]}</i>` : '';
-      lines = `<div class="costs">${costs(s, r.cost)}${have}</div>${st.why ? `<small class="why${st.why.startsWith('재료 부족') ? ' lack' : ''}">${st.why}</small>` : ''}`;
+      const cost = RE.craftCost(s, id);
+      lines = `<div class="costs">${cost !== r.cost ? '<em>작업장 절약</em>' : ''}${costs(s, cost)}${have}</div>${st.why ? `<small class="why${st.why.startsWith('재료 부족') ? ' lack' : ''}">${st.why}</small>` : ''}`;
       button = `<button type="button" data-make="${id}"${st.ok ? '' : ' disabled'}>제작</button>`;
     }
     const got = !button.includes('data-') && (st.owned || (build && st.known)); // 끝난 것은 꺼진 모양
@@ -257,6 +268,14 @@ const UI = (() => {
     html($('bagTools'), owned.length
       ? owned.map(k => `<button type="button" class="chip" data-equip="${k}" aria-pressed="${s.held === k}" ${tip(k, RE.TOOLS[k][s.tools[k]])}>${icon(ART[k + s.tools[k]])}${RE.TOOLS[k][s.tools[k]]}${state4(s, k)}</button>`).join('')
       : '<span class="chip">아직 도구가 없다</span>');
+    const food = [...Object.keys(RE.MEALS), ...RE.BERRIES].filter(k => s.inv[k] > 0);
+    html($('bagFood'), food.length
+      ? food.map(k => `<button type="button" class="chip" data-eat="${k}" ${tip(k, RE.ITEMS[k])}>${icon(ART[k])}${RE.ITEMS[k]} ${s.inv[k]}</button>`).join('')
+      : '<span class="chip">먹을 것이 없다</span>');
+    $('relicHead').hidden = !s.relics.length;
+    put($('musicBtn'), SFX.musicOn ? '배경음악 · 켜짐' : '배경음악 · 꺼짐');
+    $('musicBtn').setAttribute('aria-pressed', SFX.musicOn);
+    html($('bagRelics'), s.relics.map(k => `<span class="chip">${RE.RELICS[k].name} · ${RE.RELICS[k].note}</span>`).join(''));
     const rides = Object.keys(RE.RIDES).filter(k => s.tools[k]);
     html($('bagRides'), rides.length
       ? rides.map(k => `<button type="button" class="chip" data-ride="${s.ride === k ? '' : k}" aria-pressed="${s.ride === k}" ${tip(k, RE.TOOLS[k][1])}>${icon(ART[`${k}1`])}${RE.TOOLS[k][1]}</button>`).join('')
@@ -266,6 +285,7 @@ const UI = (() => {
       ? [['', '기본 옷'], ...clothes.map(k => [k, RE.TOOLS[k][1]])]
         .map(([k, name]) => `<button type="button" class="chip" data-wear="${k}" aria-pressed="${s.wear === k}" ${k ? tip(k, name) : ''}>${k ? icon(ART[`${k}1`]) : ''}${name}${k ? state4(s, k) : ''}</button>`).join('')
       : '<span class="chip">제작(C)의 옷·가방에서 만든다</span>');
+    html($('zones'), RE.zoneStatus(s).map(z => `<div class="zone${z.done ? ' done' : ''}"><b>${z.name}</b><span>${z.effect}</span><small>${z.need}<br>${z.done ? '완성' : `모자람: ${z.missing.join(', ')}`}</small></div>`).join(''));
     put($('comfort'), `${s.job ? `직업 ${RE.nameOf(s)} · ` : ''}아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
     html($('bagLevel'), RE.LEVELS.map((l, i) => `<button type="button" class="chip" data-level="${i}" aria-pressed="${s.diff === i}">${l.name}</button>`).join(''));
     html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].front.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
@@ -281,14 +301,14 @@ const UI = (() => {
       const d = RE.BUILDS[t], known = RE.isKnown(s, t);
       const cls = [t === mode.type && !mode.remove ? 'sel' : '', known && RE.has(s, d.cost) ? '' : 'off'].join(' ');
       return `<button type="button" class="${cls}" data-build="${t}" aria-pressed="${t === mode.type && !mode.remove}" ${tip(t, label(t), [d.cozy ? `아늑함 +${d.cozy}` : '', i < 9 ? `${i + 1}번` : ''].filter(Boolean).join(' · '))}>`
-        + `${icon(ART.build[t], 'thumb')}<span>${label(t)}</span><small>${!known ? '연구 필요' : short(s, RE.buildCost(s, t)) || '터 잡기'}</small></button>`;
+        + `${icon(ART.build[t], 'thumb')}<span>${label(t)}</span><small>${!known ? '연구 필요' : short(s, RE.buildCost(s, t)) || (d.pave ? '재료 안 듦' : '터 잡기')}</small></button>`;
     }).join(''));
     const d = RE.BUILDS[mode.type];
     html($('bbHint'), mode.remove ? '치울 것을 누르세요 · E 앞 칸'
-      : !s.tools.hammer && mode.type !== 'campfire' && !d.home ? '망치가 있어야 짓는다 · 제작(C)'
+      : !s.tools.hammer && mode.type !== 'campfire' && !d.home && d.pave !== RE.PAVE.dirt ? '망치가 있어야 짓는다 · 제작(C)'
         : d.dig && !s.tools.shovel ? '삽이 있어야 판다 · 제작(C)'
         : !RE.isKnown(s, mode.type) ? '작업대 곁 제작(C) → 설비 연구'
-          : `${d.name}: ${needs(s, d.cost)} · ${d.hint || RE.DESC[mode.type]}`);
+          : `${d.name}: ${needs(s, d.cost) || '재료 안 듦'} · ${d.hint || RE.DESC[mode.type]}`);
     $('bbRemove').setAttribute('aria-pressed', mode.remove);
     $('bbTurn').hidden = !RE.BUILDS[mode.type].in;
     $('roomTools').hidden = !s.inside;
@@ -335,6 +355,11 @@ const UI = (() => {
     while (log.children.length > 6) log.firstChild.remove();
     setTimeout(() => line.classList.add('old'), 12000);
   }
+  function emotes(on = $('emotes').hidden) { // 감정 표현 고르기. 처음 열 때 그림 단추를 만든다
+    const box = $('emotes');
+    if (on && !box.childElementCount) box.innerHTML = Object.entries(RE.EMOTES).map(([k, name]) => `<button type="button" data-emote="${k}">${icon(ART['emote_' + k])}<span>${name}</span></button>`).join('');
+    box.hidden = !on;
+  }
   function chatOpen(on) {
     $('chat').classList.toggle('open', on);
     $('chatForm').hidden = !on;
@@ -343,14 +368,42 @@ const UI = (() => {
     else $('chatText').blur();
   }
 
+  // ── 상자 ── 넣고 꺼내는 것은 한 가지씩 통째로
+  let boxAt = null; // 연 상자의 칸
+  function boxBody(s) {
+    const b = RE.chestAt(s, boxAt.tx, boxAt.ty);
+    if (!b) return close(); // 멀어졌거나 부서졌다
+    const d = RE.BUILDS[b.type], store = b.store || {};
+    put($('boxTitle'), `${d.name} · 가지마다 ${d.hold}개`);
+    const rows = Object.entries(RE.ITEMS).filter(([k]) => s.inv[k] > 0 || store[k] > 0);
+    html($('boxList'), rows.length ? rows.map(([k, name]) => `<li>${icon(ART[k], 'thumb')}<div class="what"><strong>${name}</strong><small>가방 ${s.inv[k]} · 상자 ${store[k] || 0}</small></div>`
+      + `<button type="button" data-k="${k}" data-dir="1"${s.inv[k] > 0 && (store[k] || 0) < d.hold ? '' : ' disabled'}>넣기</button>`
+      + `<button type="button" data-k="${k}" data-dir="-1"${store[k] > 0 ? '' : ' disabled'}>꺼내기</button></li>`).join('')
+      : '<li class="none">넣을 재료가 없다</li>');
+  }
+  function tradeBody(s) { // 떠돌이 상인과 물건 바꾸기
+    const t = s.trader;
+    if (!t) return close(); // 떠났다
+    html($('tradeList'), t.offers.map((o, i) => {
+      const [give, n, get, m] = RE.OFFERS[o] || [], left = t.left[i];
+      if (!give) return '';
+      return `<li>${icon(ART[get], 'thumb')}<div class="what"><strong>${RE.ITEMS[get]} ${m}</strong><div class="costs">${costs(s, { [give]: n })}<i>${left ? `${left}번 남음` : '다 바꿨다'}</i></div></div>`
+        + `<button type="button" data-i="${i}"${left > 0 && RE.owns(s, give) >= n ? '' : ' disabled'}>교환</button></li>`;
+    }).join(''));
+  }
+  const move = (k, dir) => { actions.cmd('stash', boxAt.tx, boxAt.ty, k, dir); boxBody(state()); };
+
   // ── 창 열고 닫기 ──
-  function open(name) {
+  function open(name, at) {
     close();
     panel = name;
+    if (name === 'box') boxAt = { tx: at.tx, ty: at.ty };
     $(name).hidden = false;
     const s = state();
     if (name === 'craft') craftList(s);
     else if (name === 'bag') { bagBody(s); $(name).querySelector('.scroller').scrollTop = 0; } // 저장 버튼이 맨 위에 있다
+    else if (name === 'box') { boxBody(s); if (!panel) return; }
+    else if (name === 'trade') { tradeBody(s); if (!panel) return; }
     $(name).querySelector('.close').focus();
   }
   function close() {
@@ -374,12 +427,20 @@ const UI = (() => {
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(img, 0, 0, c.width, c.height);
   };
-  function burst(n) { // 보상이 터져 나오는 불티
+  // 귀한 정도: 보상 칸의 테두리와 빛 색
+  const RARE = ['page', 'motor', 'battery', 'circuit', 'board', 'steel', 'frame', 'chain', 'bar', 'cell'];
+  const FINE = ['iron', 'ingot', 'wire', 'tire', 'bandage', 'hardwood', 'rope', 'htorch', 'bullet', 'farrow', 'parrow', 'ember', 'stew', 'hotpot', 'bbq', 'meat'];
+  function burst(n) { // 보상이 터져 나오는 불티·색종이·반짝임
     const stage = $('popStage');
     for (const e of [...stage.querySelectorAll('i')]) e.remove();
+    const add = (cls, css) => { const e = document.createElement('i'); e.className = cls; e.style.cssText = css; stage.append(e); };
+    if (n) {
+      for (let i = 0; i < 36; i++) add('flake', `--x:${((i * 67) % 380) - 190}px;--r:${((i * 137) % 720) - 360}deg;--c:${['#ffd25e', '#fff6c8', '#ef7d35', '#8fd8ff', '#ff7f9c', '#9be37a'][i % 6]};animation-delay:${0.3 + (i % 9) * 0.12}s;animation-duration:${2 + (i % 5) * 0.35}s`);
+      for (const [x, y, d] of [[-92, -46, 0], [86, -58, 0.5], [-76, 30, 1], [98, 20, 1.5], [-132, -10, 0.8], [130, -22, 1.2]]) add('star', `margin:${y}px 0 0 ${x}px;animation-delay:${0.7 + d}s`);
+    }
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, r = 74 + (i % 3) * 30, e = document.createElement('i');
-      e.style.cssText = `--x:${Math.round(Math.cos(a) * r * 1.3)}px;--y:${Math.round(Math.sin(a) * r * 0.7)}px;--c:${['#ffd25e', '#fff6c8', '#ef7d35', '#8fd8ff'][i % 4]};animation-delay:${(i % 5) * 0.05}s`;
+      e.style.cssText = `--x:${Math.round(Math.cos(a) * r * 1.3)}px;--y:${Math.round(Math.sin(a) * r * 0.7)}px;--c:${['#ffd25e', '#fff6c8', '#ef7d35', '#8fd8ff'][i % 4]};animation-delay:${0.33 + (i % 5) * 0.05}s`;
       stage.append(e);
     }
   }
@@ -394,10 +455,17 @@ const UI = (() => {
         const loot = Object.entries(card.loot || {});
         $('popBody').textContent = loot.length ? card.body.split('\n').filter(l => !l.startsWith('획득:')).join('\n').trim() : card.body; // 얻은 것은 아래 칸으로
         $('popup').classList.toggle('reward', !!loot.length);
+        $('popup').classList.toggle('note', card.art === 'note');
         $('popLoot').hidden = !loot.length;
-        $('popLoot').innerHTML = loot.map(([k, n], i) => `<li style="--i:${i}">${icon(ART[k])}<b>+${n}</b><small>${RE.ITEMS[k]}</small></li>`).join('');
+        $('popLoot').innerHTML = loot.map(([k, n], i) => `<li class="${RARE.includes(k) ? 'rare' : FINE.includes(k) ? 'fine' : ''}" style="--i:${i}">${icon(ART[k])}<b>+${n}</b><small>${RE.ITEMS[k]}</small></li>`).join('');
         burst(loot.length ? 26 : 0);
-        draw('popArt', ART[card.art]);
+        const chest = card.tier && ART.coffers[card.tier], art = (chest && chest.big) || ART[card.art];
+        $('popup').dataset.tier = card.tier || '';
+        $('popGrade').hidden = !chest;
+        if (chest) $('popGrade').textContent = RE.CHESTS[card.tier].grade;
+        $('popArt').width = art.width; // 상자 그림은 크게 그려 둔 것을 그대로
+        $('popArt').height = art.height;
+        draw('popArt', art);
         const ok = $('popOk');
         ok.disabled = true; // 연타로 못 읽고 넘기는 것 방지
         setTimeout(() => { ok.disabled = false; ok.focus(); }, 450);
@@ -439,6 +507,10 @@ const UI = (() => {
       craftList(s); // 다음 프레임을 기다리지 않는다
     });
     watchTips();
+    on('boxList', b => move(b.dataset.k, Number(b.dataset.dir)));
+    on('tradeList', b => { actions.cmd('trade', Number(b.dataset.i)); tradeBody(state()); });
+    on('boxPut', () => move('all', 1));
+    on('boxTake', () => move('all', -1));
     on('craftTabs', b => { if (b.dataset.tab) { tab = b.dataset.tab; $('craftList').scrollTop = 0; craftList(state()); } });
     const equip = (b, s) => actions.cmd('equip', s.held === b.dataset.equip ? '' : b.dataset.equip);
     on('belt', (b, s) => {
@@ -446,6 +518,8 @@ const UI = (() => {
       else equip(b, s);
     });
     on('bbTurn', rotate);
+    $('musicBtn').addEventListener('click', () => { SFX.setMusic(!SFX.musicOn); put($('musicBtn'), SFX.musicOn ? '배경음악 · 켜짐' : '배경음악 · 꺼짐'); $('musicBtn').setAttribute('aria-pressed', SFX.musicOn); });
+    on('bagFood', (b, s) => { actions.cmd('eat', b.dataset.eat); bagBody(s); });
     on('bagRides', (b, s) => { actions.cmd('ride', b.dataset.ride); bagBody(s); });
     on('bagTools', (b, s) => { equip(b, s); bagBody(s); });
     on('bagLevel', (b, s) => { actions.level(Number(b.dataset.level)); bagBody(s); });
@@ -464,13 +538,13 @@ const UI = (() => {
     on('newGame', () => ask('지금 거점과 이어하기 기록이 사라지고 처음부터 시작합니다. 칸에 저장한 기록은 남습니다.', '새로 시작', () => actions.fresh()));
     for (const b of document.querySelectorAll('.close')) b.addEventListener('click', close);
     on('slotList', b => { if (slotPick) slotPick(Number(b.dataset.slot)); });
-    for (const id of ['craft', 'bag', 'slots']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) close(); }); // 바깥을 누르면 닫기
+    for (const id of ['craft', 'bag', 'slots', 'box']) $(id).addEventListener('pointerdown', e => { if (e.target.id === id) close(); }); // 바깥을 누르면 닫기
     on('askNo', () => { $('ask').hidden = true; onYes = null; });
     on('askYes', () => { const fn = onYes; close(); if (fn) fn(); });
   }
 
   return {
-    init, hud, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, rideKind,
+    init, hud, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, emotes, rideKind,
     get panel() { return panel; },
     get asking() { return !$('ask').hidden; },
     reset() { shownCard = null; close(); setBuild(false); chatOpen(false); $('chatLog').textContent = ''; $('pause').hidden = true; document.body.classList.remove('paused'); },

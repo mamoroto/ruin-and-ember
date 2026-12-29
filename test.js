@@ -833,7 +833,7 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
 { // 길은 빠르고 늪은 느리다
   const s = RE.create(33);
   rich(s);
-  s.tools.hammer = 1;
+  Object.assign(s.tools, { hammer: 1, shovel: 1 });
   clearing(s, MID, MID, 8);
   const walk = () => {
     at(s, MID - 4, MID);
@@ -843,9 +843,10 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   const plain = walk();
   for (let x = MID - 4; x <= MID + 4; x++) {
     at(s, x, MID + 1);
-    assert.ok(RE.place(s, 'road', x, MID), '길 ' + x);
+    assert.ok(RE.place(s, 'level', x, MID) && RE.place(s, 'road', x, MID), '길 ' + x);
   }
   assert.ok(walk() > plain * 1.4);
+  s.paving.fill(0);
   s.builds = [];
   s.grid.clear();
   for (let x = MID - 5; x <= MID + 5; x++) s.biome[MID * MAP + x] = 3;
@@ -1069,7 +1070,8 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
   assert.deepStrictEqual([s.inv.berry, s.inv.grape, s.inv.ember, s.inv.cooked], [0, 0, 1, 1]);
 
   // 먹기: 추우면 불꽃열매, 목마르면 머루, 아니면 있는 것부터
-  Object.assign(s.inv, { cooked: 0, grilled: 0, stew: 0, berry: 1, grape: 1, ember: 1 });
+  for (const k in RE.MEALS) s.inv[k] = 0;
+  Object.assign(s.inv, { berry: 1, grape: 1, ember: 1 });
   Object.assign(s, { temp: 40, hydration: 40, food: 40 });
   RE.eat(s);
   assert.deepStrictEqual([s.inv.ember, s.temp, s.food], [0, 55, 45]);
@@ -1307,6 +1309,84 @@ const box = (s, type) => { for (const [x, y] of [[63, 63], [64, 63], [65, 63], [
 console.log('OK: 생존·방어 검사 통과');
 
 
+// 동굴: 벽 미로를 지나 지키는 것을 물리치면 보물이 열리고 유물이 남는다
+{
+  const T = 16, s = RE.create(31);
+  assert.strictEqual(s.caves.length, 3);
+  for (const c of s.caves) { // 입구에서 보물까지 걸어갈 수 있다
+    const key = ([x, y]) => y * MAP + x, goal = key(RE.turned(c, 6, 6)), seen = new Set(), queue = [RE.turned(c, 6, 12)];
+    seen.add(key(queue[0]));
+    for (const [x, y] of queue) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const tx = x + dx, ty = y + dy, k = key([tx, ty]);
+        if (!seen.has(k) && !s.wall[k] && tx >= c.tx - 1 && ty >= c.ty - 1 && tx <= c.tx + RE.CAVE && ty <= c.ty + RE.CAVE) { seen.add(k); queue.push([tx, ty]); }
+      }
+    }
+    assert.ok(seen.has(goal), '입구에서 보물까지 길이 있다');
+    assert.strictEqual(s.water[goal], 0);
+  }
+  const c = s.caves[0], stand = (u, v) => Object.assign(s.player, RE.inCave(c, u, v));
+  stand(6, 10);
+  step(s, 0.1);
+  const guards = () => s.mobs.filter(m => m.lair === 0);
+  assert.strictEqual(guards().length, 5, '들어서면 지키는 것이 나타난다');
+  s.hp = 1e9;
+  step(s, 6);
+  assert.ok(guards().every(m => RE.caveAt(s, m) === c), '지키는 것은 동굴을 벗어나지 않는다');
+  assert.ok(!s.mobs.some(m => m.lair === undefined && !RE.MOBS[m.type].wild));
+  stand(6, 6);
+  s.mobs.length = 0;
+  s.hp = 100;
+  RE.interact(s);
+  assert.deepStrictEqual([s.relics, s.inv.page], [[], 0], '지키는 것이 남으면 안 열린다');
+  s.delve[0].dead = 31;
+  s.tools.bag = 3;
+  RE.interact(s);
+  assert.deepStrictEqual([s.relics, s.inv.page, s.inv.ingot], [[c.relic], 3, 3]);
+  assert.strictEqual(s.popups[0].tier, 'relic', '처음 여는 동굴 보물은 유물함');
+  s.popups.length = 0;
+  assert.strictEqual(RE.lightOf(s), c.relic === 'lamp' ? 'lamp' : '');
+  const back = RE.load(RE.save(s));
+  assert.deepStrictEqual([back.relics, back.delve[0].dead, back.caves.length], [s.relics, 31, 3]);
+  stand(6, 10);
+  Object.assign(s.player, { x: s.player.x + 40 * T > RE.SIZE - 20 ? s.player.x - 40 * T : s.player.x + 40 * T });
+  step(s, 0.1);
+  assert.strictEqual(guards().length, 0, '멀어지면 물러간다');
+  s.t += RE.CYCLE * 3;
+  stand(6, 10);
+  step(s, 0.1);
+  assert.strictEqual(guards().length, 5, '사흘 뒤 다시 채워진다');
+  assert.ok(RE.placeCheck(s, 'campfire', ...RE.turned(c, 6, 9)).includes('동굴'), '동굴에는 못 짓는다');
+  console.log('OK: 동굴 검사 통과');
+}
+
+// 감정 표현과 벙커 전용 버섯 재배상
+{
+  const s = RE.create(8);
+  s.fx.length = 0;
+  assert.strictEqual(RE.command(s, 0, 'emote', '__proto__'), false);
+  assert.ok(RE.command(s, 0, 'emote', 'heart') && s.fx.some(e => e.type === 'emote' && e.k === 'heart'));
+  s.tools.hammer = 1;
+  s.tools.bag = 3;
+  Object.assign(s.inv, { wood: 20, grass: 20, mushroom: 1 });
+  Object.assign(s.bunker, { x: 1024, y: 1024, open: true });
+  Object.assign(s, { inside: 'cabin', out: { x: 500, y: 500 } });
+  s.cabin.stage = 2;
+  assert.ok(RE.placeCheck(s, 'mushbed', 1, 1).includes('벙커'));
+  s.inside = 'bunker';
+  Object.assign(s.player, { x: 40, y: 40 });
+  assert.ok(RE.place(s, 'mushbed', 1, 2));
+  const bed = s.bunker.items.find(i => i.type === 'mushbed');
+  s.hp = 1e9;
+  step(s, 200);
+  assert.strictEqual(bed.stock, 1, '벙커에서 버섯이 자란다');
+  Object.assign(s.player, { x: 24, y: 40 });
+  s.popups.length = 0;
+  RE.interact(s);
+  assert.deepStrictEqual([bed.stock, s.inv.mushroom], [0, 3]);
+  console.log('OK: 감정 표현·버섯 재배 검사 통과');
+}
+
 // 지도 판: 올려둔 버전의 저장(판 표시 없음)은 다섯 땅 지도 그대로, 새 게임은 아홉 땅
 {
   const old = RE.create(77, 1), d = JSON.parse(RE.save(old));
@@ -1324,14 +1404,35 @@ console.log('OK: 생존·방어 검사 통과');
   const param = () => ({ value: 0, setValueAtTime: ok, exponentialRampToValueAtTime: ok });
   const node = () => ({ gain: param(), frequency: param(), Q: param(), threshold: param(), knee: param(), ratio: param(), connect: to => to, start(t, from) { assert.ok(t >= 0 && !(from < 0)); started++; }, stop() {} });
   const fake = { currentTime: 0, sampleRate: 8000, destination: {}, resume() {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createDynamicsCompressor: node, createConvolver: node, createBuffer: (c, n, rate) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) }) };
-  const SFX = new Function('window', require('node:fs').readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;')({ AudioContext: function () { return fake; } });
+  const songs = {}; // 가짜 <audio>: 어느 곡이 틀어졌는지만 본다
+  function Audio(src) { const a = songs[src.split('/').pop()] = { src, paused: true, play() { a.paused = false; return Promise.resolve(); }, pause() { a.paused = true; } }; return a; }
+  const SFX = new Function('window', 'Audio', require('node:fs').readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;')({ AudioContext: function () { return fake; } }, Audio);
   SFX.unlock();
-  for (const name of ['tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', 'die', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat', 'shot', 'arrow', 'web', 'fuse', 'boom', 'snap', 'step', 'step_sand', 'step_snow', 'step_wood', 'step_water', 'cricket', 'bird', 'rain', 'gale', 'fire', 'light', 'trapped', 'reward', 'click']) {
+  for (const name of ['crunch', 'tree', 'oldtree', 'fell', 'mob', 'stab', 'slash', 'crit', 'die', 'hurt', 'bleed', 'drip', 'bandage', 'heal', 'rock', 'eat', 'shot', 'arrow', 'web', 'fuse', 'boom', 'snap', 'step', 'step_sand', 'step_snow', 'step_wood', 'step_water', 'cricket', 'bird', 'rain', 'gale', 'fire', 'light', 'trapped', 'reward', 'click']) {
     const before = started;
     SFX.play(name);
     assert.ok(started > before, `${name} 소리 없음`);
   }
   console.log('OK: 효과음 검사 통과');
+
+  // 배경음악: 분위기마다 정해진 CC0 곡을 조용히 틀고, 바뀌면 겹쳐 넘어가며, 끄면 멈춘다
+  fake.state = 'running';
+  const gains = [], real = fake.createGain;
+  fake.createGain = () => { const g = real(); gains.push(g.gain); return g; };
+  fake.createMediaElementSource = node;
+  const playing = () => Object.keys(songs).filter(k => !songs[k].paused).sort();
+  const hear = mood => { for (let i = 0; i < 80; i++) { fake.currentTime += 0.1; SFX.music(mood); } };
+  for (const [mood, file] of [['day', 'day.mp3'], ['night', 'night.mp3'], ['danger', 'danger.mp3'], ['cave', 'danger.mp3']]) {
+    hear(mood);
+    assert.deepStrictEqual(playing(), [file], `${mood} 곡`);
+    assert.ok(require('node:fs').existsSync(`${__dirname}/assets/music/${file}`), `${file} 없음`);
+  }
+  assert.ok(gains.every(g => g.value >= 0 && g.value <= 0.3), '배경음악은 조용해야 한다');
+  SFX.setMusic(false);
+  const silent = started;
+  SFX.music('day');
+  assert.ok(started === silent && !SFX.musicOn);
+  console.log('OK: 배경음악 검사 통과');
 }
 
 // 팔 자세: 어느 순간에도 뼈 길이가 같고, 맞는 순간에 내려쳐져 있으며, 손이 뚝뚝 끊기지 않는다
@@ -1408,23 +1509,101 @@ console.log('OK: 생존·방어 검사 통과');
   step(s, 3);
   assert.ok(RE.SALVAGE.reduce((n, k) => n + s.inv[k], 0) >= 2, '잔해에서 부품 거리');
 
-  // 탈것: 가진 것만 타고, 전기 탈것은 배터리를 쓴다
+  // 탈것: 가진 것만 타고, 오토바이·트럭은 기름을 쓴다
   s = fresh();
   assert.strictEqual(RE.command(s, 0, 'ride', 'moto'), false);
   s.tools.moto = 1;
-  s.power = 10;
+  s.inv.gas = 1;
   const go = () => { const x = s.player.x; for (let i = 0; i < 20; i++) RE.update(s, 0.05, { x: 1, y: 0 }); return s.player.x - x; };
   const walk = go();
   at(s, 64, 64);
   assert.ok(RE.command(s, 0, 'ride', 'moto') && s.ride === 'moto');
-  assert.ok(go() > walk * 1.8 && s.power < 10, '빨라지고 배터리가 준다');
+  assert.ok(go() > walk * 1.8 && s.inv.gas === 0 && s.tank > 0 && s.tank < RE.CAN, '빨라지고 기름을 한 통 따서 쓴다');
   at(s, 64, 64);
-  s.power = 0;
-  assert.ok(Math.abs(go() - walk) < 1, '배터리가 없으면 걷는 빠르기');
+  s.tank = 0;
+  assert.ok(Math.abs(go() - walk) < 1, '기름이 없으면 걷는 빠르기');
   s.tools.truck = 1;
   const bare = RE.cap(s);
   RE.command(s, 0, 'ride', 'truck');
   assert.strictEqual(RE.cap(s), bare + 100);
+
+  // 굴착기: 기름이 있어야 흙을 4배 얻고 빠르다
+  s = fresh();
+  s.tools.shovel = 2;
+  assert.ok(!RE.digger(s), '기름 없이는 삽질');
+  s.inv.gas = 1;
+  assert.ok(RE.digger(s));
+
+  // 간이 정수기: 물가에만 놓고, 필터가 여섯 번 버틴다
+  s = fresh();
+  s.tools.hammer = 1;
+  Object.assign(s.inv, { wood: 20, stone: 20, grass: 20 });
+  assert.match(RE.placeCheck(s, 'purifier', 65, 64), /물가/);
+  s.water[64 * RE.MAP + 67] = RE.WATER;
+  assert.ok(RE.command(s, 0, 'place', 'purifier', 65, 64), '물가 옆에는 놓는다');
+  const filter = s.builds.find(b => b.type === 'purifier');
+  for (let i = 0; i < 6; i++) { s.hydration = 10; RE.interact(s, { kind: 'purify', ref: filter }); assert.strictEqual(s.hydration, 70); }
+  assert.strictEqual(filter.uses, 0, '필터가 막힌다');
+  s.hydration = 10;
+  const grass = s.inv.grass;
+  RE.interact(s, { kind: 'purify', ref: filter });
+  assert.ok(filter.uses === 6 && s.inv.grass === grass - 2 && s.hydration === 10, '필터를 간다');
+
+  // 상자: 넣고 꺼내고, 치우면 바닥에 쏟아진다. 손님 조작도 같은 상자를 쓴다
+  s = fresh();
+  s.tools.hammer = 1;
+  Object.assign(s.inv, { wood: 15, iron: 2 });
+  assert.ok(RE.command(s, 0, 'place', 'chest', 65, 64));
+  Object.assign(s.inv, { wood: 0, stone: 30 });
+  s.tools.bag = 1;
+  s.inv.stone = 40;
+  assert.ok(RE.command(s, 0, 'stash', 65, 64, 'stone', 1));
+  const chest = s.builds.find(b => b.type === 'chest');
+  assert.ok(chest.store.stone === 40 && s.inv.stone === 0);
+  s.inv.stone = 5;
+  assert.strictEqual(RE.command(s, 0, 'stash', 65, 64, 'stone', 1), false, '가지마다 40개까지');
+  s.tools.bag = 0;
+  s.inv.stone = 0;
+  assert.ok(RE.command(s, 0, 'stash', 65, 64, 'all', -1) && s.inv.stone === 15 && chest.store.stone === 25, '가방 한도만큼만 꺼낸다');
+  assert.strictEqual(RE.command(s, 0, 'stash', 65, 64, '__proto__', 1), false);
+  const guest = RE.join(s, 3, 'maker');
+  s.inv.stone = 0;
+  assert.ok(RE.command(s, guest, 'stash', 65, 64, 'stone', -1) && s.inv.stone === 15, '함께 쓰는 상자');
+  s.inv.stone = 15;
+  assert.ok(RE.command(s, 0, 'remove', 65, 64));
+  assert.ok(s.drops.some(d => d.items.stone === 10), '남은 것은 바닥에');
+
+  // 요리와 캠핑: 골라 먹고, 코펠·텐트·의자·타프가 제 몫을 한다
+  s = fresh();
+  Object.assign(s.inv, { bbq: 1, juice: 1, grape: 1 });
+  Object.assign(s, { food: 20, hydration: 20 });
+  RE.command(s, 0, 'eat', 'bbq');
+  assert.ok(s.food === 75 && s.inv.bbq === 0, '고른 것을 먹는다');
+  RE.eat(s);
+  assert.ok(s.inv.juice === 0 && s.hydration === 60, '목마르면 주스부터');
+  RE.command(s, 0, 'eat', '__proto__');
+  assert.strictEqual(s.inv.grape, 1);
+  s = fresh();
+  s.tools.hammer = 1;
+  s.tools.bag = 3;
+  clearing(s, 64, 64, 6);
+  Object.assign(s.inv, { wood: 60, stone: 20, grass: 60, rope: 20, iron: 20, meat: 1, mushroom: 2 });
+  for (const [t, x] of [['campfire', 65], ['cookpot', 66]]) assert.strictEqual(RE.placeCheck(s, t, x, 64) || RE.place(s, t, x, 64), true, t);
+  assert.ok(RE.craft(s, 'hotpot') && s.inv.hotpot === 1, '코펠에서 찌개');
+  assert.ok(RE.place(s, 'campchair', 64, 66));
+  const seat = s.builds.find(b => b.type === 'campchair');
+  s.hp = 40;
+  RE.interact(s, { kind: 'sit', ref: seat });
+  step(s, 4);
+  assert.ok(s.hp > 52, `불 곁 의자에서 낫는다 ${s.hp}`);
+  assert.ok(RE.place(s, 'tent', 62, 64));
+  s.t = 190;
+  s.mobs.length = 0;
+  s.raid.length = 0;
+  s.hp = 10;
+  s.action = null; // 일어서야 눕는다
+  RE.interact(s, { kind: 'tent', ref: s.builds.find(b => b.type === 'tent') });
+  assert.ok(s.t >= RE.CYCLE && s.hp === RE.maxHp(s), '불 곁 텐트에서 아침까지');
 
   // AI 로봇: 배터리로 둘레의 재료를 캐 온다
   s = fresh();
@@ -1773,3 +1952,352 @@ const lost = m => 500 - m.hp;
   assert.strictEqual(RE.snapshot(s).builds[0].rot, 3);
 }
 console.log('OK: 4인·직업·무기·연계·가구 방향 검사 통과');
+
+{ // 바닥: 삽으로 다진 칸 위에 깐다. 위에는 가구를 놓을 수 있고, 걷기·아늑함·보호·소리 효과가 있다
+  const { PAVE } = RE;
+  const s = arena(), K = (tx, ty) => ty * MAP + tx;
+  const stock = () => Object.assign(s.inv, { stone: 40, wood: 40, grass: 40, iron: 10 });
+  stock();
+  const place = (type, tx = 66, ty = 64) => RE.command(s, 0, 'place', type, tx, ty);
+  const remove = (tx = 66, ty = 64) => RE.command(s, 0, 'remove', tx, ty);
+
+  assert.match(RE.placeCheck(s, 'level', 66, 64), /삽/);
+  Object.assign(s.tools, { hammer: 1, shovel: 1 });
+  assert.match(RE.placeCheck(s, 'road', 66, 64), /다져/); // 다지기 전에는 못 깐다
+  place('level');
+  assert.strictEqual(s.paving[K(66, 64)], PAVE.dirt);
+  assert.strictEqual(s.inv.stone, 40); // 다지기는 재료가 없다
+  place('road');
+  assert.strictEqual(s.paving[K(66, 64)], PAVE.stone);
+  assert.strictEqual(s.inv.stone, 39);
+  assert.strictEqual(s.builds.length, 0); // 바닥은 건축물이 아니다
+  assert.match(RE.placeCheck(s, 'road', 66, 64), /이미/);
+  place('chair'); // 바닥 위에 가구
+  assert.strictEqual(s.builds.length, 1);
+  remove(); // 먼저 가구, 다음 판석, 마지막 다진 흙
+  assert.deepStrictEqual([s.builds.length, s.paving[K(66, 64)]], [0, PAVE.stone]);
+  remove();
+  assert.deepStrictEqual([s.paving[K(66, 64)], s.inv.stone], [PAVE.dirt, 40]); // 깐 재료는 다 돌려받는다
+  remove();
+  assert.strictEqual(s.paving[K(66, 64)], 0);
+
+  // 걷기: 판석은 빠르고, 콘크리트는 탈것이 더 빠르다
+  const walked = (kind, ride = '') => {
+    const w = arena();
+    w.ride = ride;
+    for (let x = 60; x <= 70; x++) if (kind) w.paving[K(x, 64)] = kind;
+    at(w, 62, 64);
+    const x = w.player.x;
+    for (let i = 0; i < 10; i++) RE.update(w, 0.05, { x: 1, y: 0 });
+    return w.player.x - x;
+  };
+  assert.ok(walked(PAVE.stone) > walked(PAVE.dirt) * 1.3);
+  assert.ok(walked(PAVE.concrete, 'bike') > walked(PAVE.stone, 'bike') * 1.1);
+
+  // 아늑함: 데크 위 가구는 +1, 거점 곁 잔디 6칸마다 +1 (최대 +4)
+  const c = arena();
+  const home = { tx: ((c.cabin.x + c.cabin.w + 20) / TILE) | 0, ty: (c.cabin.y / TILE) | 0 };
+  c.builds.push({ type: 'campchair', tx: home.tx, ty: home.ty, hp: 20, cd: 0 });
+  const bare = RE.comfort(c);
+  c.paving[K(home.tx, home.ty)] = PAVE.deck;
+  assert.strictEqual(RE.comfort(c), bare + 1);
+  for (let i = 0; i < 12; i++) c.paving[K(home.tx + (i % 4), home.ty + 1 + ((i / 4) | 0))] = PAVE.lawn;
+  assert.strictEqual(RE.comfort(c), bare + 3);
+
+  // 잔디는 깔고 한참 지나면 꽃이 핀다
+  Object.assign(c.tools, { hammer: 1 });
+  c.inv.grass = 2;
+  c.paving[K(66, 64)] = PAVE.dirt;
+  RE.command(c, 0, 'place', 'lawn', 66, 64);
+  assert.strictEqual(RE.bloomed(c, K(66, 64)), false);
+  c.t += 100;
+  assert.ok(RE.bloomed(c, K(66, 64)));
+
+  // 콘크리트 위 시설은 덜 부서진다
+  const hit = kind => {
+    const w = arena(), b = { type: 'fence', tx: 66, ty: 64, hp: 100, cd: 0 };
+    w.builds.push(b);
+    w.grid.set(K(66, 64), b);
+    w.paving[K(66, 64)] = kind;
+    w.mobs = [];
+    RE.damageBuild(w, b, 10);
+    return 100 - b.hp;
+  };
+  assert.ok(hit(PAVE.concrete) < hit(PAVE.dirt) * 0.8);
+
+  // 밤에 몬스터가 자갈을 밟으면 알려 준다
+  const heard = (kind, t) => {
+    const w = arena();
+    w.t = t;
+    for (let y = 60; y <= 68; y++) for (let x = 64; x <= 74; x++) w.paving[K(x, y)] = kind;
+    w.mobs = [{ type: 'wolf', x: 70 * TILE + 8, y: 64 * TILE + 8, hp: 50, maxHp: 50, cd: 0, id: 1 }];
+    at(w, 62, 64);
+    let n = 0;
+    for (let i = 0; i < 20; i++) { RE.update(w, 0.05); n += w.fx.filter(e => e.type === 'crunch').length; w.fx.length = 0; }
+    return n;
+  };
+  assert.ok(heard(PAVE.gravel, 200) >= 1);
+  assert.strictEqual(heard(PAVE.stone, 200), 0);
+  assert.strictEqual(heard(PAVE.gravel, 20), 0); // 낮에는 조용하다
+
+  // 굴착기는 3×3 을 한 번에 다진다
+  const d = arena();
+  Object.assign(d.tools, { shovel: 2, hammer: 1 });
+  Object.assign(d, { tank: 30, held: 'shovel' });
+  RE.command(d, 0, 'place', 'level', 66, 64);
+  assert.strictEqual(d.paving.filter(Boolean).length, 9);
+
+  // 잘못된 좌표는 아무것도 바꾸지 않는다
+  stock();
+  Object.assign(s.tools, { hammer: 1, shovel: 1 });
+  RE.command(s, 0, 'place', 'level', 'x', 64);
+  RE.command(s, 0, 'place', 'level', 1e9, 64);
+  assert.strictEqual(s.paving.filter(Boolean).length, 0);
+
+  // 저장·손님 화면·예전 저장의 '길'
+  place('level');
+  place('road');
+  assert.strictEqual(RE.load(RE.save(s)).paving[K(66, 64)], PAVE.stone);
+  const guest = arena();
+  RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
+  assert.strictEqual(guest.paving[K(66, 64)], PAVE.stone);
+  const old = arena();
+  old.builds.push({ type: 'road', tx: 66, ty: 64, hp: 1, cd: 0 });
+  const back = RE.load(RE.save(old));
+  assert.deepStrictEqual([back.paving[K(66, 64)], back.builds.length], [PAVE.stone, 0]);
+  console.log('OK: 바닥 검사 통과');
+}
+
+{ // 마당 구역: 정해진 것을 모아 두면 효과가 생긴다
+  const { PAVE } = RE;
+  const put = (s, type, tx, ty, extra = {}) => { const b = { type, tx, ty, hp: 50, cd: 0, ...extra }; s.builds.push(b); s.grid.set(ty * MAP + tx, b); return b; };
+  const floor = (s, kind, ...list) => { for (const b of list) s.paving[b.ty * MAP + b.tx] = kind; };
+
+  const empty = RE.zoneStatus(arena());
+  assert.deepStrictEqual(empty.map(z => z.id), ['camp', 'plot', 'shop', 'nook']);
+  assert.ok(empty.every(z => !z.done && z.missing.length && z.effect));
+
+  // 캠핑 마당: 텐트·모닥불·캠핑 의자 2 → 앉으면 회복이 빨라진다 (불은 꺼 둬서 불 보너스와 섞이지 않는다)
+  const sat = seats => {
+    const s = arena();
+    put(s, 'tent', 68, 64);
+    put(s, 'campfire', 68, 66, { fuel: 0 });
+    put(s, 'campchair', 66, 64);
+    if (seats > 1) put(s, 'campchair', 66, 66);
+    at(s, 66, 64);
+    s.hp = 10;
+    RE.interact(s);
+    assert.strictEqual(s.action.kind, 'sit');
+    step(s, 3);
+    return s.hp - 10;
+  };
+  assert.ok(sat(2) - sat(1) > 5);
+  const half = arena();
+  put(half, 'tent', 68, 64);
+  put(half, 'campchair', 66, 64);
+  assert.deepStrictEqual(RE.zoneStatus(half)[0].missing, ['모닥불 1', '캠핑 의자 1']);
+
+  // 텃밭: 다진 흙(또는 개간한 땅) 위 밭 4 + 울타리 → 거둘 때 종류마다 +1
+  const reaped = (farms, fence, ground) => {
+    const s = arena(), list = [];
+    for (let i = 0; i < farms; i++) list.push(put(s, 'farm', 66 + (i % 2), 63 + (i >> 1), { grow: 0, stock: 1, half: 0 }));
+    if (ground === 'soil') for (const b of list) s.soil[b.ty * MAP + b.tx] = 1;
+    else if (ground) floor(s, PAVE.dirt, ...list);
+    if (fence) put(s, 'fence', 69, 63);
+    s.tools.bag = 3;
+    at(s, 66, 63);
+    RE.interact(s);
+    step(s, 2);
+    return [s.inv.berry, s.inv.grass];
+  };
+  assert.deepStrictEqual(reaped(4, true, 'paved'), [2, 3]);
+  assert.deepStrictEqual(reaped(4, true, 'soil'), [2, 3]);
+  assert.deepStrictEqual(reaped(3, true, 'paved'), [1, 2]);
+  assert.deepStrictEqual(reaped(4, false, 'paved'), [1, 2]);
+  assert.deepStrictEqual(reaped(4, true, ''), [1, 2]);
+  const under = arena(); // 먼저 지은 밭 밑도 다질 수 있다
+  Object.assign(under.tools, { shovel: 1, hammer: 1 });
+  put(under, 'farm', 66, 64, { grow: 0, stock: 0, half: 0 });
+  assert.strictEqual(RE.placeCheck(under, 'level', 66, 64), null);
+  assert.match(RE.placeCheck(under, 'deck', 66, 64), /밭/);
+
+  // 작업장: 콘크리트 위 작업대·화로 → 곁에서 만들 때 가장 많이 드는 재료 1개 절약
+  const w = arena(), cost = RE.RECIPES.bandage.cost;
+  const made = [put(w, 'bench', 66, 64), put(w, 'furnace', 68, 64)];
+  at(w, 65, 64);
+  assert.deepStrictEqual(RE.craftCost(w, 'bandage'), cost);
+  floor(w, PAVE.concrete, ...made);
+  assert.deepStrictEqual(RE.craftCost(w, 'bandage'), { ...cost, grass: cost.grass - 1 });
+  w.inv.grass = cost.grass - 1;
+  assert.ok(RE.craft(w, 'bandage'));
+  assert.strictEqual(w.inv.grass, 0);
+  at(w, 80, 64);
+  assert.deepStrictEqual(RE.craftCost(w, 'bandage'), cost);
+
+  // 쉼터: 거점 곁 데크 위 탁자·의자·등불 → 아늑함 +6 (데크 위 +1씩은 따로)
+  const c = arena(), tx = ((c.cabin.x + c.cabin.w + 20) / TILE) | 0, ty = (c.cabin.y / TILE) | 0;
+  const set = [put(c, 'table', tx, ty), put(c, 'chair', tx + 1, ty), put(c, 'lamp', tx + 2, ty)];
+  const before = RE.comfort(c);
+  floor(c, PAVE.deck, ...set);
+  assert.strictEqual(RE.comfort(c), before + 9);
+  assert.strictEqual(RE.zoneStatus(c)[3].done, true);
+
+  // 완성되면 한 번 알려 주고, 불러온 게임에서는 다시 알리지 않는다
+  const a = arena();
+  step(a, 1);
+  a.fx.length = 0;
+  put(a, 'tent', 68, 64);
+  put(a, 'campfire', 68, 66, { fuel: 100 });
+  put(a, 'campchair', 66, 64);
+  put(a, 'campchair', 66, 66);
+  step(a, 2);
+  const told = list => list.filter(e => e.type === 'toast' && e.text.startsWith('캠핑 마당')).length;
+  assert.strictEqual(told(a.fx), 1);
+  const back = RE.load(RE.save(a));
+  step(back, 2);
+  assert.strictEqual(told(back.fx), 0);
+  console.log('OK: 마당 구역 검사 통과');
+}
+
+{ // 가꾸기: 꽃밭에 물을 주면 하루 동안 피고, 고양이와 상인이 놀러 온다. 안 줘도 잃는 것은 없다
+  const { CYCLE, DAY } = RE;
+  const put = (s, type, tx, ty) => { const b = { type, tx, ty, hp: 50, cd: 0 }; s.builds.push(b); s.grid.set(ty * MAP + tx, b); return b; };
+  const yard = () => {
+    const s = arena();
+    s.t = 30;
+    s.tools.bag = 3;
+    return { s, tx: ((s.cabin.x + s.cabin.w + 20) / TILE) | 0, ty: (s.cabin.y / TILE) | 0 };
+  };
+  const { s, tx, ty } = yard();
+  const beds = [put(s, 'flowerbed', tx, ty), put(s, 'flowerbed', tx + 1, ty), put(s, 'flowerbed', tx, ty + 1)];
+  const apart = put(s, 'flowerbed', tx + 3, ty);
+  const before = RE.comfort(s), goods = JSON.stringify(s.inv);
+  step(s, 2);
+  assert.strictEqual(s.cat, null);
+  assert.strictEqual(RE.comfort(s), before);
+  assert.strictEqual(JSON.stringify(s.inv), goods);
+
+  // 물 주기: 곁의 꽃밭까지 한 번에 핀다
+  at(s, tx, ty);
+  assert.strictEqual(RE.nearby(s).kind, 'water');
+  RE.interact(s);
+  step(s, 2);
+  assert.ok(beds.every(b => b.wet > s.t));
+  assert.ok(!apart.wet);
+  assert.strictEqual(RE.comfort(s), before + 3);
+
+  // 세 송이가 피면 고양이가 온다. 선물은 올 때마다 한 번
+  assert.ok(s.cat);
+  Object.assign(s.player, { x: s.cat.x, y: s.cat.y });
+  assert.strictEqual(RE.nearby(s).kind, 'cat');
+  s.hp = 50;
+  const total = () => Object.values(s.inv).reduce((a, b) => a + b, 0), had = total();
+  RE.interact(s);
+  assert.ok(s.hp > 50);
+  assert.ok(total() > had);
+  const after = total(), hp = s.hp;
+  RE.interact(s);
+  assert.strictEqual(total(), after);
+  assert.strictEqual(s.hp, hp);
+
+  // 저장·손님 화면에도 남는다
+  const back = RE.load(RE.save(s));
+  assert.ok(back.cat && back.cat.petted);
+  assert.ok(back.builds.some(b => b.wet > back.t));
+  assert.ok(RE.snapshot(s).builds.some(b => b.wet > s.t));
+  assert.ok(RE.snapshot(s).cat);
+  const bad = JSON.parse(RE.save(s));
+  bad.cat = { x: 'a' };
+  bad.trader = { x: 1, y: 2 };
+  const clean = RE.load(JSON.stringify(bad));
+  assert.strictEqual(clean.cat, null);
+  assert.strictEqual(clean.trader, null);
+
+  // 밤이 되면 돌아가고, 하루가 지나면 꽃이 진다
+  s.t = DAY + 1;
+  step(s, 1);
+  assert.strictEqual(s.cat, null);
+  s.t = CYCLE + 60;
+  assert.strictEqual(RE.comfort(s), before);
+
+  // 비가 오면 저절로 물을 먹는다
+  const wet = yard();
+  const bed = put(wet.s, 'flowerbed', wet.tx, wet.ty);
+  wet.s.t = 2 * CYCLE + DAY + 1;
+  step(wet.s, 1);
+  assert.ok(bed.wet > wet.s.t);
+
+  // 아늑하면 상인이 온다 (이틀에 한 번)
+  const t = yard();
+  ['table', 'chair', 'lamp', 'bench'].forEach((type, i) => put(t.s, type, t.tx + i, t.ty));
+  put(t.s, 'campchair', t.tx, t.ty + 1);
+  assert.ok(RE.comfort(t.s) >= RE.TRADER_COZY);
+  step(t.s, 1);
+  assert.strictEqual(t.s.trader, null); // 첫날에는 아직 소문이 안 났다
+  t.s.t = CYCLE + 30;
+  step(t.s, 1);
+  const shop = t.s.trader;
+  assert.ok(shop);
+  assert.strictEqual(new Set(shop.offers).size, 3);
+  rich(t.s);
+  const [give, n, get, m] = RE.OFFERS[shop.offers[0]];
+  t.s.inv[give] = 20;
+  t.s.inv[get] = 0;
+  assert.strictEqual(RE.command(t.s, 0, 'trade', 0), false); // 멀리서는 안 된다
+  Object.assign(t.s.player, { x: shop.x, y: shop.y });
+  assert.strictEqual(RE.nearby(t.s).kind, 'trader');
+  assert.strictEqual(RE.command(t.s, 0, 'trade', 0), true);
+  assert.strictEqual(RE.command(t.s, 0, 'trade', 0), true);
+  assert.strictEqual(RE.command(t.s, 0, 'trade', 0), false); // 한 가지는 두 번까지
+  assert.strictEqual(t.s.inv[give], 20 - 2 * n);
+  assert.strictEqual(t.s.inv[get], 2 * m);
+  assert.strictEqual(RE.command(t.s, 0, 'trade', -1), false);
+  t.s.inv[RE.OFFERS[shop.offers[1]][0]] = 0;
+  assert.strictEqual(RE.command(t.s, 0, 'trade', 1), false);
+  t.s.t = 2 * CYCLE - 10;
+  step(t.s, 1);
+  t.s.t = 2 * CYCLE + 30;
+  step(t.s, 1);
+  assert.strictEqual(t.s.trader, null);
+  t.s.t = 3 * CYCLE + 30;
+  step(t.s, 1);
+  assert.ok(t.s.trader);
+  console.log('OK: 가꾸기 검사 통과');
+}
+// 보물 상자 4등급: 윗등급일수록 크고 보상이 다르다
+{
+  assert.deepStrictEqual(Object.keys(RE.CHESTS || {}), ['wood', 'iron', 'gold', 'relic']);
+  const sizes = Object.values(RE.CHESTS).map(c => c.size);
+  assert.deepStrictEqual(sizes, [...new Set(sizes)].sort((a, b) => a - b), '윗등급이 더 크다');
+  const s = RE.create(7);
+  for (let n = 0; n < 200; n++) {
+    const [w, i, g, r] = Object.keys(RE.CHESTS).map(tier => RE.chestLoot(s, tier));
+    assert.ok(!w.ingot && !w.steel && !i.ingot && !i.steel, '아래 두 등급에는 주괴가 없다');
+    assert.ok(i.iron > w.iron && i.wire && !w.wire, '철제 상자부터 부품이 나온다');
+    assert.ok(g.ingot && g.steel && g.page, '황금 상자에는 주괴·강철·설계도');
+    assert.ok(r.page > g.page && r.steel > g.steel && r.motor && !g.motor, '유물함에만 모터');
+  }
+  // 보급: 첫날은 나무·철, 넷째 날부터 철·황금
+  const tiers = day => {
+    const seen = new Set();
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = RE.create(seed);
+      g.t = (day - 1) * RE.CYCLE + 44.9;
+      step(g, 0.5);
+      if (g.crate) seen.add(g.crate.tier);
+    }
+    return [...seen].sort();
+  };
+  assert.deepStrictEqual(tiers(1), ['iron', 'wood']);
+  assert.deepStrictEqual(tiers(5), ['gold', 'iron']);
+  // 연 상자의 등급이 보상 창에 실린다
+  const g = RE.create(3);
+  g.t = 44.9;
+  step(g, 6);
+  g.popups.length = 0;
+  const tier = g.crate.tier;
+  Object.assign(g.player, { x: g.crate.x, y: g.crate.y });
+  RE.interact(g);
+  assert.deepStrictEqual([g.popups[0].tier, g.popups[0].title], [tier, RE.CHESTS[tier].name]);
+  console.log('OK: 보물 상자 등급 검사 통과');
+}

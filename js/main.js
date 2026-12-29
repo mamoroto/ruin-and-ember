@@ -249,13 +249,14 @@ addEventListener('keydown', e => {
   const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code];
   if (zoomKey !== undefined && playing && !e.ctrlKey && !e.metaKey && !e.altKey) { View.zoom(zoomKey); e.preventDefault(); return; }
   if (!playing || s.over || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tab = e.code === 'Tab' && !e.shiftKey; // Shift+Tab 은 버튼 사이 이동으로 남긴다
   if (s.popups.length) {
     if (!e.repeat && (e.code === 'KeyE' || e.code === 'Escape')) byId('popOk').click();
     return;
   }
   if (UI.asking || UI.panel) {
-    const same = (UI.panel === 'craft' && e.code === 'KeyC') || (UI.panel === 'bag' && e.code === 'KeyI');
-    if (e.code === 'Escape' || same) { if (UI.asking) byId('askNo').click(); else UI.close(); e.preventDefault(); }
+    const same = (UI.panel === 'craft' && e.code === 'KeyC') || (UI.panel === 'bag' && (e.code === 'KeyI' || tab)) || ((UI.panel === 'box' || UI.panel === 'trade') && e.code === 'KeyE');
+    if (e.code === 'Escape' || same) { if (!e.repeat) { if (UI.asking) byId('askNo').click(); else UI.close(); } e.preventDefault(); }
     return;
   }
   if (s.paused) { // 멈춘 동안에는 다시 시작과 채팅만
@@ -270,7 +271,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyE' || e.code === 'Space') doIt();
   else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') roll();
   else if (e.code === 'KeyC') UI.open('craft');
-  else if (e.code === 'KeyI') UI.open('bag');
+  else if (e.code === 'KeyI' || tab) { if (!e.repeat) UI.open('bag'); }
   else if (e.code === 'KeyB') UI.setBuild(!UI.mode.build);
   else if (e.code === 'KeyV') { // 탈것 타기·내리기
     const k = s.ride ? '' : UI.rideKind(s);
@@ -285,6 +286,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyR') { if (UI.mode.build) UI.rotate(); else cmd('repair'); }
   else if (e.code === 'KeyZ') { if (!e.repeat) nextWeapon(); }
   else if (e.code === 'KeyG') { if (!e.repeat) cmd('ammo'); }
+  else if (e.code === 'KeyM') { if (!e.repeat) UI.emotes(); }
   else if (e.code === 'KeyQ') cmd('ping');
   else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.crew.length) openChat();
   else if (UI.mode.build && e.code === 'KeyX') UI.mode.remove = !UI.mode.remove;
@@ -309,8 +311,8 @@ function pick(x, y) {
   const m = s.crew.find(q => q.down && q.inside === s.inside && hit(q.player.x, q.player.y, 36, 36));
   if (m) return { kind: 'revive', at: m.player };
   if (s.inside) {
-    const item = s[s.inside].items.find(i => ['bed', 'bench', 'furnace', 'stove'].includes(i.type) && onTile(i, 32, 48));
-    if (item) return { kind: item.type === 'bed' ? 'bed' : 'station', ref: item };
+    const item = s[s.inside].items.find(i => ['bed', 'bench', 'furnace', 'stove', 'mushbed'].includes(i.type) && onTile(i, 32, 48));
+    if (item) return { kind: item.type === 'mushbed' ? 'pick' : item.type === 'bed' ? 'bed' : RE.BUILDS[item.type].hold ? 'box' : 'station', ref: item };
     // 벽에 붙은 설비 (빗물통·벽난로·정수 펌프)
     const fixed = RE.fixtures(s).find(f => hit(RE.fixtureX(s, f), 6, 30, 90));
     if (fixed) return { kind: fixed === 'hearth' ? 'hearth' : 'tap' };
@@ -319,10 +321,18 @@ function pick(x, y) {
   }
   const drop = s.crate;
   if (drop && drop.fall <= 0 && hit(drop.x, drop.y, 32, 46)) return { kind: 'crate', ref: drop };
+  for (const c of s.caves) {
+    const h = RE.hoardAt(c);
+    if (!(s.delve[c.i] && s.delve[c.i].taken) && hit(h.x, h.y, 34, 40)) return { kind: 'hoard', i: c.i };
+  }
+  if (s.cat && hit(s.cat.x, s.cat.y, 18, 34)) return { kind: 'cat', ref: s.cat };
+  if (s.trader && hit(s.trader.x, s.trader.y, 24, 84)) return { kind: 'trader', ref: s.trader };
   const mob = s.mobs.find(q => hit(q.x, q.y, ART.mobs[q.type].shadow + 6, ART.mobs[q.type].top));
   if (mob) return { kind: 'mob', ref: mob };
-  const post = s.builds.find(b => ['bench', 'furnace', 'campfire', 'well'].includes(b.type) && onTile(b, 28, 44));
-  if (post) return { kind: post.type === 'well' ? 'well' : post.type === 'campfire' && post.fuel < 60 && s.inv.wood >= 2 ? 'fuel' : 'station', ref: post };
+  const post = s.builds.find(b => (['bench', 'furnace', 'campfire', 'well', 'purifier', 'cookpot', 'tent', 'campchair'].includes(b.type) || RE.BUILDS[b.type].hold) && onTile(b, 28, 44));
+  if (post) return { kind: post.type === 'well' ? 'well' : post.type === 'tent' ? 'tent' : post.type === 'campchair' ? 'sit' : post.type === 'purifier' ? 'purify' : RE.BUILDS[post.type].hold ? 'box' : post.type === 'campfire' && post.fuel < 60 && s.inv.wood >= 2 ? 'fuel' : 'station', ref: post };
+  const bed = s.builds.find(b => b.type === 'flowerbed' && !(b.wet > s.t + RE.CYCLE / 2) && onTile(b, 20, 16));
+  if (bed) return { kind: 'water', ref: bed };
   const explored = (px, py) => s.explored[((py / T) | 0) * RE.MAP + ((px / T) | 0)];
   // 키 큰 나무는 잎까지 눌린다. 겹치면 앞(아래)쪽 물체를 고른다.
   const size = { oldtree: [44, 134], tree: [32, 112], rock: [26, 40], ore: [26, 40], bush: [24, 34], debris: [30, 34], reed: [18, 52] };
@@ -517,6 +527,13 @@ onTap('saveBtn', saveSlots);
 onTap('slotBtn', loadSlots);
 onTap('chatBtn', () => (byId('chatForm').hidden ? openChat() : UI.chatOpen(false)));
 onTap('chatClose', () => UI.chatOpen(false));
+onTap('emoteBtn', () => UI.emotes());
+byId('emotes').addEventListener('click', e => {
+  const b = e.target.closest('[data-emote]');
+  if (!b) return;
+  cmd('emote', b.dataset.emote);
+  UI.emotes(false);
+});
 onTap('pauseBtn', () => setPause(true));
 onTap('mendBtn', () => cmd('mendAll'));
 onTap('resumeBtn', () => setPause(false));
@@ -550,6 +567,17 @@ const saved = RE.load(store.get());
   setLevel(saved ? saved.diff : kept === null ? 1 : Number(kept));
 }
 for (const b of document.querySelectorAll('#startLevel button')) b.addEventListener('click', () => setLevel(Number(b.dataset.level)));
+
+// 화면 디자인: 고른 것은 이 기기에 남는다
+function setSkin(name) {
+  document.documentElement.dataset.theme = name;
+  for (const b of document.querySelectorAll('[data-skin]')) b.setAttribute('aria-pressed', b.dataset.skin === name);
+  try { localStorage.setItem('ruin-theme', name); } catch {}
+}
+let savedSkin = null;
+try { savedSkin = localStorage.getItem('ruin-theme'); } catch {}
+setSkin(['camp', 'glass', 'paper'].includes(savedSkin) ? savedSkin : 'wood');
+for (const b of document.querySelectorAll('[data-skin]')) b.addEventListener('click', () => setSkin(b.dataset.skin));
 for (const b of document.querySelectorAll('[data-sex]')) {
   const sex = Number(b.dataset.sex);
   b.firstElementChild.style.backgroundImage = `url(${ART.player[sex * 3].front.idle[0].toDataURL()})`;
@@ -576,7 +604,7 @@ new ResizeObserver(() => {
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
-const ACT_LABEL = { enter: '들어가기', exit: '나가기', fuel: '장작', station: '제작', crate: '열기', drink: '마시기', tap: '마시기', hearth: '요리' };
+const ACT_LABEL = { pick: '따기', hoard: '열기', enter: '들어가기', exit: '나가기', fuel: '장작', station: '제작', box: '상자', tent: '잠자기', sit: '쉬기', purify: '정수', crate: '열기', drink: '마시기', tap: '마시기', hearth: '요리' };
 function actLabel() {
   if (UI.mode.build) return UI.mode.remove ? '치우기' : '놓기';
   const tg = RE.nearby(s);

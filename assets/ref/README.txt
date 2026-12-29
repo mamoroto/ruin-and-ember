@@ -4,3 +4,10 @@ IMG.LY 의 OpenAI GPT Image 2.5 로 생성했습니다. 화풍 기준은 프로�
 char(look0~3), tree, pine, rock, ore, bush, grass, turf, soil. 게임 크기로 줄여 잘랐습니다.
 
 wolf 는 IMG.LY 의 Google Nano Banana 2 로 생성해 게임 크기로 줄였습니다.
+
+deer, boar 는 Gemini 앱(Nano Banana 3)으로 시안과 게임 속 그림을 견본 삼아 생성했습니다. 분홍 배경을 지우고 게임 크기로 줄였습니다.
+사륜 트럭(truck0 앞, truck1 뒤)도 같은 방식입니다.
+bat, spider, bomber, ghoul, archer, golem, boss, 자전거(bike0·1), 오토바이(moto0·1), 굴착기 몸통(excavator0·1)도 같은 방식입니다.
+굴착기 팔과 바가지는 그림이 아니라 js/view.js 가 그립니다.
+chests(보물 상자 4등급: 닫힘·열림·보상 창)도 같은 방식입니다(2026-12-30).
+items(아이템 34종 + 보상 창의 보물 상자·쪽지, 96px 칸 6×6)는 Gemini 앱(Nano Banana 3)으로 코드 아이콘 시트를 견본 삼아 생성했습니다. 분홍 배경을 지우고 줄였습니다.

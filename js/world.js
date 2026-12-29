@@ -184,11 +184,18 @@
     for (const [x, y] of [[21, 19], [30, 22], [36, 18]]) cel(g, oval(x, y, 1.8, 3), C.red, 1, 0);
     for (const x of [9, 47]) cel(g, oval(x, 30, 4, 5), C.rust, 2, 1.4);
   }));
-  const branch = both(snow => sprite(44, 28, 22, 18, g => {
-    strap(g, C.wood[0], 3, [6, 20], [20, 14], [38, 10]);
-    strap(g, C.wood[0], 2, [18, 15], [14, 7]);
-    strap(g, C.wood[0], 2, [27, 12], [33, 19]);
-    for (const [x, y] of [[13, 6], [34, 21], [39, 8]]) cel(g, oval(x, y, 4, 2.4, -0.6), snow ? C.snow : C.leaf2, 1.2, 1.2);
+  const branch = both(snow => sprite(64, 44, 32, 30, g => {
+    g.fillStyle = 'rgba(20, 14, 10, .3)';
+    g.fill(oval(33, 33, 27, 7));
+    strap(g, C.wood[1], 8, [8, 32], [24, 26], [40, 24], [56, 17]);
+    strap(g, C.wood[0], 5, [8, 31], [24, 25], [40, 23], [56, 16]);
+    for (const [a, b, c] of [[[24, 26], [20, 17], [23, 10]], [[39, 24], [46, 31], [56, 33]], [[44, 22], [44, 13], [49, 7]]]) strap(g, C.wood[0], 3.4, a, b, c);
+    line(g, C.wood[2], 1.6, [12, 29], [23, 23], [32, 22]);
+    line(g, C.wood[1], 1.4, [27, 27], [34, 25]);
+    cel(g, oval(8, 32, 4.6, 5.6, -0.5), C.plank, 1.4, 1.6); // 잘린 끝
+    cel(g, oval(8, 32, 2, 2.6, -0.5), C.tan, 0, 1);
+    for (const [x, y, a, c] of [[23, 9, -0.5, C.leaf2], [18, 13, 0.7, C.leaf], [50, 7, 0.4, C.straw], [57, 33, -0.2, C.leaf2]]) cel(g, oval(x, y, 5.4, 3, a), snow ? C.snow : c, 1.4, 1.3);
+    if (snow) for (const [x, y] of [[22, 21], [44, 19]]) cel(g, oval(x, y, 8, 3, -0.2), C.snow, 1.4, 1);
   }));
   const pebble = both(snow => sprite(40, 28, 20, 18, g => {
     rock(g, 14, 20, 8, 11, C.stone, snow);
@@ -227,39 +234,169 @@
         if (snow) for (const [u, v] of [[-10, 8], [8, -8], [0, 20]]) cel(g, oval(...p(u, v, 3), 18, 7), C.snow, 2, 1.2);
         return;
       }
-      wall([-24, 24], [24, 24], H, C.wood[0]);
-      wall([24, -24], [24, 24], H, C.wood[1]);
-      if (stone) for (const [a, b, c] of [[[-24, 24], [24, 24], C.stone[0]], [[24, -24], [24, 24], C.stone[1]]]) wall(a, b, 16, c);
-      face(g, [p(24, -24, H), p(24, 24, H), p(24, 0, H + 26)], C.wood[1], 2);
-      // 문(왼쪽 앞면)·창
-      face(g, [p(-7, 24, 0), p(7, 24, 0), p(7, 24, 34), p(-7, 24, 34)], C.deep[1], 2);
-      face(g, [p(-5, 24, 0), p(5, 24, 0), p(5, 24, 31), p(-5, 24, 31)], stage === 2 ? C.plank[1] : C.deep[0], 1.4);
-      dot(g, C.gold[0], p(3, 24, 16)[0], p(3, 24, 16)[1], 3, 3);
-      for (const [a, b] of [[[11, 24], [19, 24]], [[-19, 24], [-11, 24]]]) if (stage > 2 || a[0] > 0) {
-        face(g, [p(...a, 18), p(...b, 18), p(...b, 34), p(...a, 34)], C.gold[0], 2.4);
-        line(g, C.deep[1], 1.6, p((a[0] + b[0]) / 2, a[1], 18), p((a[0] + b[0]) / 2, a[1], 34));
-      }
-      face(g, [p(24, -8, 20), p(24, 8, 20), p(24, 8, 36), p(24, -8, 36)], C.glass[1], 2.4);
-      line(g, C.deep[1], 1.6, p(24, 0, 20), p(24, 0, 36));
-      for (const [u, v] of [[-24, 24], [24, 24], [24, -24]]) post(g, p, u, v, 0, H + 1, 2.4, C.deep);
-      // 지붕: 용마루는 u 축
-      const roof = stage === 2 ? C.canvas : stone ? C.slate : C.cloth, top = H + 28, eave = H - 3;
-      face(g, [p(-28, 0, top), p(28, 0, top), p(28, -28, eave), p(-28, -28, eave)], roof[1], 2);
-      cel(g, poly([p(-28, 0, top), p(28, 0, top), p(28, 29, eave), p(-28, 29, eave)]), roof, 4, 2.2);
-      for (let k = 1; k < 5; k++) {
-        const v = k * 5.8, z = top + (eave - top) * k / 5;
-        line(g, roof[1], 1.6, p(-28, v, z), p(28, v, z));
-        for (let u = -24 + (k % 2) * 4; u < 28; u += 9) line(g, roof[1], 1.3, p(u, v, z), p(u, v - 5.8, z - (eave - top) / 5));
-      }
-      strap(g, C.wood[0], 3, p(-29, 0, top), p(29, 0, top));
-      strap(g, C.wood[0], 3, p(29, 0, top), p(29, 29, eave));
-      if (stage === 2) for (const [u, v, w] of [[-12, 12, 9], [8, 18, 7]]) face(g, [p(u, v, top - v), p(u + w, v, top - v), p(u + w, v + 7, top - v - 7), p(u, v + 7, top - v - 7)], C.plank[0]);
-      if (stone) box(g, p, 8, -16, 18, -6, H + 8, H + 48, C.stone);
-      if (snow) {
-        cel(g, poly([p(-28, 0, top + 2), p(28, 0, top + 2), p(28, 13, top - 12), p(14, 9, top - 8), p(0, 15, top - 14), p(-14, 9, top - 8), p(-28, 14, top - 13)]), C.snow, 3, 1.6);
-        for (let u = -26; u < 28; u += 8) cel(g, poly([p(u, 29, eave), p(u + 3, 29, eave), p(u + 1.5, 29, eave - 9)]), C.snow, 1, 1);
-      }
+      house(g, p, stage, snow);
     });
+  }
+  // 2 임시 지붕(덧댄 판자·천막) → 3 통나무집(지붕널·덧창·꽃상자·빗물통) → 4 돌벽 거점(돌굴뚝·지붕창·쇠문·등불)
+  function house(g, p, stage, snow) {
+    const H = 56, top = H + 28, eave = H - 3;
+    const L = (u, z) => p(u, 24, z), R = (v, z) => p(24, v, z); // 보이는 두 벽: 앞(왼쪽)·옆(오른쪽)
+    const quad = (W, a, b, z0, z1, c, lw = 1) => face(g, [W(a, z0), W(b, z0), W(b, z1), W(a, z1)], c, lw);
+    const lump = (x, y, rx, ry, c, lw = 1.3) => cel(g, oval(x, y, rx, ry), c, 1.6, lw);
+    const logEnd = (x, y, r = 4.6) => { lump(x, y, r, r, C.plank); lump(x, y, r * 0.45, r * 0.45, C.tan, 1); };
+    const walls = [[L, -24, 24, 0], [R, 24, -24, 1]]; // [면, 시작, 끝, 그늘]
+    const pick = (list, a, b) => list[Math.floor(rnd(a, b, 61 + stage) * list.length)];
+    for (const [W, a, b, side] of walls) {
+      const span = (i, n) => a + (b - a) * i / n;
+      if (stage === 2) { // 제각각인 판자
+        for (let z = 0; z < H; z += 8) {
+          let from = 0;
+          while (from < 12) {
+            const to = Math.min(12, from + 3 + Math.floor(rnd(z, from + side * 20, 62) * 5));
+            quad(W, span(from, 12), span(to, 12), z, z + 8, side ? pick([C.wood[1], C.deep[0], C.deep[2]], z, from) : pick([C.wood[0], C.plank[1], C.deep[2]], z, from + 7));
+            dot(g, C.coal[0], ...W(span(from + 0.4, 12), z + 4), 2, 2);
+            from = to;
+          }
+        }
+      } else if (stage === 3) { // 돌 기초 + 통나무
+        for (let z = 8; z < H; z += 8) {
+          quad(W, a, b, z, z + 8, side ? C.wood[1] : C.wood[0], 1.4);
+          line(g, side ? C.wood[0] : C.wood[2], 1.8, W(a, z + 6), W(b, z + 6));
+          line(g, side ? C.deep[1] : C.wood[1], 1.6, W(a, z + 1.5), W(b, z + 1.5));
+          for (let k = 0; k < 2; k++) { const at = 0.15 + rnd(z, k + side * 5, 63) * 0.7; line(g, C.deep[1], 1.2, W(a + (b - a) * at, z + 3.5), W(a + (b - a) * (at + 0.08), z + 4)); }
+        }
+        for (let i = 0; i < 6; i++) quad(W, span(i, 6), span(i + 1, 6), 0, 8, side ? pick([C.stone[1], C.rock[1]], i, 1) : pick([C.stone[0], C.rock[0], C.stone[2]], i, 2), 1.4);
+      } else { // 돌 아랫벽 + 회벽과 뼈대
+        quad(W, a, b, 26, H, side ? C.canvas[1] : C.cream[0], 1.6);
+        for (let i = 0; i <= 4; i++) line(g, C.deep[side ? 1 : 0], 3.2, W(span(i, 4), 26), W(span(i, 4), H));
+        for (let i = 0; i < 4; i += 3) line(g, C.deep[side ? 1 : 0], 2.6, W(span(i, 4), i ? H : 26), W(span(i + 1, 4), i ? 26 : H));
+        line(g, C.deep[side ? 1 : 0], 3.6, W(a, H - 1), W(b, H - 1));
+        for (let row = 0; row < 4; row++) for (let i = -1; i < 6; i++) {
+          const from = Math.max(0, i + (row % 2) / 2), to = Math.min(6, i + 1 + (row % 2) / 2);
+          if (to <= from) continue;
+          quad(W, span(from, 6), span(to, 6), row * 6.5, row * 6.5 + 6.5, side ? pick([C.stone[1], C.rock[1], C.metal[1]], row, i + 9) : pick([C.stone[0], C.rock[0], C.stone[2]], row, i + 9), 1.3);
+        }
+        line(g, C.deep[1], 3, W(a, 26), W(b, 26));
+      }
+    }
+    // 박공
+    face(g, [p(24, -24, H), p(24, 24, H), p(24, 0, H + 26)], stage === 4 ? C.canvas[1] : C.wood[1], 2);
+    if (stage === 4) { line(g, C.deep[1], 3, p(24, 0, H), p(24, 0, H + 25)); line(g, C.deep[1], 2.4, p(24, -12, H), p(24, 0, H + 14)); line(g, C.deep[1], 2.4, p(24, 12, H), p(24, 0, H + 14)); }
+    else for (let z = H + 6; z < H + 22; z += 6) line(g, C.deep[1], 1.4, R(24 - (z - H) * 0.92, z), R(-24 + (z - H) * 0.92, z));
+    // 문
+    if (stage === 2) { // 천막 문
+      quad(L, -8, 8, 0, 34, C.coal[1], 2);
+      face(g, [L(-7, 33), L(3, 33), L(1, 16), L(5, 1), L(-7, 1)], C.canvas[1], 1.4);
+      for (const u of [-4, 0]) line(g, C.canvas[0], 1.4, L(u, 32), L(u + 1, 4));
+      line(g, C.straw[1], 2, L(-9, 34), L(9, 34));
+    } else {
+      face(g, [L(-9, 0), L(9, 0), L(9, 33), L(5, 38), L(-5, 38), L(-9, 33)], stage === 4 ? C.stone[2] : C.plank[2], 2);
+      face(g, [L(-6.5, 0), L(6.5, 0), L(6.5, 31), L(3.5, 35), L(-3.5, 35), L(-6.5, 31)], stage === 4 ? C.deep[1] : C.tan[0], 1.6);
+      for (const u of [-2.5, 2]) line(g, stage === 4 ? C.coal[0] : C.tan[1], 1.4, L(u, 1), L(u, 34));
+      for (const z of [9, 24]) { strap(g, C.metal[1], 2.6, L(-6, z), L(3, z)); for (const u of [-5, -1, 2]) dot(g, C.steel[0], L(u, z)[0], L(u, z)[1] - 1, 2, 2); }
+      lump(...L(3.5, 16), 2.2, 2.6, C.gold, 1);
+      box(g, p, -10, 24.5, 10, 30, 0, 3, stage === 4 ? C.stone : C.plank); // 디딤돌
+    }
+    // 창
+    const pane = (W, a, b, z0, z1) => {
+      quad(W, a - 1.5, b + 1.5, z0 - 2, z1 + 2, C.deep[1], 1.6);
+      quad(W, a, b, z0, z1, C.gold[0], 1.2);
+      quad(W, a, b, z0, z0 + (z1 - z0) * 0.4, C.fire[0], 0);
+      line(g, C.gold[2], 2, W(a + 1.2, z1 - 3), W(a + 3, z1 - 7));
+      line(g, C.deep[1], 1.8, W((a + b) / 2, z0), W((a + b) / 2, z1));
+      line(g, C.deep[1], 1.8, W(a, (z0 + z1) / 2), W(b, (z0 + z1) / 2));
+    };
+    const bloom = (W, a, b, z) => { // 꽃상자
+      quad(W, a - 2, b + 2, z - 6, z, C.tan[0], 1.4);
+      for (let i = 0; i <= 4; i++) { const [x, y] = W(a + (b - a) * i / 4, z + 1); lump(x, y, 3.2, 2.8, C.leaf, 1); dot(g, [C.red[2], C.gold[2], C.cream[2]][i % 3], x - 1, y - 3, 3, 3); }
+    };
+    if (stage === 2) {
+      pane(L, 12, 19, 18, 32);
+      strap(g, C.plank[0], 3, L(11, 17), L(20, 33));
+      quad(R, -7, 7, 20, 36, C.coal[1], 2);
+      strap(g, C.plank[0], 3.4, R(-9, 22), R(9, 33));
+      strap(g, C.plank[1], 3.4, R(-9, 34), R(9, 24));
+    } else {
+      const z0 = stage === 4 ? 30 : 22, z1 = stage === 4 ? 46 : 39;
+      for (const [W, a, b] of [[L, 12, 19], [L, -19, -12], [R, -6, 6]]) {
+        pane(W, a, b, z0, z1);
+        if (stage === 3) for (const [from, to] of [[a - 5, a - 1.8], [b + 1.8, b + 5]]) { quad(W, from, to, z0 - 1, z1 + 1, C.green[0], 1.4); line(g, C.green[1], 1.2, W(from, (z0 + z1) / 2), W(to, (z0 + z1) / 2)); }
+        else for (const k of [0.25, 0.75]) line(g, C.metal[1], 1.6, W(a + (b - a) * k, z0), W(a + (b - a) * k, z1));
+        if (stage === 3) bloom(W, a, b, z0 - 2);
+      }
+    }
+    // 모서리
+    if (stage === 3) for (let z = 12; z < H; z += 8) { logEnd(...p(-24, 26, z)); logEnd(...p(26, 24, z)); logEnd(...p(26, -24, z)); }
+    else for (const [u, v] of [[-24, 24], [24, 24], [24, -24]]) post(g, p, u, v, 0, H + 1, stage === 4 ? 2.8 : 2.2, stage === 4 ? C.stone : C.deep);
+    // 지붕: 용마루는 u 축
+    const slope = (u, k) => p(u, 29 * k, top + (eave - top) * k); // k = 0 용마루 → 1 처마
+    const base = stage === 2 ? C.canvas : stage === 4 ? C.slate : C.cloth;
+    face(g, [p(-28, 0, top), p(28, 0, top), p(28, -28, eave), p(-28, -28, eave)], base[1], 2);
+    cel(g, poly([slope(-29, 0), slope(29, 0), slope(29, 1), slope(-29, 1)]), base, 4, 2.2);
+    if (stage === 2) { // 바느질·덧댄 천·붙잡는 밧줄
+      for (const [u, k, w, c] of [[-22, 0.25, 13, C.tan], [-4, 0.55, 15, C.olive], [12, 0.15, 11, C.coral], [16, 0.6, 10, C.gray]]) {
+        face(g, [slope(u, k), slope(u + w, k), slope(u + w, k + 0.3), slope(u, k + 0.3)], c[0], 1.4);
+        for (let i = 1; i < w; i += 3) dot(g, C.cream[2], ...slope(u + i, k + 0.02), 2, 2);
+      }
+      for (const u of [-18, 2, 22]) { strap(g, C.straw[0], 2, slope(u, 0), slope(u, 1.06)); lump(...slope(u, 1.1), 3.4, 3, C.stone); }
+    } else for (let row = 6; row >= 0; row--) { // 지붕널: 처마부터 용마루로 겹쳐 올린다
+      const k0 = row / 7, k1 = k0 + 1.25 / 7;
+      for (let u = -29 - (row % 2) * 3; u < 29; u += 6) {
+        const a = Math.max(-29, u), b = Math.min(29, u + 6), c = pick([base[0], base[0], base[1], base[2]], row, u + 40);
+        if (b - a > 1) face(g, [slope(a, k0), slope(b, k0), slope(b, k1 - 0.035), slope((a + b) / 2, k1), slope(a, k1 - 0.035)], c, 1.1);
+      }
+    }
+    strap(g, stage === 4 ? C.metal[0] : C.wood[0], 4, p(-30, 0, top), p(30, 0, top));
+    strap(g, C.wood[0], 3.4, slope(29, 0), slope(29, 1.02));
+    strap(g, C.wood[1], 3.4, slope(-29, 0), slope(-29, 1.02));
+    strap(g, C.wood[1], 3, slope(-29, 1), slope(29, 1));
+    if (stage === 4) { // 돌굴뚝·지붕창·깃발
+      for (let z = H + 6; z < H + 50; z += 7) box(g, p, 8, -16, 18, -6, z, z + 7, [pick(C.stone, z, 1), C.stone[1], C.stone[2]], 1.3);
+      box(g, p, 6.5, -17.5, 19.5, -4.5, H + 50, H + 54, C.rock);
+      const [dx, dy] = slope(-8, 0.55);
+      face(g, [[dx - 14, dy + 1], [dx + 12, dy + 14], [dx + 12, dy - 2], [dx - 1, dy - 19], [dx - 14, dy - 15]], C.wood[0], 1.8);
+      face(g, [[dx - 8, dy - 9], [dx + 6, dy - 2], [dx + 6, dy + 8], [dx - 8, dy + 1]], C.gold[0], 1.4);
+      line(g, C.deep[1], 1.6, [dx - 1, dy - 6], [dx - 1, dy + 4]);
+      face(g, [[dx - 18, dy - 15], [dx - 1, dy - 25], [dx + 17, dy - 3], [dx + 12, dy], [dx - 1, dy - 19], [dx - 15, dy - 11]], C.metal[0], 1.8);
+      const [fx, fy] = p(-28, 0, top);
+      strap(g, C.deep[0], 2, [fx, fy], [fx, fy - 24]);
+      face(g, [[fx + 1, fy - 24], [fx + 20, fy - 18], [fx + 1, fy - 11]], C.red[0], 1.6);
+    } else if (stage === 3) box(g, p, 9, -14, 16, -7, H + 8, H + 36, C.rust); // 연통
+    // 집 둘레: 지붕보다 앞에 선 것들
+    const barrel = (u, v, c, water) => {
+      const [x, y] = p(u, v);
+      face(g, [[x - 11, y - 22], [x + 11, y - 22], [x + 13, y - 11], [x + 10, y + 1], [x - 10, y + 1], [x - 13, y - 11]], c[0], 1.8);
+      for (const k of [-4, 3]) line(g, c[1], 1.3, [x + k, y - 21], [x + k * 1.1, y]);
+      for (const k of [-17, -5]) strap(g, C.metal[0], 2, [x - 12, y + k], [x + 12, y + k]);
+      lump(x, y - 22, 11, 4.4, water ? C.water : c, 1.6);
+    };
+    const lantern = u => {
+      const [x, y] = L(u, 30);
+      g.fillStyle = 'rgba(255, 200, 90, .28)';
+      g.fill(oval(x, y + 5, 13, 13));
+      line(g, C.metal[1], 2, [x + 2, y - 6], [x, y]);
+      face(g, [[x - 4, y], [x + 4, y], [x + 4, y + 11], [x - 4, y + 11]], C.gold[2], 1.6);
+      face(g, [[x - 5, y - 1], [x, y - 5], [x + 5, y - 1]], C.metal[0], 1.4);
+    };
+    const pile = (u, v) => { for (const [dv, z] of [[0, 4], [-6, 4], [-12, 4], [-3, 11], [-9, 11], [-6, 18]]) logEnd(...p(u, v + dv, z), 6); };
+    if (stage === 2) {
+      box(g, p, -28, 24, -18, 32, 0, 13, C.plank);
+      line(g, C.plank[1], 1.6, p(-28, 32, 1), p(-18, 32, 12));
+      lump(...p(19, 29, 6), 9, 8, C.canvas, 1.6);
+      lump(...p(19, 29, 13), 3, 3, C.tan, 1.2);
+      pile(29, -6);
+    } else {
+      lantern(stage === 4 ? -10.5 : 11);
+      if (stage === 4) lantern(10.5);
+      barrel(-23, 27, C.deep, true); // 빗물통
+      strap(g, C.metal[0], 3, slope(-25, 1.02), p(-24, 29, 26));
+      pile(30, -5);
+      if (stage === 4) { barrel(29, 9, C.plank, false); box(g, p, 17, 26, 25, 33, 0, 10, C.wood); }
+    }
+    if (snow) {
+      cel(g, poly([p(-28, 0, top + 2), p(28, 0, top + 2), slope(28, 0.45), slope(14, 0.3), slope(0, 0.52), slope(-14, 0.3), slope(-28, 0.48)]), C.snow, 3, 1.6);
+      for (let u = -26; u < 28; u += 8) cel(g, poly([p(u, 29, eave), p(u + 3, 29, eave), p(u + 1.5, 29, eave - 9)]), C.snow, 1, 1);
+    }
   }
   const cabin = [null, 1, 2, 3, 4].map(v => v && cabinArt(v, false).img), cabinSnow = [null, 1, 2, 3, 4].map(v => v && cabinArt(v, true).img);
   const bunker = [false, true].map(open => both(snow => sprite(176, 128, 88, 78, g => {
@@ -384,6 +521,7 @@
   }).img;
   const tower = sprite(128, 184, 64, 150, g => {
     const p = at(64, 150);
+    g.translate(64, 150); g.scale(0.66, 0.66); g.translate(-64, -150);
     for (const [u, v] of [[-8, -8], [8, -8]]) strap(g, C.deep[0], 4, p(u * 1.4, v * 1.4), p(u, v, 84));
     for (const [u, v] of [[-8, 8], [8, 8]]) strap(g, C.wood[0], 4.4, p(u * 1.4, v * 1.4), p(u, v, 84));
     strap(g, C.wood[0], 2.4, p(-10, 10, 14), p(9, 9, 60));
@@ -398,6 +536,7 @@
   }).img;
   const ballista = sprite(112, 104, 56, 80, g => { // 큰 쇠뇌: 돌 받침 위의 나무 활
     const p = at(56, 80);
+    g.translate(56, 80); g.scale(0.62, 0.62); g.translate(-56, -80); // 사람 허리 높이
     box(g, p, -10, -10, 10, 10, 0, 10, C.stone, 1.8);
     post(g, p, 0, 0, 10, 26, 3.4, C.deep);
     box(g, p, -12, -3, 14, 3, 26, 32, C.wood, 1.8);
@@ -420,15 +559,6 @@
     strap(g, C.deep[0], 2, p(-8, -8, 5), p(8, -8, 5));
     strap(g, C.deep[0], 2, p(-8, 8, 5), p(8, 8, 5));
   }, false).img;
-  const roads = Array.from({ length: 16 }, (_, mask) => sprite(72, 40, 36, 20, g => {
-    const p = at(36, 20), arms = DIRS.filter(d => mask & d[2]);
-    for (const [c, w] of [[C.rust[1], 17], [C.canvas[1], 13]]) {
-      cel(g, poly([p(-w / 3.4, -w / 3.4), p(w / 3.4, -w / 3.4), p(w / 3.4, w / 3.4), p(-w / 3.4, w / 3.4)]), [c], 0, 0);
-      for (const [u, v] of arms) line(g, c, w, p(0, 0), p(u, v));
-    }
-    const stones = [[0, 0], ...arms.flatMap(([u, v]) => [[u * 0.45, v * 0.45], [u * 0.85, v * 0.85]]), [2, 2], [-2.4, -1]];
-    stones.forEach(([u, v], i) => cel(g, oval(...p(u, v), 5 - (i % 2), 2.8 - (i % 2) * 0.6), C.stone, 1.2, 1));
-  }, false).img);
   const flag = [0, 1].map(f => sprite(56, 104, 24, 90, g => {
     rock(g, 24, 94, 10, 10, C.stone);
     post(g, at(24, 90), 0, 0, 0, 78, 1.4, C.deep);
@@ -1136,6 +1266,24 @@
       cel(g, poly([[19, 44], [29, 44], [28, 54], [20, 54]]), C.charcoal, 2, 1.6);
     },
   };
+  // 새 그림의 손에 드는 활: 손잡이(12, 19)를 쥐고 앞으로 휜 곡궁. 시위는 그릴 때 긋는다 (그림에 넣으면 굵어진다)
+  const bows = [1, 2].map(tier => sprite(22, 38, 12, 19, g => {
+    line(g, (tier > 1 ? C.deep : C.plank)[0], 2, [8, 4], [12, 6], [14, 11], [14, 15], [12, 19], [14, 23], [14, 27], [12, 32], [8, 34]);
+    line(g, (tier > 1 ? C.red : C.leather)[0], 3, [12, 17], [12, 21]);
+    if (tier > 1) for (const y of [4, 34]) dot(g, C.steel[2], 7, y - 1, 2, 2); // 강철 활 끝
+  }));
+  // pull > 0 이면 시위를 당긴 채 화살을 메긴다. (x, y) = 쥔 손
+  function holdBow(g, tier, x, y, pull = 0) {
+    const b = bows[tier > 1 ? 1 : 0], at = x + 2; // 몸에 덜 겹치게 조금 앞
+    g.drawImage(b.img, at - b.ax, y - b.ay);
+    line(g, '#d8d0b4', 1, [at - 4, y - 15], [at - 4 - pull, y], [at - 4, y + 15]);
+    if (!pull) return;
+    const nock = at - 4 - pull;
+    strap(g, C.plank[2], 1, [nock, y], [at + 9, y]);
+    cel(g, poly([[at + 9, y - 2.5], [at + 14, y], [at + 9, y + 2.5]]), C.steel, 0.8, 1);
+    cel(g, poly([[nock - 1, y - 2.5], [nock + 4, y], [nock - 1, y + 2.5]]), C.red, 0, 0.8);
+  }
+
   // 걷거나 서 있을 때 손에 든 모습: 손 = (0, 0)
   const inHand = (tool, tier) => g => {
     g.scale(0.8, 0.8);
@@ -1253,14 +1401,14 @@
   }
   function ground(s, snowy, cx, cy) {
     const t = terrain(s), SIZE = RE.SIZE, ox = cx * CHUNK, oy = cy * CHUNK;
-    const c = make(CHUNK, CHUNK), g = c.getContext('2d'), img = g.createImageData(CHUNK, CHUNK);
+    const c = make(CHUNK, CHUNK), g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(CHUNK, CHUNK); // 다 그린 뒤 refart 가 다시 읽는다
     const RGB = {};
     const rgb = h => RGB[h] || (RGB[h] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
     // 한 점의 색: 단색, 또는 [세 톤, 밝기] (톤은 픽셀마다 점묘로 고른다). cat = 무엇인지 (경계 찾기용)
     let cat = 0;
     const color = (x, y, sx, sy) => {
       cat = 1;
-      if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return noise(sx, sy * 2, 40, 5) > 0.55 ? '#1c2636' : '#19212f';
+      if (x < -128 || y < -128 || x >= SIZE + 128 || y >= SIZE + 128) return noise(sx, sy * 2, 40, 5) > 0.55 ? '#1c2636' : '#19212f'; // 그 안쪽 바깥은 땅을 이어 그리고 안개가 덮는다
       const w = t.wet(x, y);
       if (w > 0.34) {
         const pal = LAND[snowy ? SNOW : t.land(x, y)], water = pal.water || WATER;
@@ -1325,7 +1473,7 @@
       for (let i = Math.floor(Math.min(...xs) / STEP) - 2; i <= Math.max(...xs) / STEP + 2; i++) {
         const wx = (i + rnd(i, j, 21)) * STEP, wy = (j + rnd(i, j, 22)) * STEP;
         const x = Math.round((wx - wy) * 2 - ox), y = Math.round(wx + wy - oy);
-        if (x < -24 || x > CHUNK + 24 || y < -5 || y > CHUNK + 32 || wx < 4 || wy < 4 || wx > SIZE - 4 || wy > SIZE - 4) continue;
+        if (x < -24 || x > CHUNK + 24 || y < -5 || y > CHUNK + 32 || wx < -96 || wy < -96 || wx > SIZE + 96 || wy > SIZE + 96) continue;
         list.push([y, x, wx, wy, i, j]);
       }
     }
@@ -1518,6 +1666,94 @@
       dot(g, rnd(i, v, 75) > 0.5 ? '#8a5c35' : '#c2955f', x, y, rnd(i, v, 76) > 0.7 ? 4 : 2, 2);
     }
   }));
+  // ── 깐 바닥: 마름모 한 칸. mask = 바닥이 이어지는 쪽 (1 -y · 2 +x · 4 +y · 8 -x). 트인 쪽은 테두리(판석·데크·콘크리트)나 흩어진 가장자리(흙·자갈·잔디) ──
+  const paved = new Map();
+  const RIM = { 3: ['#6b6256', '#4d463d'], 4: ['#7a5230', '#54371f'], 5: ['#8d897f', '#66625a'] }; // 단단한 바닥의 [테두리, 옆면]
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const lit = (h, d) => rgb(h).map(v => Math.max(0, Math.min(255, v + d)));
+  const one = (list, x, y, seed) => list[(rnd(x, y, seed) * list.length) | 0];
+  function paveTile(kind, mask, tx = 0, ty = 0, bloom = false) {
+    const turf = kind === 6 ? ART.turf : null, N = turf ? turf.size : 4, wrap = v => ((v % N) + N) % N;
+    const ox = turf ? wrap((tx - ty) * 32) : wrap(tx), oy = turf ? wrap((tx + ty) * 16) : wrap(ty); // 잔디 무늬는 지형과 같이 화면에 고정
+    const id = `${kind} ${mask} ${ox} ${oy} ${bloom ? 1 : 0} ${turf ? 1 : 0}`;
+    let c = paved.get(id);
+    if (c) return c;
+    c = make(72, 40);
+    const g = c.getContext('2d'), img = g.createImageData(72, 40), rim = RIM[kind];
+    const spot = (px, py) => { const dx = px + 0.5 - 36, dy = py + 0.5 - 20; return [(dy + dx / 2) / 2, (dy - dx / 2) / 2]; }; // 칸 안의 세상 자리 -8..8
+    const inside = (px, py) => {
+      const [u, v] = spot(px, py);
+      const lim = bit => 8 + (rim || mask & bit ? 0 : (noise(px + ox * 31, py + oy * 17, 3, 91) - 0.55) * 4);
+      return v >= -lim(1) && u <= lim(2) && v <= lim(4) && u >= -lim(8);
+    };
+    const color = (px, py, u, v) => {
+      const a = u + 8, b = v + 8, r = rnd(px + ox * 72, py + oy * 40, 3);
+      if (kind === 1) { // 다진 흙
+        if (r > 0.975) return rgb('#8a6440');
+        if (r < 0.012) return rgb('#c7a579');
+        const n = noise(px + ox * 31, py + oy * 17, 7, 5);
+        return rgb(n > 0.62 ? '#b38b5e' : n < 0.34 ? '#9f784e' : '#a98155');
+      }
+      if (kind === 2) { // 자갈: 흙 위에 크기가 다른 조약돌을 흩어 놓는다 (칸마다 자리를 흔든 점 중 가까운 것)
+        const X = px + ox * 72, Y = (py + oy * 40) * 1.5, gx = Math.floor(X / 6), gy = Math.floor(Y / 6);
+        let best = 99, id = 0, ey = 0;
+        for (let j = gy - 1; j <= gy + 1; j++) {
+          for (let i = gx - 1; i <= gx + 1; i++) {
+            const dx = X - (i + rnd(i, j, 4)) * 6, dy = Y - (j + rnd(i, j, 15)) * 6, d = Math.hypot(dx, dy) - rnd(i, j, 16) * 1.6;
+            if (d < best) { best = d; id = (rnd(i, j, 17) * 5) | 0; ey = dy; }
+          }
+        }
+        if (best > 2.1) return rgb(r > 0.8 ? '#8d7a5e' : '#7a6a52'); // 돌 사이 흙
+        const stone = ['#b9b3a7', '#9f998d', '#857e72', '#cdc8bc', '#948a7a'][id];
+        return lit(stone, ey < -1 ? 18 : ey > 1 ? -28 : 0);
+      }
+      if (kind === 3) { // 판석 2×2
+        const lu = a % 8, lv = b % 8;
+        if (lu < 0.7 || lv < 0.7) return rgb('#6b6256');
+        const stone = one(['#aaa396', '#bbb4a5', '#9a9284'], ox * 2 + (a >= 8), oy * 2 + (b >= 8), 8);
+        return lit(stone, lu < 1.7 || lv < 1.7 ? 16 : r > 0.92 ? -16 : 0);
+      }
+      if (kind === 4) { // 데크: 널이 x 축으로 이어진다
+        const row = Math.floor(b / 4), lv = b % 4, joint = rnd(ox, oy * 4 + row, 10) * 16;
+        if (lv < 0.55 || Math.abs(a - joint) < 0.45) return rgb('#6b4327');
+        if (Math.abs(a - joint) < 1.3 && Math.abs(lv - 2) < 0.5) return rgb('#4a2f1c');
+        return lit(one(['#b5844c', '#a87840', '#bd8d55'], oy * 4 + row, 1, 11), rnd(Math.floor(a * 1.5), row * 7 + oy, 12) > 0.8 ? -14 : 0);
+      }
+      if (kind === 5) { // 콘크리트 판
+        if (a < 0.6 || b < 0.6) return rgb('#8f8b81');
+        return rgb(a < 1.4 || b < 1.4 ? '#c8c4bb' : r > 0.94 ? '#a39f95' : r < 0.03 ? '#cbc8bf' : '#b6b2a8');
+      }
+      const mow = Math.floor(a / 4) & 1 ? 12 : -6; // 잔디: 깎은 줄무늬
+      if (turf) {
+        const i = (wrap(oy + py - 20) * N + wrap(ox + px - 36)) * 4;
+        return [turf.data[i] + mow, turf.data[i + 1] + mow + 4, turf.data[i + 2] + mow].map(n => Math.max(0, Math.min(255, n)));
+      }
+      return lit(r > 0.9 ? '#93bd52' : r < 0.08 ? '#55802a' : '#74a03a', mow);
+    };
+    const put = (i, c3) => { img.data.set(c3, i * 4); img.data[i * 4 + 3] = 255; };
+    for (let py = 0; py < 40; py++) {
+      for (let px = 0; px < 72; px++) {
+        const [u, v] = spot(px, py);
+        if (inside(px, py)) {
+          const edge = rim && ((!(mask & 1) && v < -7) || (!(mask & 2) && u > 7) || (!(mask & 4) && v > 7) || (!(mask & 8) && u < -7));
+          put(py * 72 + px, edge ? rgb(rim[0]) : color(px, py, u, v));
+        } else if (rim && inside(px, py - 3) && ((u > 8 && !(mask & 2)) || (v > 8 && !(mask & 4)))) put(py * 72 + px, rgb(rim[1])); // 아래쪽 옆면
+      }
+    }
+    g.putImageData(img, 0, 0);
+    if (bloom) {
+      for (let i = 0; i < 4; i++) {
+        const fx = 36 + Math.round((rnd(i, ox + oy * 3, 13) - 0.5) * 40), fy = 20 + Math.round((rnd(i, oy + ox * 5, 14) - 0.5) * 18);
+        if (!inside(fx, fy)) continue;
+        const petal = i & 1 ? '#f2a7b8' : '#f6f1df';
+        for (const [x, y] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) dot(g, petal, fx + x, fy + y, 2, 2);
+        dot(g, '#ffc83d', fx, fy, 2, 2);
+      }
+    }
+    if (paved.size > 600) paved.clear();
+    paved.set(id, c);
+    return c;
+  }
   // 굴착기 몸통: 앞(오른쪽 아래)·뒤(오른쪽 위)를 보는 두 방향, 무한궤도 두 칸. 팔은 화면에서 관절로 긋는다
   // f = 앞, s = 오른쪽. 운전석은 왼쪽(먼 쪽), 낮은 기관실이 오른쪽이라 팔이 운전석 앞에서 움직인다
   const excavator = (() => {
@@ -1572,6 +1808,35 @@
       dot(g, C.straw[2], x - 1, y - 7, 2, 2);
     });
   }, false).img;
+  const flowerbedBloom = sprite(72, 56, 36, 34, g => { // 물 먹고 활짝 핀 꽃밭: 흙이 젖고 송이가 크다
+    const p = at(36, 34);
+    face(g, [p(-7, -7), p(7, -7), p(7, 7), p(-7, 7)], C.coal[0], 1.6);
+    [[-5, -5], [0, -6], [5, -4], [-6, 1], [-1, -1], [4, 1], [-3, 5], [2, 6], [6, 5]].forEach(([u, v], i) => {
+      const [x, y] = p(u, v), c = [C.red, C.gold, C.cream, C.coral, C.plum][i % 5];
+      cel(g, oval(x, y - 2, 6, 3.4), C.leaf2, 1.4, 1.2);
+      for (const [dx, dy] of [[-2.6, 0], [2.6, 0], [0, -2.4], [0, 2]]) cel(g, oval(x + dx, y - 8 + dy, 2.6), c, 0.8, 1);
+      dot(g, C.straw[2], x - 1, y - 9, 2, 2);
+    });
+  }, false).img;
+  // 고양이: 앉은 모습(-1)과 걷는 두 장면(0, 1). 오른쪽을 본다
+  const kitty = step => sprite(48, 40, 24, 36, g => {
+    const sit = step < 0, fur = C.rust, hx = sit ? 27 : 33, hy = sit ? 16 : 19;
+    strap(g, fur[0], 3, ...(sit ? [[16, 34], [9, 34], [7, 28]] : [[11, 24], [6, 18], [8, 11]]));
+    if (!sit) [[14, 0], [19, 1], [27, 1], [32, 0]].forEach(([x, k]) => strap(g, fur[k === step ? 0 : 1], 2.6, [x, 28], [x + (k === step ? 3 : -2), 35]));
+    cel(g, sit ? P('M15 36 Q12 23 21 20 Q31 19 32 27 L31 36 Z') : oval(22, 25, 12, 7), fur, 2.6);
+    if (sit) for (const x of [24, 30]) cel(g, oval(x, 35, 2.8, 2), C.cream, 0.8, 1.2);
+    for (const [x, y] of sit ? [[17, 26], [16, 30]] : [[16, 19], [21, 18]]) line(g, fur[1], 1.8, [x, y], [x + 3, y + (sit ? 1 : 4)]);
+    cel(g, poly([[hx - 8, hy - 2], [hx - 6, hy - 12], [hx - 1, hy - 6]]), fur, 1.2, 1.4);
+    cel(g, poly([[hx + 1, hy - 6], [hx + 6, hy - 12], [hx + 8, hy - 2]]), fur, 1.2, 1.4);
+    cel(g, oval(hx, hy, 8.5, 7.5), fur, 2);
+    cel(g, oval(hx + 1.5, hy + 3.5, 4.5, 3), C.cream, 0.8, 0);
+    line(g, fur[1], 1.6, [hx - 1, hy - 6], [hx - 1, hy - 4]);
+    line(g, fur[1], 1.6, [hx + 3, hy - 6], [hx + 3, hy - 4]);
+    dot(g, OUT, hx - 3, hy - 2, 2, 3);
+    dot(g, OUT, hx + 4, hy - 2, 2, 3);
+    dot(g, C.coral[0], hx, hy + 2, 2, 1);
+  }).img;
+  const cat = { sit: kitty(-1), walk: [kitty(0), kitty(1)], ax: 24, ay: 36 };
   const well = sprite(80, 96, 40, 72, g => {
     const p = at(40, 72);
     box(g, p, -7, -7, 7, 7, 0, 12, C.stone, 1.8);
@@ -1586,14 +1851,112 @@
     face(g, [p(10, -6, 38), p(10, 0, 50), p(10, 7, 38)], C.plank[1], 1.8);
   }).img;
 
+  const purifier = [true, false].map(ok => sprite(72, 96, 36, 76, g => {
+    const p = at(36, 76);
+    for (const [u, v] of [[-6, -6], [6, -6], [-6, 6]]) post(g, p, u, v, 0, 30, 1.3, C.deep);
+    box(g, p, -7, -7, 7, 7, 28, 32, C.plank, 1.6); // 받침
+    box(g, p, -5, -5, 5, 5, 32, 38, ok ? C.stone : C.coal, 1.4); // 자갈층
+    box(g, p, -5, -5, 5, 5, 38, 43, ok ? C.coal : C.deep, 1.4); // 숯층
+    box(g, p, -5, -5, 5, 5, 43, 50, ok ? C.leaf : C.rust, 1.4); // 풀 거름
+    face(g, [p(-4, -4, 50), p(4, -4, 50), p(4, 4, 50), p(-4, 4, 50)], ok ? C.glass[1] : C.wood[1], 1.4);
+    post(g, p, 6, 6, 0, 30, 1.3, C.deep);
+    strap(g, C.steel[0], 2.2, p(0, 5, 30), p(0, 5, 15));
+    box(g, p, -3.6, 1.6, 3.6, 8.4, 0, 12, C.wood, 1.6); // 물동이
+    face(g, [p(-2.6, 2.6, 12), p(2.6, 2.6, 12), p(2.6, 7.4, 12), p(-2.6, 7.4, 12)], C.glass[ok ? 2 : 0], 1.2);
+    if (ok) dot(g, C.glass[2], 35, 50, 2.4, 4);
+  }).img);
+  // 철 상자·강철 금고: 상자 그림에 쇠 색을 입힌다
+  const dyed = (o, color) => {
+    const c = HD.make(o.img.width, o.img.height), g = c.getContext('2d');
+    g.drawImage(o.img, 0, 0);
+    g.globalCompositeOperation = 'color';
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(o.img, 0, 0);
+    return { img: c, ax: o.ax, ay: o.ay };
+  };
+  const chest2 = dyed(chest, '#8b97ad');
+  const chest3 = dyed(piece(84, 72, 46, (g, p) => coffer(g, p, 9, 6, 13, 7)), '#3f86b8');
+
+  // ── 캠핑용품 ──
+  const orange = ['#e8833a', '#b85a22', '#f6a95c'], sage = ['#7f9a5a', '#5b7240', '#a3bd77'];
+  const tent = sprite(112, 96, 56, 68, g => {
+    const p = at(56, 68);
+    for (const [u, v] of [[-13, 11], [13, 11], [13, -11]]) line(g, C.straw[1], 1.2, p(u * 0.75, 0, 20), p(u, v, 0)); // 당김줄
+    face(g, [p(-11, -10), p(11, -10), p(11, 0, 24), p(-11, 0, 24)], orange[1], 1.8); // 뒤 지붕
+    face(g, [p(11, -10), p(11, 10), p(11, 0, 24)], orange[1], 1.8); // 앞 세모
+    face(g, [p(11, -5), p(11, 5), p(11, 0, 17)], '#3a2620', 1.4); // 문
+    face(g, [p(11, 0, 17), p(11, 5), p(11, 8, 4)], orange[2], 1.2); // 걷어 올린 자락
+    face(g, [p(-11, 10), p(11, 10), p(11, 0, 24), p(-11, 0, 24)], orange[0], 1.8); // 앞 지붕
+    line(g, orange[2], 1.6, p(-10, 1, 23), p(10, 1, 23));
+    line(g, orange[1], 1.2, p(0, 10, 0), p(0, 0, 24));
+  }).img;
+  const campchair = piece(56, 60, 42, (g, p) => {
+    for (const [u, v, w] of [[-3, -3, 3], [3, -3, -3]]) { strap(g, C.steel[1], 1.8, p(u, v, 0), p(w, v, 9)); strap(g, C.steel[1], 1.8, p(u, 3, 0), p(w, 3, 9)); }
+    face(g, [p(-4, -4, 9), p(4, -4, 9), p(4, 4, 9), p(-4, 4, 9)], sage[0], 1.6);
+    post(g, p, -4, -4, 9, 20, 0.7, C.steel); post(g, p, -4, 4, 9, 20, 0.7, C.steel);
+    face(g, [p(-4, -4, 13), p(-4, 4, 13), p(-4, 4, 20), p(-4, -4, 20)], sage[1], 1.6);
+  });
+  const cookpot = sprite(56, 88, 28, 68, g => {
+    const p = at(28, 68), top = p(0, 0, 36);
+    for (const [u, v] of [[-6, -3], [6, -3], [0, 7]]) strap(g, C.deep[0], 2.6, p(u, v, 0), top);
+    line(g, C.steel[0], 1.4, top, p(0, 0, 21));
+    cel(g, oval(28, 68 - 20, 11, 9), C.coal, 3, 1.6);
+    cel(g, oval(28, 68 - 27, 11, 4), C.metal, 1, 1.4);
+    dot(g, C.steel[2], 27, 68 - 33, 3, 3);
+    for (const dx of [-4, 3]) line(g, 'rgba(230,235,240,.75)', 1.6, [28 + dx, 34], [26 + dx, 28], [29 + dx, 22]);
+  }).img;
+  const tarp = sprite(128, 120, 64, 84, g => {
+    const p = at(64, 84);
+    post(g, p, -10, -10, 0, 40, 1, C.deep); post(g, p, 10, -10, 0, 40, 1, C.deep);
+    post(g, p, -10, 10, 0, 30, 1, C.deep); post(g, p, 10, 10, 0, 30, 1, C.deep);
+    face(g, [p(-13, -13, 43), p(13, -13, 43), p(13, 13, 30), p(-13, 13, 30)], sage[0], 1.8);
+    face(g, [p(-13, 13, 30), p(13, 13, 30), p(13, 13, 26), p(-13, 13, 26)], sage[1], 1.4);
+    for (const u of [-5, 4]) line(g, sage[2], 1.6, p(u, -12, 42), p(u, 12, 30));
+  }).img;
+
+  // ── 동굴 ──
+  const dusk = ['#5d5566', '#453f52', '#7a7186'], moss = ['#5f6e52', '#47543f', '#7d8d6a'];
+  const caveWall = [
+    [[-6, -6, 1, 1, 7], [1, 0, 6, 5, 4]], [[0, -7, 6, -1, 9], [-6, 1, -1, 6, 4]], [[-4, -2, 4, 6, 6], [2, -6, 6, -2, 3]],
+  ].map((tops, k) => sprite(72, 88, 36, 60, g => {
+    const p = at(36, 60);
+    box(g, p, -8, -8, 8, 8, 0, 18, dusk); // 낮아야 뒤에 선 것이 보인다
+    for (const [u0, v0, u1, v1, h] of tops) box(g, p, u0, v0, u1, v1, 18, 18 + h - 2, k === 2 ? moss : dusk, 1.4);
+    line(g, '#2f2a3a', 1.4, p(-8 + k * 3, 8, 15), p(-5 + k * 3, 8, 9), p(-6 + k * 3, 8, 4));
+    line(g, '#2f2a3a', 1.2, p(8, -2 + k * 2, 13), p(8, 1 + k * 2, 7));
+  }).img);
+  const hoard = dyed(piece(96, 88, 56, (g, p) => coffer(g, p, 9, 7, 12, 7)), '#e3ab2c');
+  // 등급 상자: assets/ref/chests.png 를 못 읽었을 때 쓰는 모습
+  const coffers = Object.fromEntries(['wood', 'iron', 'gold', 'relic'].map((k, i) => [k, { closed: i < 2 ? crate : hoard, open: i < 2 ? crate : hoard, big: null }]));
+
+  // ── 버섯 재배상 ──
+  const bedTray = grown => sprite(72, 72, 36, 46, g => {
+    const p = at(36, 46);
+    box(g, p, -7, -6, 7, 6, 0, 7, C.wood);
+    face(g, [p(-6, -5, 7), p(6, -5, 7), p(6, 5, 7), p(-6, 5, 7)], '#4a3527', 1.2);
+    for (const [u, v, k] of [[-4, -3, 1], [1, -2, 0.8], [-1, 2, 1.1], [4, 2, 0.9], [-5, 3, 0.7]]) {
+      const [x, y] = p(u, v, 7);
+      if (!grown) { dot(g, '#c9b79a', x - 1, y - 2, 3, 2); continue; } // 갓 심은 균
+      const h = 9 * k, r = 6 * k;
+      cel(g, poly([[x - 2, y], [x + 2, y], [x + 2, y - h], [x - 2, y - h]]), C.cream, 2, 1.2);
+      cel(g, oval(x, y - h, r, r * 0.6), C.red, 3, 1.4);
+      dot(g, C.cream[2], x - r / 2, y - h - 2, 3, 2);
+    }
+  }).img;
+  const mushbed = { img: bedTray(false), ax: 36, ay: 46 }, mushroomsUp = bedTray(true);
+  mushbed.turn = () => mushbed;
+
   // ── ART 에 덮어쓴다 ──
   // 칸에 놓는 그림과 그 칸 가운데가 그림 안에서 어디인지
   const at2 = (img, ax, ay) => ({ img, ax, ay });
   const place = {
-    road: at2(roads[10], 36, 20), bridge: at2(bridge, 36, 24), spikes: at2(spikes, 40, 32), farm: at2(farm[2], 36, 34),
+    level: at2(paveTile(1, 0), 36, 20), gravel: at2(paveTile(2, 0), 36, 20), road: at2(paveTile(3, 0), 36, 20), deck: at2(paveTile(4, 0), 36, 20), concrete: at2(paveTile(5, 0), 36, 20), lawn: at2(paveTile(6, 0), 36, 20),
+    bridge: at2(bridge, 36, 24), spikes: at2(spikes, 40, 32), farm: at2(farm[2], 36, 34),
     fence: at2(rails[10], 42, 48), wall: at2(wall[10], 42, 46), gate: at2(gate[0][0], 42, 48), flag: at2(flag[0], 24, 90), sapling: at2(sapling[0], 28, 52),
     quarry: at2(quarry[1], 48, 76), ballista: at2(ballista, 56, 80), firepot: at2(firepot, 32, 46), campfire: at2(fire[0], 32, 50), torch: at2(torch[0], 16, 70), tower: at2(tower, 64, 150),
-    bench: at2(bench, 48, 52), furnace: at2(furnace[0], 42, 66), solar, generator: generator[0], robot: robotDock, bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy,
+    bench: at2(bench, 48, 52), furnace: at2(furnace[0], 42, 66), solar, generator: generator[0], robot: robotDock, bed, table, chair, rug, lamp, plant, chest, stove, shelf, tank: tank[0], trophy, chest2, chest3, purifier: at2(purifier[0], 36, 76), tent: at2(tent, 56, 68), campchair, cookpot: at2(cookpot, 28, 68), tarp: at2(tarp, 64, 84), mushbed,
     streetlamp: streetlamp[0], house: at2(cabin[2], 116, 164), bunker: bunker[1][0], flowerbed: at2(flowerbed, 36, 34), well: at2(well, 40, 72),
   };
   const build = Object.fromEntries(Object.entries(place).map(([k, v]) => [k, crop(v.img)]));
@@ -1615,7 +1978,7 @@
   };
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, snare, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
-    rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
-    place, placed, streetlamp, lot, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
+    holdBow, purifier, caveWall, hoard, mushroomsUp, rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, paveTile, flag, sapling, farm, quarry, crate, coffers,
+    place, placed, streetlamp, lot, cat, flowerbedBloom, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
   });
 })();

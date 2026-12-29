@@ -34,10 +34,10 @@ ul { list-style: none; }
 /* 나무 테두리 판 */
 .panel { background: var(--panel); border: 3px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge), inset 0 0 0 2px var(--edge), 0 6px 0 rgba(0, 0, 0, .35); }
 /* 나무 버튼: 모든 보조 버튼이 같은 모양 */
-#actions button, #bbList button, #roomTools button, .head button, .tabs button, #craftList button, .secondary, .close, #outfits button {
+#actions button, #bbList button, #roomTools button, .head button, .tabs button, #craftList button, #boxList button, #tradeList button, #emotes button, .secondary, .close, #outfits button {
   background: var(--btn); border: 2px solid var(--edge); border-radius: 2px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 3px 0 var(--edge); font-weight: 800; text-shadow: 0 1px 0 var(--edge); }
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #outfits) button:hover:not(:disabled), .secondary:hover, .close:hover { background: var(--btn-hover); }
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #outfits) button:active:not(:disabled), .secondary:active, .close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 1px 0 var(--edge); }
+is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits) button:hover:not(:disabled), .secondary:hover, .close:hover { background: var(--btn-hover); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits) button:active:not(:disabled), .secondary:active, .close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 1px 0 var(--edge); }
 
 /* 상단 */
 #top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr) auto; grid-template-areas: "stats . clock" "inv inv inv" "goal goal goal" "raid raid raid" "toast toast toast"; align-items: start; gap: 8px; pointer-events: none; }
@@ -152,6 +152,8 @@ body.touch .tool small { display: none; }
 .slot.none { opacity: .55; }
 #actions button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; font-size: 12px; line-height: 1.1; }
 #actions small { font-size: 10px; font-weight: 700; white-space: nowrap; color: var(--dim); }
+#lightInfo::before { content: 'T · '; }
+body.touch #lightInfo::before { content: none; }
 
 /* 건설 막대 */
 #buildbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; width: min(860px, 100%); padding: 8px; pointer-events: auto; }
@@ -200,6 +202,13 @@ body.touch #chat.open { top: 24%; bottom: auto; }
 #chatForm .secondary { flex: none; width: auto; padding: 8px 12px; font-size: 13px; }
 #chatBtn { position: fixed; right: 14px; bottom: calc(var(--bottom) + 18px + env(safe-area-inset-bottom)); display: none; align-items: center; justify-content: center; width: 52px; height: 52px; font-size: 12px; font-weight: 800; border-radius: 50%; touch-action: manipulation; background: linear-gradient(#5f86c4 0 52%, #4a6ea6 52%); border: 3px solid var(--edge); box-shadow: 0 5px 0 2px rgba(0, 0, 0, .4); text-shadow: 0 1px 0 var(--edge); }
 body.coop #chatBtn { display: flex; }
+#emoteBtn { position: fixed; right: 14px; bottom: calc(var(--bottom) + 82px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; font-size: 12px; font-weight: 800; border-radius: 50%; touch-action: manipulation; background: linear-gradient(#c4795f 0 52%, #a65e4a 52%); border: 3px solid var(--edge); box-shadow: 0 5px 0 2px rgba(0, 0, 0, .4); text-shadow: 0 1px 0 var(--edge); z-index: 5; }
+#emotes { position: fixed; right: 74px; bottom: calc(var(--bottom) + 82px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 62px); gap: 6px; z-index: 9; }
+#emotes[hidden] { display: none; }
+#emotes button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 11px; font-weight: 700; }
+#emotes button canvas, #emotes button img { width: 30px; height: 30px; }
+body.touch #emoteBtn { width: 46px; height: 46px; right: 33px; bottom: calc(var(--bottom) + 188px + env(safe-area-inset-bottom)); }
+body.touch #emotes { right: 87px; bottom: calc(var(--bottom) + 188px + env(safe-area-inset-bottom)); }
 body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(safe-area-inset-bottom)); }
 
 /* 저장 칸 */
@@ -254,23 +263,61 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .pair { align-items: center; } /* 칸 수는 위 .pair 가 정한다: 숨은 버튼이 있으면 남은 하나가 전체 너비 */
 .pair .primary { font-size: 16px; }
 #popStage { position: relative; display: grid; place-items: center; margin-bottom: 8px; }
+/* 보물 상자 등급: 색·크기·이름표 */
+#popup[data-tier="wood"] { --tier: #c79a63; --chest: 100px; }
+#popup[data-tier="iron"] { --tier: #b9c6d6; --chest: 118px; }
+#popup[data-tier="gold"] { --tier: #ffc94a; --chest: 134px; }
+#popup[data-tier="relic"] { --tier: #6fe0cf; --chest: 150px; }
+#popGrade { display: table; margin: 0 auto 6px; padding: 3px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #1a1218; background: var(--tier); }
+#popup[data-tier]:not([data-tier=""]).reward #popArt { width: var(--chest); height: var(--chest); image-rendering: pixelated; filter: drop-shadow(0 8px 0 rgba(0, 0, 0, .35)) drop-shadow(0 0 16px var(--tier)); }
 #popArt { position: relative; z-index: 1; }
 #popLoot { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 14px; }
-#popLoot li { display: grid; justify-items: center; gap: 2px; min-width: 58px; padding: 6px 6px 5px; background: var(--slot); border: 2px solid var(--wood); border-radius: 3px; animation: loot .45s cubic-bezier(.2, 1.7, .4, 1) calc(var(--i) * .1s + .25s) both; }
+#popLoot li { display: grid; justify-items: center; gap: 2px; min-width: 58px; padding: 6px 6px 5px; background: var(--slot); border: 2px solid var(--wood); border-radius: 3px; }
 #popLoot .ico { width: 34px; height: 34px; }
 #popLoot b { font-size: 16px; font-weight: 800; line-height: 1; color: var(--gold); }
 #popLoot small { font-size: 10px; font-weight: 700; white-space: nowrap; color: var(--dim); }
-.reward .card { position: relative; overflow: hidden; border-color: var(--gold); animation: pop .42s cubic-bezier(.2, 1.5, .4, 1); }
-.reward #popStage { height: 128px; }
-.reward #popStage::before { content: ''; position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 210, 94, .3) 0 11deg, transparent 11deg 24deg); -webkit-mask: radial-gradient(closest-side, #000 25%, transparent); mask: radial-gradient(closest-side, #000 25%, transparent); animation: spin 16s linear infinite; }
-.reward #popArt { border-color: var(--gold); box-shadow: 0 0 26px rgba(255, 210, 94, .75); animation: bob 1.8s ease-in-out infinite; }
-.reward .card h2 { font-size: 27px; text-shadow: 0 3px 0 #7c2a1f, 0 0 18px rgba(255, 210, 94, .7); }
-#popStage i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; background: var(--c); box-shadow: 0 0 6px var(--c); opacity: 0; animation: burst 1s ease-out forwards; }
+/* 보상 창: 금테 카드, 리본 제목, 빛줄기·섬광·색종이, 귀한 정도별 칸 */
+#popup.reward { background: radial-gradient(circle at 50% 40%, rgba(72, 44, 12, .6), rgba(6, 5, 12, .84) 72%); }
+.reward .card { position: relative; overflow: hidden; width: min(440px, 100%); padding: 16px 18px 20px; border: 3px solid #ffdf8a; border-radius: 10px;
+  background:
+    radial-gradient(circle at 11px 11px, #fff3c4 0 2px, #ffb938 3px 5px, #3a1f0c 6px 7px, transparent 8px),
+    radial-gradient(circle at calc(100% - 11px) 11px, #fff3c4 0 2px, #ffb938 3px 5px, #3a1f0c 6px 7px, transparent 8px),
+    radial-gradient(circle at 11px calc(100% - 11px), #fff3c4 0 2px, #ffb938 3px 5px, #3a1f0c 6px 7px, transparent 8px),
+    radial-gradient(circle at calc(100% - 11px) calc(100% - 11px), #fff3c4 0 2px, #ffb938 3px 5px, #3a1f0c 6px 7px, transparent 8px),
+    radial-gradient(120% 70% at 50% 0, #63392a, #2a1c24 62%, #1a1218);
+  box-shadow: 0 0 0 3px var(--edge), 0 0 0 7px #b8822f, 0 0 0 10px var(--edge), 0 0 52px 10px rgba(255, 186, 70, .45), 0 22px 40px rgba(0, 0, 0, .55);
+  animation: pop .45s cubic-bezier(.2, 1.5, .4, 1); }
+.reward #popStage { height: 150px; background: radial-gradient(72px 15px at 50% calc(100% - 14px), rgba(255, 214, 110, .6), transparent 72%); }
+.reward #popStage::before { content: ''; position: absolute; left: 50%; top: 50%; width: 420px; height: 420px; margin: -210px 0 0 -210px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 210, 94, .34) 0 9deg, transparent 9deg 22.5deg), repeating-conic-gradient(from 7deg, rgba(255, 246, 200, .16) 0 4deg, transparent 4deg 30deg); -webkit-mask: radial-gradient(closest-side, #000 22%, transparent); mask: radial-gradient(closest-side, #000 22%, transparent); animation: spin 18s linear infinite; }
+.reward #popStage::after { content: ''; position: absolute; left: 50%; top: 50%; z-index: 2; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; background: radial-gradient(closest-side, #fff, rgba(255, 233, 160, .9) 45%, transparent); opacity: 0; pointer-events: none; animation: flash .7s ease-out .33s; }
+.reward #popArt { width: 120px; height: 120px; margin: 0; padding: 0; background: none; border: 0; filter: drop-shadow(0 8px 0 rgba(0, 0, 0, .35)) drop-shadow(0 0 16px rgba(255, 210, 94, .95)); animation: arrive .75s cubic-bezier(.3, 1.5, .4, 1) both, bob 2.2s ease-in-out .75s infinite; }
+.reward .card h2 { width: fit-content; max-width: 100%; margin: 0 auto 12px; padding: 9px 32px; font-size: 24px; word-break: keep-all; color: #fff3cf; text-shadow: 0 3px 0 #5d1712; background: linear-gradient(#cd4d39 0 52%, #a5322a 52%); clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 50%, 100% 100%, 0 100%, 15px 50%); }
+.reward #popLoot { gap: 8px; margin-bottom: 16px; }
+.reward #popLoot li { --c: #b98f68; --g: rgba(201, 162, 122, .28); position: relative; overflow: hidden; min-width: 72px; padding: 9px 6px 7px; border: 2px solid var(--c); border-radius: 8px; background: radial-gradient(circle at 50% 32%, var(--g), transparent 62%), linear-gradient(#2e2129, #160f13); box-shadow: 0 3px 0 var(--edge), inset 0 0 0 1px rgba(255, 255, 255, .08); animation: loot .5s cubic-bezier(.2, 1.7, .4, 1) calc(var(--i) * .11s + .7s) both; }
+.reward #popLoot li.fine { --c: #5fb9ea; --g: rgba(95, 185, 234, .48); }
+.reward #popLoot li.rare { --c: #ffc94a; --g: rgba(255, 201, 74, .66); box-shadow: 0 3px 0 var(--edge), 0 0 15px rgba(255, 201, 74, .8), inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.reward #popLoot li::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: -70%; width: 36%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); transform: skewX(-18deg); animation: shine 2.8s ease-in-out calc(var(--i) * .11s + 1.2s); }
+.reward #popLoot li.rare::after { animation-iteration-count: infinite; }
+.reward #popLoot .ico { width: 46px; height: 46px; filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .6)); }
+.reward #popLoot li.rare small { color: #ffe3a0; }
+.reward .card .primary { position: relative; overflow: hidden; }
+.reward .card .primary::after { content: ''; position: absolute; top: 0; bottom: 0; left: -90px; width: 60px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent); transform: skewX(-20deg); animation: sweep 2.4s ease-in-out 1.6s infinite; }
+/* 쪽지 문구는 찢긴 양피지에 */
+#popup.note #popBody { margin: 0 2px 14px; padding: 18px 20px; font-weight: 800; color: #4a3018; background: radial-gradient(120% 110% at 50% 40%, #f8eac8, #e2c692 82%, #c3a064); clip-path: polygon(0 7%, 5% 0, 14% 5%, 27% 0, 41% 4%, 56% 0, 70% 5%, 85% 1%, 96% 4%, 100% 0, 98% 30%, 100% 52%, 97% 74%, 100% 96%, 90% 100%, 76% 95%, 62% 100%, 47% 96%, 33% 100%, 18% 95%, 6% 100%, 0 93%, 2% 68%, 0 46%, 3% 24%); }
+#popStage i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; background: var(--c); box-shadow: 0 0 6px var(--c); opacity: 0; animation: burst 1s ease-out .33s forwards; }
+#popStage i.star { z-index: 2; width: 16px; height: 16px; background: #fff6c8; box-shadow: none; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: twinkle 1.8s ease-in-out infinite; }
+#popStage i.flake { z-index: 3; top: -24px; width: 6px; height: 11px; box-shadow: none; pointer-events: none; animation: fall 2.4s linear both; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes bob { 50% { transform: translateY(-5px); } }
+@keyframes bob { 50% { transform: translateY(-6px); } }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
-@keyframes loot { from { transform: translateY(14px) scale(.4); opacity: 0; } }
+@keyframes loot { from { transform: translateY(18px) scale(.3) rotate(-8deg); opacity: 0; } }
 @keyframes burst { 0% { opacity: 1; transform: translate(-3px, -3px); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4); } }
+@keyframes flash { 0% { opacity: 0; transform: scale(.2); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(2.8); } }
+@keyframes arrive { 0% { opacity: 0; transform: translateY(-70px) scale(.5); } 44% { opacity: 1; transform: translateY(0) scale(1.18, .88); } 58% { transform: rotate(-10deg); } 70% { transform: rotate(9deg); } 82% { transform: rotate(-5deg); } 100% { transform: none; } }
+@keyframes shine { 0% { left: -70%; } 35%, 100% { left: 170%; } }
+@keyframes sweep { 0% { left: -90px; } 40%, 100% { left: 110%; } }
+@keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+@keyframes fall { 0% { opacity: 1; transform: translate(var(--x), 0) rotate(0); } 82% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.15), 440px) rotate(var(--r)); } }
 #popArt, #endArt, #titleArt { display: block; margin: 0 auto 10px; image-rendering: pixelated; }
 #popArt { image-rendering: auto; width: 96px; height: 96px; padding: 4px; background: var(--slot); border: 3px solid var(--wood-lo); }
 #endArt { width: 160px; height: 155px; image-rendering: auto; }
@@ -280,7 +327,8 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .sheet { display: flex; flex-direction: column; gap: 10px; width: min(540px, 100%); max-height: calc(100dvh - 28px); padding: 14px; }
 .sheet header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sheet h2 { margin: 0; }
-.close { padding: 8px 16px; font-size: 13px; }
+.close { flex: none; padding: 8px 16px; font-size: 13px; white-space: nowrap; }
+#boxTitle { min-width: 0; font-size: 20px; text-align: left; word-break: keep-all; }
 .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .tabs button { padding: 9px 4px; font-size: 14px; }
 #craftTabs button[aria-selected="true"] { background: var(--gold); color: #2a1208; text-shadow: none; }
@@ -288,6 +336,25 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 #craftList { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
 #craftList li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px; text-align: left; background: var(--slot); border: 2px solid var(--edge); }
 #craftList strong { font-size: 15px; font-weight: 800; }
+#boxList { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
+#boxList li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 8px; text-align: left; background: var(--slot); border-radius: 8px; }
+#boxList li.none { display: block; text-align: center; }
+#boxList .thumb { width: 34px; height: 34px; }
+#boxList .what { display: grid; gap: 2px; min-width: 0; }
+#boxList strong { font-size: 14px; font-weight: 800; }
+#boxList small { font-size: 12px; }
+#boxList button { min-width: 56px; min-height: 36px; padding: 8px; font-size: 13px; }
+#boxList button:disabled { background: #2f2429; color: #8d7d77; box-shadow: none; text-shadow: none; }
+.sheet .note { margin: 0 0 8px; font-size: 12px; color: var(--dim); }
+#tradeList { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; }
+#tradeList li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px; text-align: left; background: var(--slot); border-radius: 8px; }
+#tradeList .thumb { width: 34px; height: 34px; }
+#tradeList .what { min-width: 0; }
+#tradeList strong { font-size: 14px; font-weight: 800; }
+#tradeList button { min-width: 56px; min-height: 36px; padding: 8px; font-size: 13px; }
+#tradeList button:disabled { background: #2f2429; color: #8d7d77; box-shadow: none; text-shadow: none; }
+.tool.fuel { cursor: default; }
+.tool.fuel.broken { opacity: .5; }
 .costs { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; font-size: 12px; font-weight: 700; }
 .costs em { font-style: normal; font-weight: 800; color: #a9d4ff; }
 .costs i { font-style: normal; color: var(--dim); }
@@ -307,6 +374,13 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .sheet #comfort { margin: 10px 0 0; font-size: 13px; font-weight: 800; }
 .sheet #bagName { margin: 0 0 8px; font-size: 13px; font-weight: 800; color: var(--gold); }
 .sheet button.chip { min-height: 36px; }
+#zones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.zone { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; background: var(--slot); border: 2px solid var(--edge); word-break: keep-all; }
+.zone b { font-size: 13px; }
+.zone span { font-size: 12px; font-weight: 800; }
+.zone small { font-size: 11px; color: var(--dim); }
+.zone.done { border-color: var(--gold); }
+.zone.done b { color: var(--gold); }
 .sheet button.chip[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 #outfits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 #outfits button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 12px; }
@@ -345,6 +419,8 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
   #dodge { width: 52px; height: 52px; right: 30px; bottom: calc(108px + env(safe-area-inset-bottom)); }
   #ping { width: 46px; height: 46px; right: 90px; bottom: calc(108px + env(safe-area-inset-bottom)); }
   body.touch #chatBtn { width: 46px; height: 46px; right: 146px; bottom: calc(108px + env(safe-area-inset-bottom)); }
+  body.touch #emoteBtn { right: 33px; bottom: calc(168px + env(safe-area-inset-bottom)); }
+  body.touch #emotes { right: 87px; bottom: calc(168px + env(safe-area-inset-bottom)); }
   body.touch #chat { left: 132px; width: min(340px, calc(100vw - 340px)); min-width: 200px; bottom: calc(var(--bottom) + 66px + env(safe-area-inset-bottom)); }
   body.touch #chat.open { left: 50%; top: 8px; bottom: auto; width: min(420px, calc(100vw - 20px)); transform: translateX(-50%); }
   #chat { z-index: 8; }
@@ -399,10 +475,15 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
   body.touch #start .card > dl { display: none; }
   body.touch #start .card > .starts { grid-row: 2 / span 2; }
   #popArt { width: 48px; height: 48px; padding: 4px; }
+  .reward #popStage { height: 92px; }
+  .reward #popArt { width: 72px; height: 72px; padding: 0; }
+  .reward .card h2 { padding: 6px 24px; font-size: 18px; }
+  .reward #popLoot li { min-width: 56px; padding: 5px 4px 4px; }
+  .reward #popLoot .ico { width: 30px; height: 30px; }
   #endArt { width: 96px; height: 93px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reward .card, .reward #popArt, .reward #popStage::before, #popLoot li { animation: none; }
+  .reward .card, .reward #popArt, .reward #popStage::before, .reward #popStage::after, .reward #popLoot li, .reward #popLoot li::after, .reward .card .primary::after { animation: none; }
   #popStage i { display: none; }
   .float { animation-duration: .01s; }
   #banner.on { animation: none; opacity: 1; }
@@ -417,3 +498,57 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 /* 마우스가 없는 기기는 제작창에 설명을 바로 보여 준다 */
 .desc { display: none; }
 @media (hover: none) { .desc { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; line-height: 1.45; word-break: keep-all; color: var(--dim); } }
+
+/* ── 화면 디자인 고르기: 나무(기본) · 캠핑 · 먹빛 · 양피지 ── */
+.skins { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.skins button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 6px 2px; font-size: 12px; white-space: nowrap; }
+.skins button i { width: 100%; max-width: 44px; height: 8px; border: 1px solid rgba(0, 0, 0, .6); border-radius: 2px; }
+.skins button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+[data-skin="wood"] i { background: linear-gradient(90deg, #2a1f24 0 34%, #8a5f3c 34% 67%, #ffd25e 67%); }
+[data-skin="camp"] i { background: linear-gradient(90deg, #2f3d2c 0 34%, #d9c79a 34% 67%, #f39a4a 67%); }
+[data-skin="glass"] i { background: linear-gradient(90deg, #10131c 0 34%, #5a6072 34% 67%, #7fe0c4 67%); }
+[data-skin="paper"] i { background: linear-gradient(90deg, #efe0bb 0 34%, #9b7038 34% 67%, #7c2a1f 67%); }
+
+/* 캠핑: 초록 천막 천에 바느질 테두리 */
+:root[data-theme="camp"] { --ink: #fdf6e3; --dim: #c3cbb0; --panel: #2f3d2c; --slot: #212b20; --wood: #d9c79a; --wood-lo: #5f7153; --btn: linear-gradient(#5c7048 0 50%, #52643f 50%); --btn-hover: linear-gradient(#6f8657 0 50%, #62764c 50%); --edge: #141a12; --ember: #f39a4a; --gold: #ffd97a; }
+:root[data-theme="camp"] :is(.panel, #toast, #tip) { border: 2px dashed var(--wood); border-radius: 10px; box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--edge), 0 10px 0 4px rgba(0, 0, 0, .3); }
+:root[data-theme="camp"] .card { border: 3px dashed var(--wood); border-radius: 16px; box-shadow: 0 0 0 6px var(--panel), 0 0 0 9px var(--edge), 0 18px 0 6px rgba(0, 0, 0, .3); }
+:root[data-theme="camp"] :is(button, .slot, .chip, #goal, #need, #raid, #chatLog p, #craftList li, #slotList li, .card dl) { border-radius: 9px; }
+:root[data-theme="camp"] #goal { background: rgba(33, 43, 32, .92); border-color: var(--wood-lo); }
+:root[data-theme="camp"] #chatLog p { background: rgba(33, 43, 32, .9); }
+
+/* 먹빛: 뒤가 비치는 얇은 테두리, 장식 없음 */
+:root[data-theme="glass"] { --ink: #f4f6fb; --dim: #a9b0c3; --panel: rgba(16, 19, 28, .66); --slot: rgba(255, 255, 255, .09); --wood: rgba(255, 255, 255, .24); --wood-lo: rgba(255, 255, 255, .16); --btn: linear-gradient(rgba(255, 255, 255, .15), rgba(255, 255, 255, .1)); --btn-hover: linear-gradient(rgba(255, 255, 255, .28), rgba(255, 255, 255, .22)); --edge: rgba(0, 0, 0, .5); --ember: #7fe0c4; --gold: #ffd978; }
+:root[data-theme="glass"] :is(.panel, #toast, #tip) { border: 1px solid var(--wood); border-radius: 14px; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+:root[data-theme="glass"] .card { background: rgba(16, 19, 28, .9); border: 1px solid var(--wood); border-radius: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, .5); }
+:root[data-theme="glass"] button:not(.primary, #act, #repair, #repair2, #dodge, #ping, #chatBtn, #emoteBtn) { border-width: 1px; border-color: var(--wood); border-radius: 10px; box-shadow: none; text-shadow: none; }
+:root[data-theme="glass"] button[aria-pressed="true"], :root[data-theme="glass"] #bbList button.sel { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+:root[data-theme="glass"] :is(.slot, .chip, .track, #goal, #need, #raid, #chatLog p, #craftList li, #slotList li, .card dl) { border-width: 1px; border-radius: 10px; box-shadow: none; }
+:root[data-theme="glass"] .track i { border-radius: 8px; background: var(--c); }
+:root[data-theme="glass"] :is(.bar, #clock strong, .card h1, .card h2) { text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+
+/* 양피지: 밝은 종이에 먹 글씨 */
+:root[data-theme="paper"] { --ink: #35230f; --dim: #745c40; --panel: #f0e1bc; --slot: #e3ce9f; --wood: #9b7038; --wood-lo: #b99861; --btn: linear-gradient(#f9ecc8 0 50%, #efdcab 50%); --btn-hover: linear-gradient(#fff5d8 0 50%, #f8e8bc 50%); --edge: #5a3d1c; --ember: #a5430c; --gold: #8f4700; }
+:root[data-theme="paper"] :is(button, .bar, #clock strong, .card h2, #banner b, #dodge, #chatBtn, #emoteBtn) { text-shadow: none; }
+:root[data-theme="paper"] .card h1 { color: #7c2a1f; text-shadow: 0 2px 0 rgba(255, 255, 255, .7); }
+:root[data-theme="paper"] :is(.card .primary, #craftTabs button[aria-selected="true"], #ping) { color: #2a1208; background: linear-gradient(#ffd964 0 52%, #efb23a 52%); }
+:root[data-theme="paper"] #goal { background: rgba(240, 225, 188, .95); }
+:root[data-theme="paper"] #raid { background: #f4c7b4; }
+:root[data-theme="paper"] #raid b, :root[data-theme="paper"] .slot.full :is(b, i) { color: #99291a; }
+:root[data-theme="paper"] #chatLog p { background: rgba(240, 225, 188, .95); }
+:root[data-theme="paper"] :is(#storm, .costs em, .card dt, #coopStatus, #room) { color: #24558a; }
+:root[data-theme="paper"] :is(#land, .done) { color: #3d6410; }
+:root[data-theme="paper"] :is(.why, .pct) { color: #8f4700; }
+:root[data-theme="paper"] :is(.lack, .why.lack, .bar.low b) { color: #b51c1c; }
+:root[data-theme="paper"] .bar.low .track { animation-name: blink-paper; }
+@keyframes blink-paper { to { border-color: #b51c1c; background: #f3b6bd; } }
+:root[data-theme="paper"] #pauseBtn::before, :root[data-theme="paper"] #pauseBtn::after, :root[data-theme="paper"] #zoomOut::before, :root[data-theme="paper"] #zoomIn::before, :root[data-theme="paper"] #zoomIn::after { background: #24558a; }
+:root[data-theme="paper"] .tool[aria-pressed="true"] { background-color: #ffd964; }
+:root[data-theme="paper"] .tool.broken { background-color: #f3b6bd; }
+:root[data-theme="paper"] :is(.head button[aria-pressed="true"], #craftList button.learn:not(:disabled), #dodge, #chatBtn, #emoteBtn) { color: #fff; }
+:root[data-theme="paper"] :is(#craftList, #boxList, #tradeList) button:disabled { background: #d9c79d; color: #917c57; }
+:root[data-theme="paper"] #banner { color: #f6efe0; }
+:root[data-theme="paper"] #banner b { color: #ffd25e; }
+:root[data-theme="paper"] .float:not(.dmg, .miss) { color: #ffd25e; }
+/* 보상 창은 어느 디자인에서나 밤색 금테 그대로 */
+:root[data-theme="paper"] .reward .card { --ink: #f6efe0; --dim: #b7a69c; --gold: #ffd25e; --slot: #1a1317; --edge: #120b0e; --wood: #8a5f3c; color: var(--ink); }

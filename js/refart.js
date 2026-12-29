@@ -1,6 +1,6 @@
 'use strict';
 // 레퍼런스 화풍 그림(assets/ref, 출처는 README.txt)을 코드 그림 위에 덮어쓴 뒤 main.js 를 켠다.
-// 아직 안 만든 것(건물·몬스터·탈것·아이콘)은 코드 그림이 남는다. 못 불러오면 전부 코드 그림.
+// 아직 안 만든 것(건물·도구 아이콘)은 코드 그림이 남는다. 못 불러오면 전부 코드 그림.
 (() => {
   const DIR = 'assets/ref/';
   const load = name => new Promise((ok, no) => {
@@ -31,6 +31,25 @@
     const h = !c ? 0 : max === r ? ((g - b) / c + 6) % 6 : max === g ? (b - r) / c + 2 : (r - g) / c + 4;
     return [h * 60, max ? c / max : 0];
   };
+  // 고목(단단한 목재): 같은 결의 나무에 단풍 든 잎 + 두 배 굵은 옹이 줄기. 멀리서도 한눈에 갈린다
+  const AUTUMN = [[52, [96, 36, 30]], [82, [150, 58, 30]], [118, [204, 100, 32]], [999, [244, 164, 50]]];
+  function elder(src) {
+    const W = src.width, H = src.height;
+    const leafy = (r, g, b) => { const [h, s] = hsv(r, g, b); return h >= 40 && h <= 175 && s > 0.2; };
+    const bark = y => y > H * 0.6;
+    const crown = repaint(src, (r, g, b, x, y) => (leafy(r, g, b) ? [...AUTUMN.find(([to]) => lumaOf(r, g, b) < to)[1], 255] : bark(y) ? [0, 0, 0, 0] : null));
+    const trunk = repaint(src, (r, g, b, x, y) => (leafy(r, g, b) || !bark(y) || Math.abs(x - W / 2) > W * (y < H * 0.82 ? 0.16 : 0.34) ? [0, 0, 0, 0] : null));
+    return make(136, 166, g => {
+      const dot = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+      const tw = Math.round(W * 1.9), th = Math.round(H * 0.4 * 1.45);
+      g.drawImage(trunk, 0, H * 0.6, W, H * 0.4, 68 - tw / 2, 166 - th, tw, th);
+      // 옹이구멍과 이끼
+      for (const [x, y, w] of [[64, 122, 8], [60, 126, 16], [58, 130, 20], [58, 134, 20], [60, 138, 16], [64, 142, 8]]) dot('#2a1614', x, y, w, 4);
+      for (const [x, y] of [[50, 150], [54, 154], [82, 146], [84, 150], [44, 160], [90, 158]]) { dot('#5f7f2c', x, y, 6, 4); dot('#88a83c', x, y, 4, 2); }
+      g.drawImage(crown, 0, 0, W, H, 0, 0, 136, 156);
+      for (const [x, y, c] of [[20, 156, '#cc6420'], [34, 162, '#f4a432'], [100, 160, '#963a1e'], [114, 154, '#cc6420'], [76, 163, '#f4a432']]) { dot(c, x, y, 6, 3); dot(c, x + 2, y - 2, 3, 2); } // 낙엽
+    });
+  }
   const shade = (color, luma, mid = 100) => color.map(v => Math.min(255, Math.round((v * luma) / mid)));
   const lumaOf = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
 
@@ -101,12 +120,12 @@
     g.drawImage(icon, -size * 0.21, -size * 0.79, size, size);
     g.restore();
   }
-  function side(look, wear, back, icon) {
+  function side(look, wear, back, held) {
     const src = sheet(look, wear), at = back ? 4 : 0, hands = HANDS[back ? 'back' : 'front'];
-    const W = icon ? 96 : 64; // 든 도구가 64폭 밖으로 나간다
+    const W = held ? 96 : 64; // 든 도구가 64폭 밖으로 나간다
     const step = img => make(W, 84, g => {
       g.drawImage(img, W / 2 - 56, -22); // 칸의 발(56,102) → 틀의 (W/2,80). 더 올리면 뒷머리가 잘린다
-      if (icon) grip(g, icon, W / 2 + hands.idle[0], 80 + hands.idle[1], hands.idle[2], 30);
+      if (held) held(g, W / 2 + hands.idle[0], 80 + hands.idle[1], hands.idle[2]);
     });
     const still = step(cell(src, at)), feet = cell(src, at), stride = cell(src, at + 1);
     const walk = [step(stride), step(lifted(feet, true)), step(swapped(stride)), step(lifted(feet, false))];
@@ -117,7 +136,7 @@
       sit: pose(back ? 13 : 12, 72), lie: pose(15), wrap: pose(14),
       // 일하는 동작: busy.u 는 0 에서 맞고, 다시 들어 올렸다가 내려친다
       act(busy) {
-        const k = Pose.scene(busy.name, busy.u);
+        const k = busy.name === 'shoot' ? 'strike' : Pose.scene(busy.name, busy.u); // 쏠 때는 팔을 앞으로 뻗는다
         const [x, y, deg] = hands[k];
         return { ...poses[k], hand: [x, y], turn: (deg * Math.PI) / 180, behind: back };
       },
@@ -128,7 +147,8 @@
     let d = dolls.get(key);
     if (!d) {
       const icon = tool && (ART[tool + (tier || 1)] || ART[tool + 1]);
-      dolls.set(key, d = { front: side(look, wear, false, icon), back: side(look, wear, true, icon) });
+      const held = tool === 'bow' ? (g, x, y) => ART.holdBow(g, tier, x, y) : icon && ((g, x, y, deg) => grip(g, icon, x, y, deg, 30));
+      dolls.set(key, d = { front: side(look, wear, false, held), back: side(look, wear, true, held) });
     }
     return d;
   }
@@ -155,7 +175,17 @@
       const i = await load(name), m = meta[name];
       prop[name] = { img: make(m.w, m.h, g => g.drawImage(i, 0, 0)), ax: m.ax, ay: m.ay };
     }));
-    const [turf, soil] = await Promise.all([load('turf'), load('soil')]);
+    const [turf, soil, items, chests] = await Promise.all([load('turf'), load('soil'), load('items'), load('chests')]);
+    // 등급 상자: 152px 칸에 4등급 × 3줄(닫힘·열림·보상 창), 칸 아래에 붙여 그려 두었다
+    const CELL = 152, part = (t, row, w, h) => make(w, h, g => g.drawImage(chests, t * CELL + ((CELL - w) >> 1), row * CELL + CELL - h, w, h, 0, 0, w, h));
+    const stand = img => ({ img, ax: img.width >> 1, ay: img.height - Math.round(img.width * 0.24) }); // 바닥 가운데
+    ART.coffers = Object.fromEntries([['wood', 36, 34, 38, 45, 100], ['iron', 45, 43, 48, 54, 118], ['gold', 56, 55, 60, 65, 134], ['relic', 68, 65, 69, 75, 150]]
+      .map(([tier, w, h, ow, oh, big], t) => [tier, { closed: stand(part(t, 0, w, h)), open: stand(part(t, 1, ow, oh)), big: part(t, 2, big, big) }]));
+    // 아이템 그림: 96px 칸 6×6, 아래 순서대로. 아이템은 칸 가운데 48, 뒤의 둘(보상 창 그림)은 칸 전체
+    'wood stone grass iron berry grape ember fish hide hardwood rope ingot steel page cooked grilled stew bandage dirt arrow farrow parrow bullet htorch wire board cell tire motor battery chain bar frame circuit treasure note'.split(' ').forEach((k, i) => {
+      const s = i < 34 ? 48 : 96, pad = (96 - s) / 2;
+      ART[k] = make(s, s, g => g.drawImage(items, (i % 6) * 96 + pad, ((i / 6) | 0) * 96 + pad, s, s, 0, 0, s, s));
+    });
 
     ART.doll = doll;
     ART.player = LOOKS.map((_, i) => doll(i));
@@ -165,7 +195,7 @@
     const grown = (o, w, h) => ({ img: make(w, h, g => g.drawImage(o.img, 0, 0, w, h)), ax: Math.round((o.ax * w) / o.img.width), ay: Math.round((o.ay * h) / o.img.height) });
     const tree = both(prop.tree), pine = both(prop.pine), rock = both(prop.rock);
     ART.trees = [tree, pine, tree];
-    ART.oldtree = both(grown(prop.tree, 136, 166));
+    ART.oldtree = both({ img: elder(prop.tree.img), ax: Math.round((prop.tree.ax * 136) / prop.tree.img.width), ay: Math.round((prop.tree.ay * 166) / prop.tree.img.height) });
     ART.rocks = [rock, rock];
     ART.stones = {};
     ART.ore = both(prop.ore);
@@ -176,28 +206,96 @@
       ART.bushes[kind] = [[full, bare], [{ ...full, img: snowy(full.img) }, { ...bare, img: snowy(bare.img) }]];
     }
     ART.reed = both(prop.grass);
-    if (prop.wolf) { // 몬스터: 그림이 있는 것만 바꾼다. 한 장뿐이라 걷기는 들썩임
-      const { img, ax, ay } = prop.wolf;
+    // 몬스터: 그림이 있는 것만 바꾼다. 한 장뿐이라 걷기는 들썩임 (서 있을 때는 frames[1])
+    // EYES = 밤에 빛나는 눈(4×3 칸의 왼쪽 위, 그림 안 좌표)
+    const EYES = { wolf: [[57, 28], [63, 30]], bat: [[45, 30], [52, 30]], spider: [[46, 28], [56, 25]], bomber: [[43, 30], [52, 28]], ghoul: [[29, 17], [38, 17]], archer: [[26, 15], [33, 18]], golem: [[56, 22], [70, 22]], boss: [[44, 40], [58, 39]] };
+    // 네발짐승: 다리 네 개를 잘라 대각선끼리 번갈아 내딛는다. [왼쪽, 오른쪽, 엉덩이, 발끝] (그림 안 좌표)
+    // 순서: 가까운 뒷다리, 먼 뒷다리, 가까운 앞다리, 먼 앞다리
+    const LEGS = {
+      deer: { swing: 5, lift: 4, legs: [[1, 16, 64, 88], [16, 30, 67, 86], [30, 42, 68, 94], [42, 53, 68, 92]] },
+      boar: { swing: 4, lift: 3, legs: [[9, 22, 40, 55], [24, 37, 43, 53], [37, 50, 45, 62], [53, 65, 47, 59]] },
+      wolf: { swing: 5, lift: 3, legs: [[7, 19, 32, 49], [25, 35, 31, 45], [35, 48, 42, 62], [50, 63, 42, 57]] },
+    };
+    const STEP = [[1, 0], [0, 0], [-1, 0], [0, 1]]; // [앞뒤, 들기]: 디디고 뒤로 밀다가 들어서 앞으로
+    const walkCycle = (img, { swing, lift, legs }) => {
+      const body = make(img.width, img.height, g => {
+        g.drawImage(img, 0, 0);
+        for (const [x0, x1, y0, y1] of legs) g.clearRect(x0, y0 + 2, x1 - x0, y1 - y0 - 2);
+      });
+      const frame = n => make(img.width + swing * 2, img.height + 2, g => { // n < 0 = 서 있는 모습
+        const bob = n > 0 && n % 2 ? 1 : 0;
+        const leg = i => {
+          const [x0, x1, y0, y1] = legs[i], [go, up] = n < 0 ? [0, 0] : STEP[(n + (i === 1 || i === 2 ? 2 : 0)) % 4], h = y1 - y0;
+          for (let r = 0; r < h; r++) { // 아래로 갈수록 많이 움직이게 한 줄씩 민다
+            const t = r / (h - 1);
+            g.drawImage(img, x0, y0 + r, x1 - x0, 1, swing + x0 + Math.round(go * swing * t), 2 + y0 + r - Math.round(up * lift * t + bob * (1 - t)), x1 - x0, r < h - 1 ? 2 : 1); // 2줄로 그려 틈을 메운다
+          }
+        };
+        leg(1);
+        leg(3);
+        g.drawImage(body, swing, 2 - bob);
+        leg(0);
+        leg(2);
+      });
+      return { frames: STEP.map((_, n) => frame(n)), idle: frame(-1) };
+    };
+    for (const name of Object.keys(ART.mobs)) {
+      if (!prop[name]) continue;
+      const { img, ax, ay } = prop[name], gait = LEGS[name], side = gait ? gait.swing : 0;
       const bob = dy => make(img.width, img.height + 2, g => g.drawImage(img, 0, dy));
-      ART.mobs.wolf = { ...ART.mobs.wolf, frames: [bob(0), bob(2)], ax, ay: ay + 2, eyes: [[57, 30], [63, 32]] };
+      ART.mobs[name] = { ...ART.mobs[name], ...(gait ? walkCycle(img, gait) : { frames: [bob(0), bob(2)] }), ax: ax + side, ay: ay + 2, top: ay, ...(EYES[name] && { eyes: EYES[name].map(([x, y]) => [x + side, y + 2]) }) };
+    }
+
+    // 탈것: 앞(0)·뒤(1) 한 장씩. seat = 앉은 사람 엉덩이 자리, 트럭은 얼굴이 보이는 창 가운데 (모두 발 기준)
+    // glass = 창 모양. art = 페달·바퀴가 그림에 있어 코드로 덧그리지 않는다
+    const RIDES = {
+      bike: [{ seat: [-8, -35] }, { seat: [-5, -28] }],
+      moto: [{ seat: [-7, -28] }, { seat: [-3, -22] }],
+      truck: [{ seat: [14, -33], glass: [[-2, -37], [21, -46], [33, -33], [4, -20]], shadow: 50 }, { seat: [25, -35], glass: [[17, -39], [27, -43], [34, -32], [21, -28]], shadow: 50 }],
+    };
+    for (const [kind, views] of Object.entries(RIDES)) {
+      ART.rides[kind] = ART.rides[kind].map((o, i) => {
+        const p = prop[kind + i];
+        return p ? { ...o, ...views[i], img: [p.img, p.img], ax: p.ax, ay: p.ay, art: true } : o;
+      });
+    }
+
+    // 굴착기: 몸통(팔 뗀 것). 팔은 view.js 가 그린다. foot = 붐 밑 땅 점, pipe = 배기구, glass = 운전석 창 (모두 발 기준)
+    if (prop.excavator0 && prop.excavator1) {
+      const CAB = [
+        { seat: [10, -40], foot: [14, 8], pipe: [-28, -46], glass: [[1, -49], [14, -54], [16, -23], [4, -19]] },
+        { seat: [6, -37], foot: [18, -1], pipe: [-28, -31], glass: [[1, -45], [8, -46], [12, -24], [1, -28]] },
+      ];
+      ART.excavator = Object.assign(CAB.map((view, i) => {
+        const p = prop['excavator' + i];
+        return { ...ART.excavator[i], ...view, img: [p.img, p.img], ax: p.ax, ay: p.ay };
+      }), { art: true });
     }
 
     // 바닥: 원래 조각에서 풀빛·흙빛 점만 새 무늬로 바꾼다. 무늬는 화면 좌표에 고정
     const pixels = img => make(img.width, img.height, g => g.drawImage(img, 0, 0)).getContext('2d').getImageData(0, 0, img.width, img.height).data;
     const G = pixels(turf), S = pixels(soil), N = turf.width, ground = ART.ground, wrap = v => ((v % N) + N) % N;
+    ART.turf = { data: G, size: N }; // 깐 잔디도 같은 무늬를 쓴다
+    const sorted = new Map(); // 색 → 0 그대로 · 1 풀 · 2 흙. 색 가짓수는 몇 안 된다
+    const sort = (r, g, b) => {
+      if (g >= r * 0.92 && g > b * 1.25) return 1;
+      const [hue, sat] = hsv(r, g, b); // 흙빛만: 모래(더 노랗다)와 용암(훨씬 진하다)은 그대로 둔다
+      return hue >= 15 && hue <= 34 && sat > 0.35 && sat < 0.72 ? 2 : 0;
+    };
     ART.ground = (s, snow, cx, cy) => {
       const c = ground(s, snow, cx, cy);
       if (snow) return c;
       const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
       for (let y = 0; y < c.height; y++) {
+        const row = wrap(y + cy * ART.CHUNK) * N;
         for (let x = 0; x < c.width; x++) {
-          const i = (y * c.width + x) * 4, r = p[i], gr = p[i + 1], b = p[i + 2];
+          const i = (y * c.width + x) * 4;
           if (p[i + 3] < 255) continue;
-          const green = gr >= r * 0.92 && gr > b * 1.25;
-          // 흙빛만: 모래(더 노랗다)와 용암(훨씬 진하다)은 그대로 둔다
-          const [hue, sat] = green ? [0, 0] : hsv(r, gr, b), brown = hue >= 15 && hue <= 34 && sat > 0.35 && sat < 0.72;
-          if (!green && !brown) continue;
-          const from = green ? G : S, k = (wrap(y + cy * ART.CHUNK) * N + wrap(x + cx * ART.CHUNK)) * 4;
+          const key = (p[i] << 16) | (p[i + 1] << 8) | p[i + 2];
+          let kind = sorted.get(key);
+          if (kind === undefined) sorted.set(key, kind = sort(p[i], p[i + 1], p[i + 2]));
+          if (!kind) continue;
+          const from = kind === 1 ? G : S, k = (row + Math.min(Math.max(wrap(x + cx * ART.CHUNK), 1), N - 2)) * 4; // 무늬 그림의 양 끝 열은 색이 튀어 세로줄이 된다
           p[i] = from[k]; p[i + 1] = from[k + 1]; p[i + 2] = from[k + 2];
         }
       }
