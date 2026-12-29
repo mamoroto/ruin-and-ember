@@ -1024,15 +1024,15 @@
     cel(g, oval(...h, 4.2, 4.2), C.glove, 1.6);
   }
   const arms = new Map();
-  function armFrame(look, up, name, tool, tier, step, wear = '', armless = false) {
-    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step} ${wear} ${+armless}`;
+  function armFrame(look, up, name, tool, tier, step, wear = '') {
+    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step} ${wear}`;
     let f = arms.get(key);
     if (f) return f;
     const L = HD.dress(HD.LOOKS[look], wear), pose = Pose.pose(name, up, step / Pose.STEPS);
     const draw = fn => sprite(128, 112, 64, 104, g => { g.translate(64, 104); fn(g); });
     f = {
       pose,
-      far: !armless && pose.far && draw(g => limb(g, L, pose.far)),
+      far: pose.far && draw(g => limb(g, L, pose.far)),
       near: draw(g => {
         if (tool) {
           g.save();
@@ -1048,7 +1048,7 @@
           line(g, C.plank[0], 1.6, [hx, hy], [nx + 9, ny]);
           cel(g, poly([[nx + 8, ny - 2.8], [nx + 14, ny], [nx + 8, ny + 2.8]]), C.metal, 0, 1);
         }
-        if (!armless) limb(g, L, pose.near);
+        limb(g, L, pose.near);
       }),
     };
     arms.set(key, f);
@@ -1124,17 +1124,6 @@
   }
   function ground(s, snowy, cx, cy) {
     const t = terrain(s), SIZE = RE.SIZE, ox = cx * CHUNK, oy = cy * CHUNK;
-    const tiles = ART.tiles, lawns = {}, cells = new Map(); // tiles = 도트 팩 바닥 (pack.js)
-    const grassy = (i, j) => { // 그 칸 가운데가 풀이면 1
-      const key = j * 1024 + i;
-      let v = cells.get(key);
-      if (v === undefined) {
-        const x = (i + 0.5) * RE.TILE, y = (j + 0.5) * RE.TILE;
-        cells.set(key, v = t.bare(x, y, t.land(x, y)) > 0.62 ? 0 : 1);
-      }
-      return v;
-    };
-    const turf = k => (tiles ? lawns[k] || (lawns[k] = LUSH.base.map(c => blend(tiles.grass(k), c, 0.4))) : TURF[k].base);
     const c = make(CHUNK, CHUNK), g = c.getContext('2d'), img = g.createImageData(CHUNK, CHUNK);
     const RGB = {};
     const rgb = h => RGB[h] || (RGB[h] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
@@ -1151,7 +1140,6 @@
         if (w < 0.57) { cat = 6; return water[3]; }
         const deep = w + (noise(x, y, 18, 82) - 0.5) * 0.4, level = deep > 0.92 ? 0 : deep > 0.74 ? 1 : 2;
         cat = 7 + level;
-        if (tiles?.ripple?.(sx, sy)) { cat = 90 + level; return water[level + 1]; } // 팩 물 타일의 물결 점
         return water[level];
       }
       const kind = t.land(x, y), dirt = t.bare(x, y, kind), pal = LAND[snowy ? SNOW : kind], path = pal.dirt || DIRT, rim = pal.edge || DIRT_EDGE;
@@ -1159,15 +1147,10 @@
       const grown = t.plot(x, y);
       if (grown >= 0) {
         // 자랄수록 풀 덤불이 번져 잔디가 된다
-        if (grown === 3 || noise(x, y, 4.5, 63) > [2, 0.68, 0.46][grown]) { cat = 60 + shown; return [turf(shown), k]; }
+        if (grown === 3 || noise(x, y, 4.5, 63) > [2, 0.68, 0.46][grown]) { cat = 60 + shown; return [TURF[shown].base, k]; }
         const row = ((y % 4) + 4) % 4 | 0;
         cat = 11 + row;
         return grown && row === 1 && noise(x, y, 1.6, 64) > 0.7 ? '#a9c64e' : FURROW[row]; // 새싹
-      }
-      if (tiles) {
-        const [tone, id] = tiles.pick(x, y, shown, grassy);
-        cat = 100 + shown * 8 + id;
-        return tone;
       }
       if (dirt > 0.62) {
         if (dirt < 0.64) { cat = 10; return rim; }
@@ -1235,10 +1218,6 @@
       if (t.wet(wx, wy) > 0.32) continue;
       const kind = t.land(wx, wy), dirt = t.bare(wx, wy, kind), k = rnd(i, j, 23), shown = snowy ? SNOW : kind, pal = LAND[shown];
       const grown = t.plot(wx, wy);
-      if (tiles) { // 팩 타일에는 코드 풀·꽃 대신 팩의 작은 그림을 드문드문 놓는다
-        if (grown < 0) tiles.decor?.(g, x, y, shown, k);
-        continue;
-      }
       if (grown >= 0) { // 다 자란 땅은 둘레보다 풀이 조금 더 빽빽하고 잔꽃이 핀다. 잔돌은 없다
         if (grown === 3 && k < 0.85) grass(x, y, i, j, 2 + ((rnd(i, j, 24) * 3) | 0), TURF[shown]);
         else if (grown === 3 && k > 0.9) { px('#fbf6e4', x - 2, y, 5, 1); px('#fbf6e4', x - 1, y - 1, 3, 3); px('#f2b32f', x, y, 1, 1); }
@@ -1302,7 +1281,6 @@
     if (rooms.has(id)) return rooms.get(id);
     const W = w * 16, H = h * 16, ax = H * 2 + 8, ay = WALL + 8, door = (w >> 1) * 16 + 8;
     const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-    const tex = ART.roomTex, floorAt = tex ? tex.floor[floor] : FLOORS[floor], wallAt = tex ? tex.wall[wallc] : WALLS[wallc];
     const L = (u, z = 0) => [ax - 2 * u, ay + u - z], R = (u, z = 0) => [ax + 2 * u, ay + u - z], F = (x, y, z = 0) => [ax + (x - y) * 2, ay + x + y - z];
     const glass = [];
     const { img } = sprite((W + H) * 2 + 16, W + H + WALL + 20, ax, ay, g => {
@@ -1313,12 +1291,12 @@
           const sx = px + 0.5 - ax, sy = py + 0.5 - ay, x = (sy + sx / 2) / 2, y = (sy - sx / 2) / 2;
           let color = null;
           if (on(x, y)) {
-            color = floorAt(x, y);
+            color = FLOORS[floor](x, y);
             if (x < 5 || y < 5) color = dim(color);
             if (Math.abs(x - door) < 10 && y > H - 7) color = y > H - 2 ? '#2a1a16' : '#8f2c3c';
           } else if (on((sy - 9 + sx / 2) / 2, (sy - 9 - sx / 2) / 2)) color = x >= W ? '#4a2e1e' : '#6b4327'; // 바닥 두께
-          else if (sx >= 0 && sx <= W * 2 && sx / 2 - sy > 0 && sx / 2 - sy <= WALL) color = wallAt(sx / 2, sx / 2 - sy);
-          else if (sx < 0 && sx >= -H * 2 && -sx / 2 - sy > 0 && -sx / 2 - sy <= WALL) color = dim(wallAt(-sx / 2, -sx / 2 - sy), 0.8);
+          else if (sx >= 0 && sx <= W * 2 && sx / 2 - sy > 0 && sx / 2 - sy <= WALL) color = WALLS[wallc](sx / 2, sx / 2 - sy);
+          else if (sx < 0 && sx >= -H * 2 && -sx / 2 - sy > 0 && -sx / 2 - sy <= WALL) color = dim(WALLS[wallc](-sx / 2, -sx / 2 - sy), 0.8);
           if (!color) continue;
           const i = (py * width + px) * 4, c = rgb(color);
           data.data[i] = c[0];
@@ -1336,19 +1314,13 @@
       line(g, OUT, 1.6, F(0, H), F(W, H), F(W, 0));
       const quad = (side, u0, u1, z0, z1, c, lw = 1.6) => cel(g, poly([side(u0, z0), side(u1, z0), side(u1, z1), side(u0, z1)]), c, 0, lw);
       for (const [side, u] of [[L, H * 0.42], [R, W * 0.2], [R, W * 0.76]]) {
-        if (tex) tex.stamp(g, 'window', side(u - 2, 68), side(u + 18, 68), side(u - 2, 34));
-        else {
-          quad(side, u - 2, u + 18, 34, 68, C.wood);
-          quad(side, u + 1, u + 15, 38, 64, C.glass, 1.2);
-        }
+        quad(side, u - 2, u + 18, 34, 68, C.wood);
+        quad(side, u + 1, u + 15, 38, 64, C.glass, 1.2);
         glass.push([side(u + 1, 38), side(u + 15, 38), side(u + 15, 64), side(u + 1, 64)].map(([x, y]) => [x - ax, y - ay]));
-        if (!tex) quad(side, u - 3, u + 19, 31, 34, C.plank, 1.2);
-        if (tier >= 3 && !tex) for (const k of [-3, 15]) { quad(side, u + k, u + k + 4, 36, 70, C.cloth, 1.3); line(g, C.gold[0], 2, side(u + k, 46), side(u + k + 4, 46)); }
+        quad(side, u - 3, u + 19, 31, 34, C.plank, 1.2);
+        if (tier >= 3) for (const k of [-3, 15]) { quad(side, u + k, u + k + 4, 36, 70, C.cloth, 1.3); line(g, C.gold[0], 2, side(u + k, 46), side(u + k + 4, 46)); }
       }
-      if (tex) { // 팩: 낡은 집에는 덧댄 판, 좋은 집에는 액자
-        if (tier === 2) tex.stamp(g, 'board_wall', L(H * 0.7 + 16, 26), L(H * 0.7, 26), L(H * 0.7 + 16, 10));
-        if (tier >= 3) tex.stamp(g, 'painting', L(H * 0.75 + 16, 62), L(H * 0.75, 62), L(H * 0.75 + 16, 40));
-      } else if (tier === 0) { // 벙커: 배관과 경고 띠
+      if (tier === 0) { // 벙커: 배관과 경고 띠
         strap(g, C.metal[0], 4, L(H, 76), L(0, 76), R(W, 76));
         for (let u = 6; u < W; u += 24) quad(R, u, u + 3, 72, 80, C.slate, 1);
         for (let u = 0; u < W - 6; u += 12) quad(R, u, u + 6, 1, 6, C.gold, 0);
@@ -1474,6 +1446,5 @@
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
     place, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
-    inHand, LAND, DIRT, DIRT_EDGE,
   });
 })();
