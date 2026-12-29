@@ -905,6 +905,14 @@ const View = (() => {
     if (s.fishing) line(s);
     for (const q of s.shots) { // 감시탑·쇠뇌의 살, 사람이 쏜 화살
       const k = 1 - q.t / 0.15, [ax, ay] = iso(q.x, q.y, q.z), [bx, by] = iso(q.tx, q.ty, 30), w = q.big ? 6 : 4;
+      if (q.arrow && ART.arrowShot) { // 팩의 화살: 오른쪽을 보는 그림을 나는 방향으로 돌린다
+        ctx.save();
+        ctx.translate(ax + (bx - ax) * k, ay + (by - ay) * k);
+        ctx.rotate(Math.atan2(by - ay, bx - ax));
+        ctx.drawImage(ART.arrowShot, -32, -17, 32, 32);
+        ctx.restore();
+        continue;
+      }
       if (q.arrow) {
         const at = j => [ax + (bx - ax) * j, ay + (by - ay) * j];
         path([at(Math.max(0, k - 0.4)), at(k)], 2, '#e8d2a0');

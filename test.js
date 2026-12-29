@@ -1466,3 +1466,13 @@ console.log('OK: 생존·방어 검사 통과');
   for (const k in RE.DESC) assert.ok(!/["<>]/.test(RE.DESC[k]) && (RE.ITEMS[k] || RE.TOOLS[k] || RE.BUILDS[k]), `쓰이지 않는 설명 ${k}`);
   console.log('OK: 설명 검사 통과');
 }
+// 바닥 타일: 모서리 네 칸으로 번호를 고르고, 도트 팩의 JSON 번호와 맞는다
+{
+  const { autotile } = require('./js/pack.js');
+  assert.deepStrictEqual(autotile(0, 0, 16, () => 1), [15, 8, 8]);
+  assert.strictEqual(autotile(17, 17, 16, (i, j) => +(i === 1 && j === 1))[0], 8);
+  assert.strictEqual(autotile(17, 17, 16, (i, j) => +(i === 0 && j === 0))[0], 1);
+  const sheet = require('./assets/night-forest-16px/night-forest-16px/tiles/night_ground_autotile.json');
+  for (const f of sheet.frames) assert.deepStrictEqual([f.index, f.row * sheet.sheet.cols + f.col], [f.mask, f.mask]);
+  console.log('OK: 바닥 타일 검사 통과');
+}

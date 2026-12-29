@@ -1024,15 +1024,15 @@
     cel(g, oval(...h, 4.2, 4.2), C.glove, 1.6);
   }
   const arms = new Map();
-  function armFrame(look, up, name, tool, tier, step, wear = '') {
-    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step} ${wear}`;
+  function armFrame(look, up, name, tool, tier, step, wear = '', armless = false) {
+    const key = `${look} ${+up} ${name} ${tool} ${tier} ${step} ${wear} ${+armless}`;
     let f = arms.get(key);
     if (f) return f;
     const L = HD.dress(HD.LOOKS[look], wear), pose = Pose.pose(name, up, step / Pose.STEPS);
     const draw = fn => sprite(128, 112, 64, 104, g => { g.translate(64, 104); fn(g); });
     f = {
       pose,
-      far: pose.far && draw(g => limb(g, L, pose.far)),
+      far: !armless && pose.far && draw(g => limb(g, L, pose.far)),
       near: draw(g => {
         if (tool) {
           g.save();
@@ -1048,7 +1048,7 @@
           line(g, C.plank[0], 1.6, [hx, hy], [nx + 9, ny]);
           cel(g, poly([[nx + 8, ny - 2.8], [nx + 14, ny], [nx + 8, ny + 2.8]]), C.metal, 0, 1);
         }
-        limb(g, L, pose.near);
+        if (!armless) limb(g, L, pose.near);
       }),
     };
     arms.set(key, f);
@@ -1124,6 +1124,17 @@
   }
   function ground(s, snowy, cx, cy) {
     const t = terrain(s), SIZE = RE.SIZE, ox = cx * CHUNK, oy = cy * CHUNK;
+    const tiles = ART.tiles, lawns = {}, cells = new Map(); // tiles = 도트 팩 바닥 (pack.js)
+    const grassy = (i, j) => { // 그 칸 가운데가 풀이면 1
+      const key = j * 1024 + i;
+      let v = cells.get(key);
+      if (v === undefined) {
+        const x = (i + 0.5) * RE.TILE, y = (j + 0.5) * RE.TILE;
+        cells.set(key, v = t.bare(x, y, t.land(x, y)) > 0.62 ? 0 : 1);
+      }
+      return v;
+    };
+    const turf = k => (tiles ? lawns[k] || (lawns[k] = LUSH.base.map(c => blend(tiles.grass(k), c, 0.4))) : TURF[k].base);
     const c = make(CHUNK, CHUNK), g = c.getContext('2d'), img = g.createImageData(CHUNK, CHUNK);
     const RGB = {};
     const rgb = h => RGB[h] || (RGB[h] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
@@ -1147,10 +1158,15 @@
       const grown = t.plot(x, y);
       if (grown >= 0) {
         // 자랄수록 풀 덤불이 번져 잔디가 된다
-        if (grown === 3 || noise(x, y, 4.5, 63) > [2, 0.68, 0.46][grown]) { cat = 60 + shown; return [TURF[shown].base, k]; }
+        if (grown === 3 || noise(x, y, 4.5, 63) > [2, 0.68, 0.46][grown]) { cat = 60 + shown; return [turf(shown), k]; }
         const row = ((y % 4) + 4) % 4 | 0;
         cat = 11 + row;
         return grown && row === 1 && noise(x, y, 1.6, 64) > 0.7 ? '#a9c64e' : FURROW[row]; // 새싹
+      }
+      if (tiles) {
+        const [tone, id] = tiles.pick(x, y, shown, grassy);
+        cat = 100 + shown * 8 + id;
+        return tone;
       }
       if (dirt > 0.62) {
         if (dirt < 0.64) { cat = 10; return rim; }
@@ -1218,6 +1234,11 @@
       if (t.wet(wx, wy) > 0.32) continue;
       const kind = t.land(wx, wy), dirt = t.bare(wx, wy, kind), k = rnd(i, j, 23), shown = snowy ? SNOW : kind, pal = LAND[shown];
       const grown = t.plot(wx, wy);
+      if (tiles) { // 팩 타일에는 코드 풀·꽃을 얹지 않는다. 위험한 땅의 갈라진 틈만 남긴다
+        if (grown < 0 && shown === 8 && k > 0.95) crack(x, y, '#e8541c', '#ffcc4a');
+        else if (grown < 0 && shown === 7 && k > 0.978) crack(x, y, '#8a4ae0', '#d8b0ff');
+        continue;
+      }
       if (grown >= 0) { // 다 자란 땅은 둘레보다 풀이 조금 더 빽빽하고 잔꽃이 핀다. 잔돌은 없다
         if (grown === 3 && k < 0.85) grass(x, y, i, j, 2 + ((rnd(i, j, 24) * 3) | 0), TURF[shown]);
         else if (grown === 3 && k > 0.9) { px('#fbf6e4', x - 2, y, 5, 1); px('#fbf6e4', x - 1, y - 1, 3, 3); px('#f2b32f', x, y, 1, 1); }
@@ -1446,5 +1467,6 @@
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, roads, flag, sapling, farm, quarry, crate,
     place, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
+    inHand, LAND, DIRT, DIRT_EDGE,
   });
 })();
