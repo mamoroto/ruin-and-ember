@@ -43,7 +43,7 @@ ul { list-style: none; }
 #top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "stats . clock" "inv inv inv" "goal goal goal" "raid raid raid" "toast toast toast"; align-items: start; gap: 8px; pointer-events: none; }
 /* 재료: 위쪽 가운데에 늘 보인다 */
 #inv { grid-area: inv; justify-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; padding: 5px; }
-#inv .slot { min-width: 60px; padding: 2px 4px; }
+#inv .slot { min-width: 60px; padding: 2px 4px; pointer-events: auto; } /* 마우스를 올려 설명 보기 */
 #inv .ico { width: 30px; height: 30px; }
 #inv b { font-size: 18px; }
 @media (min-width: 900px) and (min-height: 501px) {
@@ -370,3 +370,12 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
   #banner.on { animation: none; opacity: 1; }
   .bar.low .track { animation: none; border-color: #ff8095; }
 }
+
+/* 설명 풍선 */
+#tip { position: fixed; z-index: 30; width: max-content; max-width: min(250px, calc(100vw - 12px)); padding: 8px 11px; text-align: left; font-size: 12px; font-weight: 700; line-height: 1.55; word-break: keep-all; pointer-events: none; background: var(--panel); border: 2px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge), 0 6px 0 rgba(0, 0, 0, .35); }
+#tip[hidden] { display: none; }
+#tip b { display: block; font-size: 14px; font-weight: 800; color: var(--gold); }
+#tip small { display: block; margin-top: 3px; font-size: 11px; color: var(--dim); }
+/* 마우스가 없는 기기는 제작창에 설명을 바로 보여 준다 */
+.desc { display: none; }
+@media (hover: none) { .desc { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; line-height: 1.45; word-break: keep-all; color: var(--dim); } }

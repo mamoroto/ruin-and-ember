@@ -37,6 +37,18 @@
     body(g, oval(43, 34, 3.6, 4.6), C.red, 1.6);
     body(g, oval(19, 33, 4), C.metal, 1.8);
   });
+  const bow = c => icon(g => {
+    strap(g, c, 4.4, [9, 9], [26, 10], [34, 15], [38, 22], [39, 39]);
+    line(g, '#f6f1df', 1.6, [9, 9], [39, 39]);
+    strap(g, C.leather[0], 6, [31, 13], [35, 17]);
+  });
+  const arrows = icon(g => {
+    for (const [dx, dy] of [[-6, -4], [0, 0], [6, 4]]) {
+      strap(g, C.plank[0], 2.2, [11 + dx, 37 + dy], [32 + dx, 16 + dy]);
+      body(g, poly([[29 + dx, 14 + dy], [39 + dx, 9 + dy], [34 + dx, 19 + dy]]), C.metal, 1.5);
+      line(g, C.red[0], 2.4, [8 + dx, 34 + dy], [13 + dx, 35 + dy], [14 + dx, 40 + dy]);
+    }
+  });
   const hammer = icon(g => {
     haft(g, [10, 42], [28, 21]);
     body(g, poly([[20, 9], [28, 3], [45, 20], [39, 27], [33, 24], [23, 14]]), C.metal, 4);
@@ -330,6 +342,7 @@
     pick1: pick(METALS[1]), pick2: pick(METALS[2]), pick3: pick(METALS[3]),
     sword1: spear, sword2: sword(METALS[2]), sword3: sword(METALS[3]),
     hammer1: hammer,
+    bow1: bow(C.plank[0]), bow2: bow(C.steel[0]), arrow: arrows,
     rod1: rod(C.plank[0], C.deep[0]),
     rod2: rod(C.steel[0], C.glass[1]),
     roast, cooked: roast,

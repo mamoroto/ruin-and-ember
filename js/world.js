@@ -396,13 +396,23 @@
     if (full) for (const [u, v, w] of [[-4, 3, 9], [5, 2, 8], [0, 7, 10], [1, 2, 7]]) rock(g, ...p(u, v), w, w * 1.2);
     else rock(g, ...p(-3, 4), 6, 6);
   }).img);
-  const crate = sprite(72, 64, 36, 42, g => {
-    const p = at(36, 42);
-    box(g, p, -9, -7, 9, 7, 0, 15, C.wood, 1.8);
-    box(g, p, -9, -7, 9, 7, 15, 22, C.plank, 1.8);
-    for (const u of [-6, 6]) strap(g, C.gold[0], 2.4, p(u, 7, 1), p(u, 7, 22), p(u, -7, 22));
-    cel(g, poly([p(-2, 7, 12), p(2, 7, 12), p(2, 7, 19), p(-2, 7, 19)]), C.gold, 1.4, 1.6);
-  });
+  // 보물 상자: 둥근 뚜껑 + 금 띠 + 자물쇠. a = 길이 반, b = 폭 반, h = 몸통 높이, r = 뚜껑 높이
+  function coffer(g, p, a, b, h, r) {
+    const arc = u => Array.from({ length: 9 }, (_, i) => { const t = Math.PI * (1 - i / 8); return p(u, b * Math.cos(t), h + r * Math.sin(t)); }); // 뒤 → 앞
+    const left = arc(-a), right = arc(a);
+    box(g, p, -a, -b, a, b, 0, h, C.wood, 1.8);
+    for (let i = 0; i < 8; i++) face(g, [left[i], right[i], right[i + 1], left[i + 1]], C.plank[i < 2 ? 1 : i < 5 ? 2 : 0], 0);
+    for (const i of [3, 6]) line(g, C.plank[1], 1, left[i], right[i]); // 널빤지 이음새
+    line(g, OUT, 1.8, ...left);
+    line(g, OUT, 1.8, left[1], right[1]);
+    face(g, right, C.plank[1], 1.8);
+    for (const u of [-a * 0.62, a * 0.62]) strap(g, C.gold[0], 2.4, p(u, b, 1), ...arc(u).slice(1).reverse()); // 세로 금 띠
+    strap(g, C.gold[0], 2.4, p(-a, b, h), p(a, b, h), p(a, -b, h)); // 뚜껑 테
+    strap(g, C.gold[0], 2.2, p(-a, b, 1), p(a, b, 1), p(a, -b, 1));
+    cel(g, poly([p(-2.4, b, h - 6), p(2.4, b, h - 6), p(2.4, b, h + 2), p(-2.4, b, h + 2)]), C.gold, 1.4, 1.6);
+    dot(g, OUT, p(0, b, h - 2)[0] - 1, p(0, b, h - 2)[1] - 2, 2, 4); // 열쇠 구멍
+  }
+  const crate = sprite(72, 64, 36, 42, g => coffer(g, at(36, 42), 9, 7, 13, 8));
 
   // ── 실내 가구 ──
   const piece = (w, h, ay, draw) => sprite(w, h, w / 2, ay, g => draw(g, at(w / 2, ay)));
@@ -438,12 +448,7 @@
     box(g, p, -4, -4, 4, 4, 0, 12, C.rust);
     foliage(g, [[19, 36, 9], [37, 36, 9], [28, 24, 12], [28, 38, 10]], C.leaf, 71, false);
   });
-  const chest = piece(72, 60, 40, (g, p) => {
-    box(g, p, -7, -5, 7, 5, 0, 11, C.wood);
-    box(g, p, -7, -5, 7, 5, 11, 17, C.plank);
-    for (const u of [-4.6, 4.6]) strap(g, C.gold[0], 2, p(u, 5, 1), p(u, 5, 17), p(u, -5, 17));
-    cel(g, poly([p(-1.6, 5, 9), p(1.6, 5, 9), p(1.6, 5, 15), p(-1.6, 5, 15)]), C.gold, 1, 1.4);
-  });
+  const chest = piece(72, 60, 40, (g, p) => coffer(g, p, 7, 5, 10, 6));
   const stove = piece(72, 96, 72, (g, p) => {
     box(g, p, -6, -6, 6, 6, 3, 26, C.slate);
     box(g, p, -7, -7, 7, 7, 26, 30, C.coal);
@@ -978,6 +983,11 @@
     axe: (g, c) => { haft(g, 10); cel(g, P('M25 9 Q38 6 40 4 Q45 17 40 28 Q36 22 25 21 Z'), c, 3, 1.8); },
     pick: (g, c) => { haft(g, 12); cel(g, P('M6 20 Q12 8 24 8 Q36 8 42 20 Q33 15 24 15 Q15 15 6 20 Z'), c, 2.4, 1.8); },
     sword: (g, c) => { haft(g, 34); cel(g, poly([[20, 34], [20, 10], [24, 3], [28, 10], [28, 34]]), c, 2.4, 1.6); strap(g, C.gold[0], 2.6, [17, 35], [31, 35]); },
+    bow: (g, c) => { // 손 (24, 46) 이 활 가운데를 쥔다
+      strap(g, c === C.stone ? C.plank[0] : c[0], 2.6, [18, 27], [23, 35], [25, 46], [23, 57], [18, 65]);
+      line(g, '#f6f1df', 1, [18, 27], [18, 65]);
+      strap(g, C.leather[0], 3.6, [25, 42], [25, 50]);
+    },
     hoe: g => { haft(g, 9); cel(g, P('M21 8 L38 9 Q42 14 40 22 L34 20 L33 14 L21 14 Z'), C.metal, 2.4, 1.8); },
     shovel: g => { haft(g, 18); cel(g, P('M17 18 L17 9 Q24 -2 31 9 L31 18 Q24 21 17 18 Z'), C.metal, 2.6, 1.8); },
     rod: g => { strap(g, C.plank[0], 2, [24, 52], [24, 2]); line(g, '#f6f1df', 1.2, [24, 3], [30, 20]); cel(g, oval(27, 40, 3, 3), C.metal, 1.4, 1.3); },
@@ -1032,6 +1042,11 @@
           g.translate(-24, -46);
           TOOLS[tool](g, METALS[tier]);
           g.restore();
+        }
+        if (name === 'shoot' && pose.s < 0.75) { // 메긴 화살
+          const [hx, hy] = pose.far[2], [nx, ny] = pose.near[2];
+          line(g, C.plank[0], 1.6, [hx, hy], [nx + 9, ny]);
+          cel(g, poly([[nx + 8, ny - 2.8], [nx + 14, ny], [nx + 8, ny + 2.8]]), C.metal, 0, 1);
         }
         limb(g, L, pose.near);
       }),

@@ -32,9 +32,81 @@ const RE = (() => {
     wood: '목재', stone: '돌', grass: '풀', iron: '철 조각', berry: '산딸기', grape: '머루', ember: '불꽃열매', fish: '생선',
     hide: '가죽', hardwood: '단단한 목재', rope: '밧줄', ingot: '철괴', steel: '강철괴',
     page: '설계도 조각', cooked: '열매구이', grilled: '생선구이', stew: '생선 스튜', bandage: '붕대',
-    dirt: '흙',
+    dirt: '흙', arrow: '화살',
     wire: '전선', board: '회로 기판', cell: '배터리 셀', tire: '폐타이어', // 잔해·보급에서 줍는 것
     motor: '모터', battery: '배터리 팩', chain: '톱 체인', bar: '안내판', frame: '강철 프레임', circuit: '제어 회로', // 만드는 부품
+  };
+  // 마우스를 올리면 보이는 설명 (재료·도구·옷·탈것·건물)
+  const DESC = {
+    wood: '도구와 건설의 기본 재료. 나무를 베거나 나뭇가지를 줍는다',
+    stone: '도구·담·화로 재료. 바위를 캐거나 조약돌을 줍는다',
+    grass: '밧줄과 붕대를 만든다. 갈대를 베면 나온다',
+    iron: '화로에서 철괴가 된다. 철광·망자·낚시에서 얻는다',
+    berry: '먹으면 허기를 채운다. 셋을 구우면 더 든든하다',
+    grape: '먹으면 목을 축인다',
+    ember: '먹으면 몸이 따뜻해진다. 추울 때 먼저 먹는다',
+    fish: '낚싯대로 잡는다. 불에 구워야 먹는다',
+    hide: '가방·방한복·갑옷 재료. 사슴·멧돼지·늑대를 잡으면 나온다',
+    hardwood: '강철 도구와 집 확장에 쓴다. 고목을 철도끼 이상으로 베면 나온다',
+    rope: '풀을 꼬아 만든다. 도구·다리·옷·활에 쓴다',
+    ingot: '철 도구의 재료. 화로에서 만든다',
+    steel: '강철 도구와 굴착기의 재료. 화로에서 만든다',
+    page: '강철 도구·굴착기 연구에 필요하다. 보급 상자·사건·낚시, 폐허의 군주에게서 얻는다',
+    cooked: '허기 30 · 체력 8 · 체온 8을 채운다',
+    grilled: '허기 42 · 체력 16 · 체온 10을 채운다',
+    stew: '허기 70 · 체력 35 · 체온 30 · 수분 30. 가장 든든한 한 끼',
+    bandage: '피가 날 때 F로 감는다. 출혈을 멈추고 체력 6 회복',
+    dirt: '삽으로 바위산 땅을 파면 나온다. 물을 메울 때 쓴다',
+    arrow: '활로 쏘는 화살. 한 번에 5개를 만든다',
+    wire: '모터·배터리 같은 부품에 들어간다. 잔해에서 줍거나 철 조각으로 만든다',
+    board: '제어 회로·태양광 재료. 잔해와 보급 상자에서 나온다',
+    cell: '배터리 팩 재료. 잔해와 보급 상자에서 나온다',
+    tire: '오토바이·트럭 바퀴. 잔해와 보급 상자에서 나온다',
+    motor: '전동 장비·탈것·발전기·로봇의 심장',
+    battery: '만들면 배터리가 40 찬다. 전동 장비와 탈것의 재료',
+    chain: '전기톱 날. 톱이 닳으면 이것만 갈아 끼운다',
+    bar: '톱 체인이 감겨 도는 판. 전기톱 재료',
+    frame: '오토바이·트럭·로봇의 뼈대',
+    circuit: '트럭과 채집 로봇의 두뇌',
+    axe: '나무를 벤다. 싸울 때도 쓴다. 철도끼부터 고목을 벨 수 있다',
+    pick: '바위와 철광을 캔다',
+    sword: '싸움용. 공격력 돌창 3 · 철검 5 · 강철검 8',
+    bow: '손에 들고 E로 멀리서 쏜다. 화살이 든다. 공격력 나무 활 4 · 강화 활 9(더 멀리 간다)',
+    hammer: '건설과 수리에 필요하다',
+    rod: '물가에서 낚시한다. 철 낚싯대는 입질이 빠르고 더 많이 낚는다',
+    hoe: '빈 땅을 갈아 비옥한 땅으로 만든다',
+    shovel: '땅을 파고 물을 메운다. 굴착기는 타고 다니며 더 빨리 파고 흙을 4배 얻는다',
+    bag: '재료를 가지마다 더 담는다. 천 40 · 가죽 80 · 큰 배낭 150',
+    coat: '추위를 절반으로 줄인다. 밤·폭풍·설원에 좋다. 8밤 입으면 닳는다',
+    armor: '받는 피해가 35% 줄고 피가 덜 난다. 30번 맞으면 닳는다',
+    raincoat: '비에 젖지 않고 폭풍의 추위 25%, 피해 40%를 막는다. 8밤 입으면 닳는다',
+    overalls: '캐기·거두기·땅 파기·수리가 35% 빨라진다. 추위나 적은 못 막는다. 60번 일하면 닳는다',
+    saw: '도끼 대신 저절로 쓴다. 3.5배 빠르고 더 많이 얻는다. 배터리가 든다',
+    drill: '곡괭이 대신 저절로 쓴다. 3.5배 빠르고 더 많이 얻는다. 배터리가 든다',
+    bike: '1.5배 빠르다. 배터리가 필요 없다',
+    moto: '2.3배 빠르다. 달리면 배터리가 든다',
+    truck: '1.9배 빠르고 타는 동안 재료 한도 +100. 달리면 배터리가 든다',
+    campfire: '몸을 녹이고 요리한다. 장작이 다 타면 꺼진다',
+    fence: '적을 막는 값싼 울타리',
+    gate: '나는 지나가고 적은 막는 문',
+    torch: '둘레의 안개를 걷어 낸다',
+    bench: '도구를 만들고, 제작법을 연구하고, 수리한다',
+    bridge: '물 위를 건널 수 있게 한다',
+    furnace: '철괴와 강철괴를 만든다',
+    wall: '튼튼한 담. 화살도 막는다',
+    spikes: '밟은 적이 계속 다친다. 나는 적에게는 안 통한다',
+    tower: '가까운 적에게 저절로 화살을 쏜다',
+    bed: '밤에 누우면 아침까지 넘어간다',
+    table: '방을 꾸미는 탁자',
+    chair: '방을 꾸미는 의자',
+    rug: '바닥에 까는 러그',
+    lamp: '방에 놓는 등불',
+    plant: '방을 꾸미는 화분',
+    chest: '방을 꾸미는 장식. 물건을 보관하지는 않는다',
+    stove: '실내에서 요리하고 몸을 녹인다',
+    shelf: '방을 꾸미는 책장',
+    tank: '방을 꾸미는 어항',
+    trophy: '방을 꾸미는 늑대 장식',
   };
   const SALVAGE = ['wire', 'board', 'cell', 'tire'];
   // 전동 장비: 손 도구를 대신해 훨씬 빨리 일한다. use = 한 번에 드는 배터리, swaps = 대신하는 손 도구
@@ -49,6 +121,7 @@ const RE = (() => {
     axe: ['', '돌도끼', '철도끼', '강철도끼'],
     pick: ['', '돌곡괭이', '철곡괭이', '강철곡괭이'],
     sword: ['', '돌창', '철검', '강철검'],
+    bow: ['', '나무 활', '강화 활'],
     hammer: ['', '망치'],
     rod: ['', '낚싯대', '철 낚싯대'],
     hoe: ['', '괭이'],
@@ -61,8 +134,10 @@ const RE = (() => {
     saw: ['', '전기톱'], drill: ['', '전동 착암기'],
     bike: ['', '자전거'], moto: ['', '오토바이'], truck: ['', '사륜 트럭'],
   };
-  const HAND = ['axe', 'pick', 'sword', 'hammer', 'rod', 'hoe', 'shovel', 'saw', 'drill']; // 손에 들 수 있는 것
+  const HAND = ['axe', 'pick', 'sword', 'bow', 'hammer', 'rod', 'hoe', 'shovel', 'saw', 'drill']; // 손에 들 수 있는 것
   const CLOTHES = ['coat', 'armor', 'raincoat', 'overalls'];
+  // 활: 들고 있으면 멀리서 쏜다. every = 다음 화살까지 걸리는 초
+  const BOW = [null, { dmg: 4, range: 120, every: 0.75 }, { dmg: 9, range: 150, every: 0.6 }];
   const CAPS = [15, 40, 80, 150]; // 가방 단계마다 재료 한 가지를 담는 한도
   const FILL = { [WATER]: 5, [FORD]: 3 }; // 물 한 칸을 메우는 흙
   const CURE = 120; // 메운 땅이 비옥해지기까지 걸리는 초
@@ -77,7 +152,7 @@ const RE = (() => {
   const WILD_MAX = 4; // 한꺼번에 돌아다니는 사냥감
   // 내구도: 단계별로 쓸 수 있는 횟수. 다 닳으면 못 쓰고, 수리하면 다시 쓴다 (사라지지 않는다)
   const LIFE = {
-    axe: [60, 140, 300], pick: [60, 140, 300], sword: [80, 180, 360], hammer: [150], rod: [40, 90], hoe: [30], shovel: [40, 150],
+    axe: [60, 140, 300], pick: [60, 140, 300], sword: [80, 180, 360], bow: [80, 200], hammer: [150], rod: [40, 90], hoe: [30], shovel: [40, 150],
     armor: [30], coat: [8], raincoat: [8], overalls: [60], // 방한복·우비는 입고 넘긴 밤 수
     saw: [250], drill: [250],
   };
@@ -87,6 +162,9 @@ const RE = (() => {
     pick1: { tool: ['pick', 1], cost: { wood: 3, stone: 3 } },
     hammer: { tool: ['hammer', 1], cost: { wood: 4, stone: 2 } },
     sword1: { tool: ['sword', 1], cost: { wood: 4, stone: 2, rope: 1 }, station: 'bench', study: { wood: 4, stone: 2 } },
+    bow1: { tool: ['bow', 1], cost: { wood: 4, rope: 2 }, station: 'bench' },
+    bow2: { tool: ['bow', 2], cost: { hardwood: 3, ingot: 2, rope: 2 }, station: 'bench', study: { ingot: 1, rope: 2 } },
+    arrow: { name: '화살 5개', cat: 'mat', cost: { wood: 1, stone: 1 }, give: 'arrow', n: 5 },
     rod1: { tool: ['rod', 1], cost: { wood: 3, rope: 2 }, station: 'bench', study: { wood: 3, grass: 4 } },
     hoe: { tool: ['hoe', 1], cost: { wood: 4, stone: 3, rope: 1 }, station: 'bench' },
     shovel1: { tool: ['shovel', 1], cost: { wood: 4, stone: 4 }, station: 'bench' },
@@ -346,13 +424,13 @@ const RE = (() => {
   }
   // 손에 든 것이 없으면(자동) 가진 것 가운데 더 센 무기
   const power = (tools, kind) => ({ sword: [0, 3, 5, 8][tools.sword], axe: tools.axe && tools.axe + 1, pick: tools.pick, hammer: tools.hammer && 2, saw: tools.saw && 7, drill: tools.drill && 4 }[kind] || 1);
-  const weapon = (tools, held) => (held && tools[held] ? held
+  const weapon = (tools, held) => (held && held !== 'bow' && tools[held] ? held
     : tools.sword && power(tools, 'sword') >= power(tools, 'axe') ? 'sword' : tools.axe ? 'axe' : '');
 
   // ── 두 사람 ───────────────────────────────────────────
   // 규칙은 "지금 움직이는 사람" 하나만 본다. 다른 사람의 몫은 s.mate 에 두고 차례마다 맞바꾼다.
   const OWN = ['player', 'hp', 'food', 'temp', 'face', 'inside', 'out', 'action', 'goal', 'fishing',
-    'atkCd', 'swing', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed', 'web', 'ride'];
+    'atkCd', 'swing', 'shooting', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed', 'web', 'ride'];
   function as(s, who, fn) {
     if (who && !s.mate) return;
     const turn = s.turn, world = s.world;
@@ -373,7 +451,7 @@ const RE = (() => {
     const at = spot(s);
     s.mate = {
       player: { x: at.x + 12, y: at.y, walk: 0 }, hp: maxHp(s), food: 100, temp: 100, hydration: 100, bleed: 0, face: [0, 1], inside: null, out: null,
-      action: null, goal: null, fishing: null, atkCd: 0, swing: 0, dash: null, dodgeCd: 0, safe: 3, combo: 0, comboT: 0,
+      action: null, goal: null, fishing: null, atkCd: 0, swing: 0, shooting: false, dash: null, dodgeCd: 0, safe: 3, combo: 0, comboT: 0,
       outfit: outfitOk(outfit) ? outfit : 3, held: '', wear: '', down: 0, web: 0, ride: '',
     };
   }
@@ -446,7 +524,7 @@ const RE = (() => {
       explored: new Uint8Array(MAP * MAP), biome: new Uint8Array(MAP * MAP), region: new Uint8Array(MAP * MAP), home: 0,
       known: { cabin: false, bunker: false },
       mobs: [], raid: [], raidGap: 0, raidTimer: 0, mobId: 0, shots: [],
-      action: null, goal: null, fishing: null, atkCd: 0, swing: 0,
+      action: null, goal: null, fishing: null, atkCd: 0, swing: 0, shooting: false,
       dash: null, dodgeCd: 0, safe: 0, combo: 0, comboT: 0, crate: null, crateDay: 0,
       bag: [], events: 0,
       stats: { kills: 0, fish: 0, fences: 0, ingots: 0, hardwood: 0, crafted: 0, crates: 0 },
@@ -890,12 +968,14 @@ const RE = (() => {
     if (s.crate && s.crate.fall <= 0 && dist(p, s.crate) < 22) return { kind: 'crate', ref: s.crate, label: '상자 열기' };
     const fire = closest(s.builds.filter(b => FUEL[b.type] && b.fuel < FUEL[b.type].low), p, 24, itemPos);
     if (fire && s.inv.wood >= FUEL[fire.type].wood) return { kind: 'fuel', ref: fire, label: '장작 넣기' };
+    const aim = bow(s), foe = aim && closest(s.mobs.filter(hostile), p, aim.range);
+    if (foe) return { kind: 'mob', ref: foe, label: '쏘기' };
     const node = closest(s.nodes.filter(n => !n.gone), p, 22);
     if (node) return { kind: 'node', ref: node, label: node.type === 'bush' ? `${ITEMS[berryOf(node)]} 따기` : NODES[node.type].label };
     const crop = closest(s.builds.filter(b => b.stock > 0), p, 22, itemPos);
     if (crop) return { kind: 'crop', ref: crop, label: BUILDS[crop.type].verb };
-    const prey = closest(s.mobs.filter(m => !hostile(m)), p, 27);
-    if (prey) return { kind: 'mob', ref: prey, label: '사냥' };
+    const prey = closest(s.mobs.filter(m => !hostile(m)), p, aim ? aim.range : 27);
+    if (prey) return { kind: 'mob', ref: prey, label: aim ? '쏘기' : '사냥' };
     const post = closest(s.builds.filter(b => b.type === 'bench' || b.type === 'furnace' || b.type === 'campfire'), p, 25, itemPos);
     if (post) return { kind: 'station', ref: post, label: '제작' };
     const fill = fillAction(s);
@@ -911,7 +991,7 @@ const RE = (() => {
     const p = s.player;
     switch (tg.kind) {
       case 'node': return dist(p, tg.ref) < 20;
-      case 'mob': return dist(p, tg.ref) < 22;
+      case 'mob': return dist(p, tg.ref) < (bow(s) && s.inv.arrow > 0 ? bow(s).range : 22);
       case 'revive': return !!beside(s, 22);
       case 'crate': return dist(p, tg.ref) < 20;
       case 'enter': return dist(p, doorOut(s, tg.where)) < 14;
@@ -1208,7 +1288,7 @@ const RE = (() => {
     if (r.tool) {
       s.tools[r.tool[0]] = r.tool[1];
       if (LIFE[r.tool[0]]) s.used[r.tool[0]] = 0; // 새로 만든 것은 새것
-    } else s.inv[r.give]++;
+    } else s.inv[r.give] = r.n ? Math.min(cap(s), s.inv[r.give] + r.n) : s.inv[r.give] + 1;
     if (r.tool && CLOTHES.includes(r.tool[0])) s.wear = r.tool[0]; // 만든 옷은 바로 입는다
     if (r.tool && RIDES[r.tool[0]]) mount(s, r.tool[0]); // 만든 탈것은 바로 탄다
     if (r.give === 'battery') s.power = Math.min(POWER_MAX, s.power + PACK); // 새 배터리는 조금 차 있다
@@ -1218,6 +1298,7 @@ const RE = (() => {
     const [kind, tier] = r.tool || [];
     tell(s, kind === 'bag' ? `${r.name} 완성 · 재료마다 ${CAPS[tier]}개까지`
       : CLOTHES.includes(kind) ? `${r.name} 완성 · 바로 입었다`
+      : kind === 'bow' ? `${r.name} 완성 · 아래 도구 칸에서 들고 E로 쏜다. 화살이 필요하다`
         : kind === 'hoe' || kind === 'shovel' ? `${r.name} 완성 · 아래 도구 칸에서 들고 E`
           : RIDES[kind] ? `${r.name} 완성 · 바로 올라탔다. V로 타고 내린다`
             : POWERED[kind] ? `${r.name} 완성 · 배터리가 있으면 알아서 쓴다`
@@ -1525,6 +1606,7 @@ const RE = (() => {
   const attackPower = s => { const t = usable(s); return power(t, weapon(t, s.held)); };
 
   const hostile = m => !MOBS[m.type].wild || !!m.angry; // 사냥감은 먼저 덤비지 않는다
+  const bow = s => (s.held === 'bow' && BOW[level(s, 'bow')]) || null; // 활을 들었고 쓸 수 있으면 그 성능
 
   function hurtMob(s, m, damage) {
     m.hp -= damage;
@@ -1539,25 +1621,36 @@ const RE = (() => {
 
   function attack(s, m) {
     if (s.atkCd > 0 || s.inside) return;
-    s.atkCd = 0.38;
+    const aim = bow(s), shot = !!aim && s.inv.arrow > 0;
+    if (aim && !shot && dist(m, s.player) >= 27) { // 가까우면 다른 무기로 친다
+      s.atkCd = 1; // 누르고 있어도 안내가 쏟아지지 않게
+      return deny(s, '화살이 없다. 제작(C)의 재료·음식에서 만든다');
+    }
+    s.atkCd = shot ? aim.every : 0.38;
     s.swing = 0.3;
+    s.shooting = shot; // 화면이 활 자세를 그릴지
     faceTo(s, m);
     s.combo = s.comboT > 0 ? s.combo + 1 : 1;
     s.comboT = COMBO_WINDOW;
     const team = !!s.mate && !!m.struck && m.struck.by !== s.turn && s.t - m.struck.at < 1.5; // 동료와 번갈아 치면 협공
     m.struck = { by: s.turn, at: s.t };
-    const crit = s.combo % 3 === 0, damage = Math.round(attackPower(s) * (crit ? 2 : 1) * (team ? 1.5 : 1)); // 이어 맞히면 세 번째가 치명타
+    const crit = s.combo % 3 === 0, damage = Math.round((shot ? aim.dmg : attackPower(s)) * (crit ? 2 : 1) * (team ? 1.5 : 1)); // 이어 맞히면 세 번째가 치명타
     const d = dist(m, s.player) || 1, heavy = m.type === 'golem' || m.type === 'boss';
-    const push = (heavy ? 20 : 80) * (crit ? 1.8 : 1);
-    m.stun = (heavy ? 0.08 : 0.35) * (crit ? 1.6 : 1);
+    const push = (shot ? (heavy ? 6 : 30) : heavy ? 20 : 80) * (crit ? 1.8 : 1);
+    m.stun = (heavy ? 0.08 : 0.35) * (crit ? 1.6 : 1) * (shot ? 0.5 : 1);
     m.kx = ((m.x - s.player.x) / d) * push;
     m.ky = ((m.y - s.player.y) / d) * push;
     if (m.type === 'boar') m.angry = true;
     if (m.type === 'deer') m.scared = 4;
-    const used = weapon(usable(s), s.held);
+    const used = shot ? 'bow' : weapon(usable(s), s.held);
+    if (shot) {
+      s.inv.arrow--;
+      s.shots.push({ x: s.player.x, y: s.player.y, z: 30, tx: m.x, ty: m.y - 4, t: 0.15, arrow: 1 });
+      emit(s, 'arrow', { x: s.player.x, y: s.player.y });
+    }
     emit(s, 'hit', { x: m.x, y: m.y, mat: 'mob', damage, crit, team, id: m.id, blade: used === 'sword' ? s.tools.sword : 0, ...(POWERED[used] ? { with: used } : {}) });
     hurtMob(s, m, damage);
-    if (['sword', 'axe', 'pick', 'hammer', 'saw', 'drill'].includes(used)) wearDown(s, used);
+    if (['sword', 'bow', 'axe', 'pick', 'hammer', 'saw', 'drill'].includes(used)) wearDown(s, used);
     if (POWERED[used]) spendPower(s, 1);
   }
 
@@ -2364,7 +2457,7 @@ const RE = (() => {
 
   return {
     TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
+    ITEMS, DESC, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
     clock, vision, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, expand, expandCost, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,

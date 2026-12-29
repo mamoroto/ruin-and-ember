@@ -1421,3 +1421,48 @@ console.log('OK: 생존·방어 검사 통과');
   assert.strictEqual(RE.mendPlan(s).count, 0);
   console.log('OK: 개간·잔디·전체 수리 검사 통과');
 }
+
+// 활: 화살을 쓰며 멀리서 쏜다
+{
+  const s = RE.create(22);
+  clearing(s);
+  at(s, 64, 64);
+  s.nodes.forEach(n => { n.gone = -1; });
+  Object.assign(s.inv, { wood: 9, stone: 9, rope: 2 });
+  assert.ok(RE.command(s, 0, 'craft', 'arrow'));
+  assert.deepStrictEqual([s.inv.arrow, s.inv.wood, s.inv.stone], [5, 8, 8], '화살은 5개씩');
+  s.builds.push({ type: 'bench', tx: 65, ty: 64, hp: 80, cd: 0 });
+  s.grid.set(64 * MAP + 65, s.builds[0]);
+  assert.ok(RE.command(s, 0, 'craft', 'bow1') && RE.command(s, 0, 'equip', 'bow'));
+  s.builds.length = 0;
+  s.grid.clear();
+  const m = { id: 1, type: 'boss', x: s.player.x + 100, y: s.player.y, hp: 500, max: 500, cd: 99, stun: 0, kx: 0, ky: 0, walk: 0, flip: false, side: 1 };
+  s.mobs.push(m);
+  assert.strictEqual(RE.nearby(s).label, '쏘기');
+  RE.interact(s);
+  assert.deepStrictEqual([500 - m.hp, s.inv.arrow, s.used.bow, s.shots.length], [4, 4, 1, 1]);
+  s.inv.arrow = 0;
+  s.atkCd = 0;
+  RE.interact(s);
+  assert.strictEqual(m.hp, 496, '화살이 없으면 멀리는 못 친다');
+  m.x = s.player.x + 10;
+  s.atkCd = 0;
+  s.tools.sword = 1;
+  RE.interact(s);
+  assert.strictEqual(496 - m.hp, RE.attackPower(s), '붙으면 다른 무기로 친다');
+  assert.strictEqual(RE.attackPower(s), 3);
+  const old = JSON.parse(RE.save(s));
+  delete old.inv.arrow;
+  delete old.tools.bow;
+  const back = RE.load(JSON.stringify(old));
+  assert.deepStrictEqual([back.inv.arrow, back.tools.bow], [0, 0]);
+  console.log('OK: 활·화살 검사 통과');
+}
+
+// 설명: 재료·도구·건물마다 하나씩 있다
+{
+  for (const k of [...Object.keys(RE.ITEMS), ...Object.keys(RE.TOOLS)]) assert.ok(RE.DESC[k], `설명 없음 ${k}`);
+  for (const [k, b] of Object.entries(RE.BUILDS)) assert.ok(b.hint || RE.DESC[k], `설명 없음 ${k}`);
+  for (const k in RE.DESC) assert.ok(!/["<>]/.test(RE.DESC[k]) && (RE.ITEMS[k] || RE.TOOLS[k] || RE.BUILDS[k]), `쓰이지 않는 설명 ${k}`);
+  console.log('OK: 설명 검사 통과');
+}

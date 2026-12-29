@@ -12,6 +12,8 @@ const Pose = (() => {
     // 전동 장비: 앞으로 겨눠 밀어 넣으며 잘게 떤다
     cut: { two: true, lean: 0.14, front: [[8, -38, 1.7], [12, -35, 1.85], [17, -31, 2.05]], back: [[6, -47, 1.1], [10, -45, 1.3], [16, -42, 1.45]] },
     // 삽: 퍼 올린 흙을 뒤로 젖혔다가 앞 땅에 꽂는다 (각도 π = 아래)
+    // 활: 앞손은 활을 뻗어 들고, 뒷손은 시위를 당겼다 놓는다
+    shoot: { two: true, bow: true, lean: 0.03, front: [[19, -42, 0.06], [20, -42, 0.03], [21, -42, 0]], back: [[17, -48, 0.12], [18, -48, 0.06], [19, -48, 0]] },
     dig: { two: true, lean: 0.19, front: [[-4, -45, 1.5], [9, -41, 2.45], [15, -27, 2.85]], back: [[-6, -48, 1.3], [8, -48, 2.2], [18, -38, 2.6]] },
   };
   const ease = t => t * t * (3 - 2 * t);
@@ -46,8 +48,8 @@ const Pose = (() => {
     const sy = 1 - 0.06 * hit + (s < 0.05 ? 0.02 : 0); // 맞는 순간 눌리고, 치켜들면 늘어난다
     const shoulder = (px, py) => [px + 44 * lean, py * sy];
     const near = solve(shoulder(-9 + (up ? 3 : 6) * s, -44 + (up ? 0 : 2 * s)), [x, y]);
-    const far = t.two ? solve(shoulder(10 + 3 * s, -44 + (up ? 0 : 2 * s)), [x + 7 * Math.sin(angle), y - 7 * Math.cos(angle)]) : null;
-    return { s, angle, near, far, lean, sy, under: up && s > 0.5 }; // under: 몸 뒤에 그린다
+    const far = t.two ? solve(shoulder(10 + 3 * s, -44 + (up ? 0 : 2 * s)), t.bow ? [x - 6 - 14 * (1 - s), y + 1] : [x + 7 * Math.sin(angle), y - 7 * Math.cos(angle)]) : null;
+    return { s, angle, near, far, lean, sy, under: up && (s > 0.5 || !!t.bow) }; // under: 몸 뒤에 그린다
   }
   return { BONE, STEPS, TRACKS, amount, attack, hand, pose };
 })();

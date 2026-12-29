@@ -356,6 +356,7 @@ const View = (() => {
   }
   // 지금 하는 동작(Pose 의 이름), 든 것, 한 바퀴 중 어디(u, 0 = 맞는 순간)
   function working(s, q) {
+    if (q.swing > 0 && q.shooting) return { name: 'shoot', tool: 'bow', u: Pose.attack(1 - q.swing / 0.3) };
     if (q.swing > 0) {
       const held = RE.weapon(s.tools, q.held);
       const tool = held === 'rod' || (held === 'shovel' && s.tools.shovel > 1) ? null : held || null;
@@ -408,7 +409,7 @@ const View = (() => {
     ctx.drawImage(f.far ? set.bare : set.work, -32, -78);
     ctx.restore();
     if (!p.under) draw(f.near);
-    if (!calm && busy.tool && busy.name !== 'cut') trail(busy.name, v.up, busy.u);
+    if (!calm && busy.tool && busy.name !== 'cut' && busy.name !== 'shoot') trail(busy.name, v.up, busy.u);
     ctx.restore();
   }
   // ── 굴착기 ──
@@ -902,8 +903,15 @@ const View = (() => {
       ctx.stroke();
     }
     if (s.fishing) line(s);
-    for (const q of s.shots) { // 감시탑·쇠뇌의 살
+    for (const q of s.shots) { // 감시탑·쇠뇌의 살, 사람이 쏜 화살
       const k = 1 - q.t / 0.15, [ax, ay] = iso(q.x, q.y, q.z), [bx, by] = iso(q.tx, q.ty, 30), w = q.big ? 6 : 4;
+      if (q.arrow) {
+        const at = j => [ax + (bx - ax) * j, ay + (by - ay) * j];
+        path([at(Math.max(0, k - 0.4)), at(k)], 2, '#e8d2a0');
+        ctx.fillStyle = '#d5dbe6';
+        ellipse(...at(k), 2.6, 2.6);
+        continue;
+      }
       for (let i = 0; i < (q.big ? 10 : 6); i++) {
         const j = Math.max(0, k - i * 0.05);
         ctx.fillStyle = i ? (q.big ? '#b9c2d2' : '#d6a768') : '#f6f1df';
