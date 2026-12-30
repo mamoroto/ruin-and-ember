@@ -1839,7 +1839,8 @@ const View = (() => {
       tag(z.name, x, y);
     }
   }
-  function tag(text, x, y) {
+  function tag(label, x, y) {
+    const text = I18n.tr(label); // 그림 위 글은 화면 관찰자가 못 본다
     ctx.font = '800 10px NanumSquare, "Malgun Gothic", sans-serif';
     ctx.textAlign = 'center';
     ctx.lineWidth = 3;
@@ -1973,9 +1974,9 @@ const View = (() => {
         ctx.textAlign = 'center';
         ctx.lineWidth = 3;
         ctx.strokeStyle = HD.OUT;
-        ctx.strokeText(RE.nameOf(m), x, y - 98);
+        ctx.strokeText(I18n.tr(RE.nameOf(m)), x, y - 98);
         ctx.fillStyle = TINT[m.id];
-        ctx.fillText(RE.nameOf(m), x, y - 98);
+        ctx.fillText(I18n.tr(RE.nameOf(m)), x, y - 98);
       }
       if (m.hp < RE.maxHp(s, m)) bar(x - 16, y + 12, 32, m.hp / RE.maxHp(s, m), '#ff6470');
       if (m.action) progress(p, m.action);

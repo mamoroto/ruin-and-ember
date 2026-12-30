@@ -2723,3 +2723,88 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   assert.deepStrictEqual(cut(guest), cut(back), '손님 화면');
   console.log('OK: 돌·나무 검사 통과');
 }
+
+// ── 영문판: 화면에 나갈 수 있는 한글은 모두 영어로 바뀐다 ──
+{
+  const fs = require('node:fs'), I18n = require('./js/i18n.js'), ko = /[가-힣]/;
+  // 소스의 문자열 (주석·정규식은 건너뛴다). ${…} 는 {0}, {1} 로 적는다
+  const literals = src => {
+    const out = [];
+    let i = 0;
+    const template = () => {
+      let s = '', n = 0;
+      for (i++; i < src.length && src[i] !== '`';) {
+        if (src[i] === '\\') { s += src[i + 1] === 'n' ? '\n' : src[i + 1]; i += 2; } else if (src[i] === '$' && src[i + 1] === '{') { i += 2; code(true); s += `{${n++}}`; } else s += src[i++];
+      }
+      i++;
+      out.push(s);
+    };
+    const code = inTemplate => {
+      for (let depth = 0, last = ''; i < src.length;) {
+        const c = src[i], d = src[i + 1];
+        if (c === '/' && d === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+        if (c === '/' && d === '*') { i = src.indexOf('*/', i + 2) + 2; continue; }
+        if (c === '\'' || c === '"') {
+          let s = '';
+          for (i++; i < src.length && src[i] !== c; i++) s += src[i] === '\\' ? (src[++i] === 'n' ? '\n' : src[i]) : src[i];
+          i++; out.push(s); last = 'a'; continue;
+        }
+        if (c === '`') { template(); last = 'a'; continue; }
+        if (c === '/' && (!/[\w$)\]]/.test(last) || /\b(return|typeof|case)\s*$/.test(src.slice(Math.max(0, i - 8), i)))) { // 정규식
+          let set = false, j = i + 1;
+          for (; j < src.length; j++) { if (src[j] === '\\') j++; else if (src[j] === '[') set = true; else if (src[j] === ']') set = false; else if (src[j] === '/' && !set) break; }
+          i = j + 1; last = 'a'; continue;
+        }
+        if (c === '{') depth++;
+        if (c === '}') { if (inTemplate && !depth) { i++; return; } depth--; }
+        if (!/\s/.test(c)) last = c;
+        i++;
+      }
+    };
+    code(false);
+    return out;
+  };
+  // 태그가 섞인 글은 화면에서처럼 글 조각과 속성 값으로 나눈다
+  const segments = s => (/<[a-z/!]/i.test(s) ? [...s.replace(/<!--[\s\S]*?-->/g, '').split(/<[^<>]*>/), ...[...s.matchAll(/(?:title|aria-label|placeholder)="([^"]*)"/g)].map(m => m[1])] : [s]).filter(v => ko.test(v));
+  // 조사가 붙거나 이어 붙여 만드는 말은 게임에서 실제로 나오는 모양으로 본다
+  const SAMPLES = {
+    '이': [], '가': [], '을': [], '를': [], '마셨다': [], '먹었다': [], '총알이': [], '화살이': [], ' 이상': [], ' 옮기기': ['벙커 옮기기'],
+    '한국어': [], // 영문판의 언어 단추는 한글 그대로
+    '{0}{1} 다 닳았다. 제작(C)에서 수리하자': ['돌도끼가 다 닳았다. 제작(C)에서 수리하자', '소총이 다 닳았다. 제작(C)에서 수리하자'],
+    '{0}{1} 다시 일어섰다': ['파수꾼이 다시 일어섰다', '동료가 다시 일어섰다'],
+    '{0}{1} 부른다': ['사냥꾼이 부른다', '동료가 부른다'],
+    '{0}{1} 쓰러졌다! 곁에서 행동(E)으로 살리자': ['의무병이 쓰러졌다! 곁에서 행동(E)으로 살리자'],
+    '{0}{1}가 필요하다 (제작 C)': ['돌도끼가 필요하다 (제작 C)', '철도끼 이상가 필요하다 (제작 C)'],
+    '{0} 없다. 제작(C)의 재료·음식에서 만든다': ['총알이 없다. 제작(C)의 재료·음식에서 만든다', '화살이 없다. 제작(C)의 재료·음식에서 만든다'],
+    '{0}쪽 동굴에 던전 입구가 있다는 흔적을 발견했다': ['왼쪽 위쪽 동굴에 던전 입구가 있다는 흔적을 발견했다', '아래쪽 동굴에 던전 입구가 있다는 흔적을 발견했다'],
+    '폭파 ': ['폭파 12'], '처형 ': ['처형 12'], '독 폭발 ': ['독 폭발 12'], '뒤치기 ': ['뒤치기 12'], '협공 ': ['협공 12'], '치명타 ': ['치명타 12'],
+  };
+  const sources = fs.readdirSync('js').filter(f => !['en.js', 'i18n.js'].includes(f)).flatMap(f => literals(fs.readFileSync(`js/${f}`, 'utf8')));
+  const page = segments(fs.readFileSync('index.html', 'utf8')).map(s => s.trim());
+  const texts = [...page, ...sources.filter(s => ko.test(s)).flatMap(s => (Object.hasOwn(SAMPLES, s) ? SAMPLES[s] : segments(s).map(v => v.replace(/\{\d+\}/g, '7'))))];
+  // 원문마다 제 항목이 있어야 한다. '방 {0}' 같은 틀이 '방 닫기'를 대신 옮겨 버리지 않게
+  const bare = s => { let n = 0; return s.replace(/^[\s·]+|[\s·:]+$/g, '').replace(/\{\d+\}/g, () => `{${n++}}`); };
+  const keys = new Set(Object.keys(require('./js/en.js')).map(bare));
+  const missing = [...page, ...sources.filter(s => ko.test(s) && !Object.hasOwn(SAMPLES, s)).flatMap(segments)].filter(s => !keys.has(bare(s)));
+  assert.deepStrictEqual([...new Set(missing)].slice(0, 60), [], `사전에 없는 글 ${new Set(missing).size}개`);
+  const left = [...new Set(texts.filter(s => ko.test(I18n.tr(s))))];
+  assert.deepStrictEqual(left.slice(0, 40), [], `영어가 없는 글 ${left.length}개`);
+  const same = (from, to) => assert.strictEqual(I18n.tr(from), to);
+  same('목재 2 · 돌 3', 'Wood 2 · Stone 3');
+  same('+2 목재  +1 돌', '+2 Wood  +1 Stone');
+  same('가득 차서 바닥에 남겼다: 목재 2', 'Bag full. Left on the ground: Wood 2');
+  same('돌도끼가 다 닳았다. 제작(C)에서 수리하자', 'Stone Axe wore out. Repair it in Craft (C)');
+  same('협공 12', 'Team hit 12');
+  same('열매 주스를 마셨다 · 목을 축였다', 'You drank Berry Juice · thirst quenched');
+  same('3일째 아침이 밝았다 · 오늘 밤 새 적 박쥐: 담과 울타리를 날아서 넘는다', 'Day 3 dawns · New enemy tonight, Bat: Flies over walls and fences');
+  same('방 닫기', 'Close room');
+  same('체력 +40 · 근접 +20% · 받는 피해 -20% · 곁의 동료가 덜 다친다', 'Health +40 · Melee +20% · Damage taken -20% · Nearby allies take less damage');
+  same('방 ', 'Room ');
+  same('모닥불: ', 'Campfire: ');
+  same('땅 다지기: 재료 안 듦 · 삽으로 고른 흙바닥. 다진 칸에만 바닥을 깐다. 굴착기를 타면 3×3칸', 'Level Ground: Free · Dirt levelled with a shovel. Floors go only on levelled tiles. 3×3 tiles from the excavator');
+  same('발밑에서 덫이 입을 다물었다!', 'A trap snapped shut under your feet!');
+  same('피가 난다', 'Bleeding');
+  same('철 조각 3 획득', 'Got 3 Iron Scrap');
+  same('친구야 반가워', '친구야 반가워'); // 모르는 말(사람이 쓴 글)은 그대로
+  console.log(`OK: 영문판 문구 ${new Set(texts).size}개`);
+}

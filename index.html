@@ -79,7 +79,7 @@
     </div>
 
     <div id="chat">
-      <div id="chatLog" role="log" aria-live="polite" aria-label="채팅"></div>
+      <div id="chatLog" data-raw role="log" aria-live="polite" aria-label="채팅"></div>
       <form id="chatForm" hidden>
         <input id="chatText" type="text" maxlength="80" placeholder="동료에게 할 말" aria-label="채팅 입력" autocomplete="off" enterkeyhint="send">
         <button type="submit" class="secondary">보내기</button>
@@ -119,6 +119,7 @@
           <button id="loadBtn" class="secondary" type="button" hidden>저장 불러오기</button>
         </div>
         <button id="coopBtn" class="secondary" type="button">친구와 함께하기</button>
+        <button id="langBtn" class="secondary" type="button" data-raw></button>
       </div>
       <dl>
         <dt>이동</dt><dd>WASD · 방향키 · 조이스틱 · 클릭</dd>
@@ -343,6 +344,8 @@
     </div>
   </div>
 
+  <script src="js/en.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/art.js"></script>
   <script src="js/pose.js"></script>

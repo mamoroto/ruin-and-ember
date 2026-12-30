@@ -26,7 +26,7 @@ const UI = (() => {
   const url = img => urls.get(img) || urls.set(img, img.toDataURL()).get(img);
   const bg = img => `background-image:url(${url(img)})`;
   const icon = (img, cls = 'ico') => `<span class="${cls}" style="${bg(img)}" aria-hidden="true"></span>`;
-  const put = (el, v) => { const text = String(v); if (el.textContent !== text) el.textContent = text; };
+  const put = (el, v) => { const text = I18n.tr(v); if (el.textContent !== text) el.textContent = text; }; // 옮긴 뒤에 견준다. 아니면 영문판에서 매번 다시 쓴다
   const drawn = new WeakMap(); // 같은 내용이면 다시 그리지 않는다 (버튼 클릭이 씹히지 않게)
   const html = (el, v) => { if (drawn.get(el) !== v) { drawn.set(el, v); el.innerHTML = v; } };
   const mmss = t => { const n = Math.max(0, Math.ceil(t)); return `${(n / 60) | 0}:${String(n % 60).padStart(2, '0')}`; };
@@ -348,7 +348,7 @@ const UI = (() => {
   // ── 채팅 ──
   function chat(s, e) {
     const line = document.createElement('p'), who = document.createElement('b');
-    who.textContent = e.by === s.id ? '나' : e.name || '동료';
+    who.textContent = I18n.tr(e.by === s.id ? '나' : e.name || '동료');
     line.append(who, ` ${e.text}`); // 글은 태그가 아닌 글자로만 넣는다
     if (e.by === s.id) line.className = 'me';
     const log = $('chatLog');
@@ -454,7 +454,7 @@ const UI = (() => {
       if (card) {
         $('popTitle').textContent = card.title;
         const loot = Object.entries(card.loot || {});
-        $('popBody').textContent = loot.length ? card.body.split('\n').filter(l => !l.startsWith('획득:')).join('\n').trim() : card.body; // 얻은 것은 아래 칸으로
+        $('popBody').textContent = loot.length ? I18n.tr(card.body).split('\n').filter(l => !l.startsWith(I18n.tr('획득:'))).join('\n').trim() : card.body; // 얻은 것은 아래 칸으로
         const chest = card.tier && ART.coffers[card.tier], art = (chest && chest.big) || ART[card.art];
         // 상자: 일반·고급은 아래 서랍, 희귀·전설은 카드 뽑기. 상자가 아닌 보상은 금테 창(.reward)
         const look = !chest ? '' : card.tier === 'gold' || card.tier === 'relic' ? 'draw' : 'drawer';

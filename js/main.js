@@ -588,6 +588,8 @@ if (invited) {
   openCoop();
 }
 byId('loadBtn').hidden = !SLOTS.some(i => slotRow(i).used);
+byId('langBtn').textContent = I18n.lang === 'en' ? '한국어' : 'English';
+byId('langBtn').onclick = () => { const u = new URL(location.href); u.searchParams.set('lang', I18n.lang === 'en' ? 'ko' : 'en'); location.replace(u); };
 if (saved) {
   byId('continueBtn').hidden = false;
   byId('startBtn').textContent = '새로 시작';
@@ -645,10 +647,10 @@ function frame(now) {
   const dt = step(now);
   document.body.classList.toggle('coop', playing && !!s.crew.length);
   byId('room').hidden = !Net.code;
-  const room = `방 ${Net.code}`;
+  const room = I18n.tr(`방 ${Net.code}`);
   if (byId('room').textContent !== room) byId('room').textContent = room;
   if (playing && document.body.classList.contains('touch')) {
-    const text = actLabel();
+    const text = I18n.tr(actLabel());
     if (act.textContent !== text) act.textContent = text;
   }
   View.render(s, dt, playing, look >= 3);
