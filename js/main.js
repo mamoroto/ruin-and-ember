@@ -368,19 +368,6 @@ function pick(x, y) {
   return null;
 }
 
-function spot(tg) {
-  const cell = (tx, ty) => ({ x: tx * T + 8, y: ty * T + 8 });
-  switch (tg.kind) {
-    case 'enter': return RE.doorOut(s, tg.where);
-    case 'exit': return RE.doorIn(s);
-    case 'site': return { x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 };
-    case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return cell(tg.tx, tg.ty);
-    case 'tap': case 'hearth': return { x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 };
-    case 'revive': return tg.at;
-    default: return tg.ref.tx === undefined ? tg.ref : cell(tg.ref.tx, tg.ref.ty);
-  }
-}
-
 const canvas = byId('game');
 // ── 확대·축소: 휠, 두 손가락 벌리기, 화면 버튼, + - 0 키 ──
 const fingers = new Map();
@@ -420,7 +407,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   const target = pick(at.x, at.y);
-  const to = target ? spot(target) : at;
+  const to = target ? RE.walkTo(s, target) : at;
   cmd('goal', to.x, to.y, RE.pack(s, target));
 });
 let painted = '', trail = null; // 끌어서 이어 놓을 때 마지막 칸과 마지막 위치

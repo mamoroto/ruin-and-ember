@@ -3072,12 +3072,28 @@ const RE = (() => {
   const vec = m => ({ x: clamp(Number(m && m.x) || 0, -1, 1), y: clamp(Number(m && m.y) || 0, -1, 1) });
   const whole = v => (Number.isInteger(v) ? v : -1);
 
+  // 누른 대상 앞에서 걸어갈 곳
+  function walkTo(s, tg) {
+    const cell = (tx, ty) => ({ x: tx * TILE + 8, y: ty * TILE + 8 });
+    switch (tg.kind) {
+      case 'enter': return doorOut(s, tg.where);
+      case 'exit': return doorIn(s);
+      case 'site': return { x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 };
+      case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return cell(tg.tx, tg.ty);
+      case 'tap': case 'hearth': return { x: fixtureX(s, tg.kind === 'hearth' ? 'hearth' : fixtures(s)[0]), y: 9 };
+      case 'revive': return tg.at;
+      case 'hoard': return hoardAt(s.caves.find(c => c.i === tg.i));
+      default: return tg.ref.tx === undefined ? tg.ref : cell(tg.ref.tx, tg.ref.ty);
+    }
+  }
+
   // 누른 대상을 보낼 수 있는 값으로 바꾸고, 받은 쪽은 자기 세계에서 다시 찾는다
   function pack(s, tg) {
     if (!tg) return null;
     const { kind, where, ref, tx, ty } = tg;
     if (kind === 'node') return { kind, i: s.nodes.indexOf(ref) };
     if (kind === 'mob') return { kind, id: ref.id };
+    if (kind === 'hoard') return { kind, i: tg.i };
     if (kind === 'bed' || kind === 'station' || kind === 'fuel' || kind === 'crop' || kind === 'well' || kind === 'purify' || kind === 'box' || kind === 'tent' || kind === 'sit' || kind === 'pick' || kind === 'water') return s.inside ? { kind, i: s[s.inside].items.indexOf(ref) } : { kind, tx: ref.tx, ty: ref.ty };
     return { kind, where, tx, ty };
   }
@@ -3338,7 +3354,7 @@ const RE = (() => {
     ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, hoardAt, guardsLeft, turned, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
     clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
-    place, placeCheck, removeAt, turnable, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX,
+    place, placeCheck, removeAt, turnable, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX, walkTo,
     comfort, maxHp, LOT, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,
     join, part, command, pack, snapshot, apply, follow, JOBS, MELEE, ARROWS, nameOf, aimed,
   };

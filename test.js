@@ -2019,6 +2019,21 @@ console.log('OK: 놓은 가구 돌리기 검사 통과');
 }
 console.log('OK: 캐기·괴물 효과음 알림 검사 통과');
 
+{ // 굴 보물상자를 마우스로 누르면 그 상자 앞으로 걸어가서 연다 (셋째 굴까지)
+  const s = RE.create(31);
+  step(s, 0.1);
+  const c = s.caves[2], h = RE.hoardAt(c), tg = { kind: 'hoard', i: c.i };
+  Object.assign(s.player, { x: h.x, y: h.y + 14 });
+  step(s, 0.1);
+  s.mobs = [];
+  s.delve[c.i].dead = 31;
+  RE.command(s, 0, 'goal', s.player.x, s.player.y, RE.pack(s, tg));
+  step(s, 1);
+  assert.deepStrictEqual(s.relics, [c.relic], '누른 그 굴의 상자가 열린다');
+  assert.deepStrictEqual(RE.walkTo(s, tg), h, '상자를 누르면 상자 자리로 걷는다');
+}
+console.log('OK: 굴 상자 누르기 검사 통과');
+
 { // 바닥: 삽으로 다진 칸 위에 깐다. 위에는 가구를 놓을 수 있고, 걷기·아늑함·보호·소리 효과가 있다
   const { PAVE } = RE;
   const s = arena(), K = (tx, ty) => ty * MAP + tx;
