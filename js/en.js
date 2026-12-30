@@ -226,7 +226,7 @@ const EN = {
   "{0}층의 상자를 열었다.\n": "You opened the chest on floor {0}.\n",
   "{0}획득: {1}": "{0}Found: {1}",
   "쓰러졌다가 동굴 앞에서 겨우 정신을 차렸다. 깬 층은 다시 내려가지 않아도 된다": "You collapsed and came to outside the cave. Cleared floors stay cleared",
-  "오른쪽": "right", "왼쪽": "left", "아래": "bottom", "위": "top",
+  "오른쪽": "right", "왼쪽": "left", "오른": "right", "왼": "left", "아래": "bottom", "위": "top",
   "오른쪽 아래": "lower right", "오른쪽 위": "upper right", "왼쪽 아래": "lower left", "왼쪽 위": "upper left",
   "던전 바닥은 팔 수 없다": "You can't dig the dungeon floor", "동굴의 돌바닥은 팔 수 없다": "You can't dig the stone cave floor",
   "삽을 들어야 한다": "Hold a shovel", "메울 물이 없다": "No water to fill", "다리를 먼저 빼자": "Remove the bridge first",
@@ -410,7 +410,7 @@ const EN = {
   "검정 점퍼": "Black Windbreaker", "갈색 재킷": "Brown Jacket", "회색 점퍼": "Gray Windbreaker", "자주 재킷": "Plum Jacket", "크림 니트": "Cream Knit", "민트 점퍼": "Mint Windbreaker",
 
   // ── index.html ──
-  "삶은 계란으로 바위치기": "Boiled Egg vs. Rock",
+  "삶은 계란으로 바위치기": "Shell of a Life",
   "게임 화면. 클릭하거나 탭하면 이동하고 행동합니다.": "Game screen. Click or tap to move and act.",
   "체력": "Health", "허기": "Hunger", "수분": "Water", "체온": "Warmth", "배터리": "Battery", "동료 체력": "Ally health",
   "방 코드 보기": "Show room code", "일시정지 (P)": "Pause (P)", "일시정지": "Pause", "축소 (휠·-)": "Zoom out (wheel · -)", "화면 축소": "Zoom out", "확대 (휠·+)": "Zoom in (wheel · +)", "화면 확대": "Zoom in",
@@ -478,11 +478,14 @@ const EN = {
   "함께": "Co-op", "붙어 있으면 몸이 녹고, 여럿이 거들수록 일이 빠르다. 같은 것을 함께 캐면 덤, 번갈아 때리면 협공, 보급은 둘이면 두 배, 셋이면 세 배": "Stay close to keep warm; more hands work faster. Gather together for a bonus, take turns hitting for team damage, and supplies double for two, triple for three",
   "연계": "Combos", "적이 동료를 보는 사이 반대쪽에서 치면 뒤치기. 동료의 불에 탄 적을 철퇴로 치면 폭파, 동료가 기절시킨 적을 칼로 치면 처형, 동료의 독이 든 적에게 불화살을 쏘면 독 폭발": "Backstab an enemy from behind while it watches your ally. Mace a burning enemy to blast it, cut a stunned one to execute, fire-arrow a poisoned one for a poison blast",
   "구조": "Rescue", "쓰러진 동료 곁에서 E를 눌러 45초 안에 살린다. 모두 쓰러지면 끝. Q로 부른다": "Press E beside a downed ally within 45 seconds. If everyone falls it's over. Q calls them",
-  "한 사람이 방을 만들고 코드를 알려 주면, 친구들이 그 코드로 들어옵니다. 넷까지 함께 합니다. 직업이 서로 다르면 훨씬 셉니다.": "One player opens a room and shares the code; friends join with it. Up to four play together. You are much stronger with different jobs.",
+  "한 사람이 방을 만들고 코드를 알려 주면, 친구들이 대기실에 들어옵니다. 모두 준비하면 방장이 시작합니다. 넷까지 함께 하며 직업이 서로 다르면 훨씬 셉니다.": "One player opens a room and shares the code, and friends join the lobby. When everyone is ready, the host starts. Up to four play together, and different jobs make you much stronger.",
   "방 만들기": "Create room", "방 닫기": "Close room", "코드 복사": "Copy code", "방 코드": "Room code", "방 코드 5글자": "5-character room code", "처음 화면으로": "Back to title", "그만두기": "Cancel",
   "중계 서버(PeerJS)를 거쳐 서로 직접 연결합니다. 상대에게 내 IP 주소가 보일 수 있으니 아는 사람하고만 하세요.": "Players connect directly through a relay server (PeerJS). They may be able to see your IP address, so play only with people you know.",
   "재료를 맡긴다. 가지마다 300개": "Stores materials, 300 of each",
   "모두 넣기": "Put all", "모두 꺼내기": "Take all", "해가 지면 떠난다": "Leaves at sunset", "얻은 것": "Loot",
   "버틴 날": "Days survived", "발견 이벤트": "Discoveries", "물리친 적": "Enemies defeated", "낚은 물고기": "Fish caught", "아늑함": "Coziness", "계속 살아가기": "Keep living",
+
+  // ── 대기실 ──
+  "방장": "Host", "친구 {0}": "Friend {0}", "준비 완료": "Ready", "고르는 중": "Choosing", "방장이 시작하기를 기다리는 중입니다": "Waiting for the host to start", "캐릭터와 직업을 고르고 준비를 눌러 주세요": "Pick a character and job, then press Ready", "친구를 기다리는 중입니다. 먼저 시작해도 됩니다": "Waiting for friends. You can also start now", "친구가 준비하면 시작할 수 있습니다": "You can start once your friends are ready", "모두 준비됐습니다": "Everyone is ready", "시작": "Start", "준비 취소": "Not ready", "준비": "Ready up",
 };
 if (typeof module !== 'undefined') module.exports = EN;

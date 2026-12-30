@@ -303,8 +303,9 @@
   <div id="coop" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="coopTitle">
     <div class="card">
       <h2 id="coopTitle">친구와 함께하기</h2>
-      <p>한 사람이 방을 만들고 코드를 알려 주면, 친구들이 그 코드로 들어옵니다. 넷까지 함께 합니다. 직업이 서로 다르면 훨씬 셉니다.</p>
+      <p>한 사람이 방을 만들고 코드를 알려 주면, 친구들이 대기실에 들어옵니다. 모두 준비하면 방장이 시작합니다. 넷까지 함께 하며 직업이 서로 다르면 훨씬 셉니다.</p>
       <output id="coopCode" hidden></output>
+      <p id="lobbyList" hidden></p>
       <div class="starts">
         <div id="coopWho" class="who" role="group" aria-label="캐릭터 고르기">
           <button type="button" class="secondary" data-sex="0" aria-pressed="true"><span class="doll" aria-hidden="true"></span>남자</button>
@@ -316,6 +317,7 @@
           <input id="code" type="text" maxlength="5" placeholder="방 코드" aria-label="방 코드 5글자" autocomplete="off" autocapitalize="characters" spellcheck="false">
           <button id="joinBtn" class="secondary" type="button">들어가기</button>
         </div>
+        <button id="lobbyBtn" class="primary" type="button" hidden></button>
         <button id="copyBtn" class="primary" type="button" hidden>코드 복사</button>
         <button id="stopBtn" class="secondary" type="button" hidden>방 닫기</button>
       </div>

@@ -5,11 +5,13 @@ const Net = (() => {
   const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
   const PREFIX = 'ruin-ember-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
-  const PROTO = 11, SILENT = 12000, GUESTS = 3; // 이만큼 소식이 없으면 끊긴 것으로 본다
+  const PROTO = 12, SILENT = 12000, GUESTS = 3; // 이만큼 소식이 없으면 끊긴 것으로 본다
   let peer = null, conn = null, role = null, code = '', on = {}, drop = () => {};
   const links = new Map(); // 방장: 연결 → { c, id, input, outfit, job, sent, queue, heard }. conn 은 손님이 방장에게 건 것
   let world = null, wait = 0, heard = 0, state = null, last = '', again = 0;
   const still = () => ({ x: 0, y: 0, held: false });
+  let lobby = null; // 시작 전 대기실. 방장: true, 손님: 받은 { players, you }
+  const roster = () => [{ ...on.me(), ready: true }, ...[...links.values()].map(l => ({ outfit: l.outfit, job: l.job, ready: l.ready }))];
 
   const load = () => (window.Peer ? Promise.resolve() : new Promise((ok, no) => {
     const el = document.createElement('script');
@@ -26,7 +28,7 @@ const Net = (() => {
 
   function stop() {
     const p = peer;
-    peer = conn = role = world = state = null;
+    peer = conn = role = world = state = lobby = null;
     code = last = '';
     links.clear();
     if (p) p.destroy();
@@ -38,6 +40,7 @@ const Net = (() => {
     if (!l) return;
     links.delete(c);
     if (l.id) on.left(l.id); // 아직 번호를 못 받은 손님은 게임에 없다
+    else if (lobby) on.lobby();
   }
   function hear(c, m, me) {
     if (peer !== me || !m) return;
@@ -50,12 +53,14 @@ const Net = (() => {
       }
       const no = links.size >= GUESTS ? '방이 가득 찼습니다 (최대 4명)' : m.v !== PROTO ? '게임 버전이 다릅니다. 모두 새로고침해 주세요' : null;
       if (no) return send({ t: 'no', why: no }, c);
-      links.set(c, { c, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), sent: {}, queue: [], heard: performance.now() });
+      links.set(c, { c, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), ready: false, sent: {}, queue: [], heard: performance.now() });
       return on.joined();
     }
     if (!l) return;
     l.heard = performance.now();
-    if (m.t === 'in') l.input = { x: axis(m.x), y: axis(m.y), held: !!m.held };
+    if (lobby && m.t === 'ready') { l.ready = !!m.ready; on.lobby(); }
+    else if (lobby && m.t === 'pick') { Object.assign(l, { outfit: m.outfit, job: String(m.job || '') }); on.lobby(); }
+    else if (m.t === 'in') l.input = { x: axis(m.x), y: axis(m.y), held: !!m.held };
     else if (m.t === 'cmd' && l.id && Array.isArray(m.args) && m.args.length < 6) on.command(l.id, m.name, m.args);
   }
   async function host(handlers) {
@@ -63,6 +68,7 @@ const Net = (() => {
     stop();
     on = handlers;
     role = 'host';
+    lobby = true;
     const room = Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
     const me = peer = new Peer(PREFIX + room);
     me.on('open', () => { if (peer === me) { code = room; on.room(room); } });
@@ -77,10 +83,24 @@ const Net = (() => {
     });
     revive(me);
   }
+  function start() { // 모두 준비했을 때만
+    if (role !== 'host' || !lobby || [...links.values()].some(l => !l.ready)) return false;
+    lobby = null;
+    return true;
+  }
   // 매 프레임: 바뀐 것만 1초에 15번
   function share(s, dt) {
+    if (role === 'guest') return beat(dt);
     if (role !== 'host' || !links.size) return;
     for (const l of [...links.values()]) if (performance.now() - l.heard > SILENT) { l.c.close(); lose(l.c); }
+    if (lobby) { // 대기실: 명단만 돌린다
+      if ((wait -= dt) > 0) return;
+      wait = 0.3;
+      const players = roster();
+      let you = 0;
+      for (const l of links.values()) send({ t: 'lobby', players, you: ++you }, l.c);
+      return;
+    }
     if (world !== s) { // 새 게임: 모두 다시 앉힌다
       for (const l of links.values()) {
         const old = world && world.crew.find(q => q.id === l.id);
@@ -134,8 +154,14 @@ const Net = (() => {
         if (peer !== me || !m) return;
         heard = performance.now();
         if (m.t === 'no') fail(m.why);
-        else if (m.t === 'world') {
+        else if (m.t === 'lobby' && !state && Array.isArray(m.players)) {
           clearTimeout(timer);
+          code = room;
+          lobby = { players: m.players, you: m.you };
+          on.lobby(lobby);
+        } else if (m.t === 'world') {
+          clearTimeout(timer);
+          lobby = null;
           code = room;
           state = RE.create(Number(m.seed) >>> 0, m.map === 1 ? 1 : 2);
           state.me = state.id = [1, 2, 3].includes(m.id) ? m.id : 1; // 내 번호
@@ -151,6 +177,13 @@ const Net = (() => {
     me.on('error', e => { if (!harmless(e)) fail(e.type === 'peer-unavailable' ? '그 코드의 방이 없습니다' : `연결에 문제가 생겼습니다 (${e.type})`); });
     revive(me);
   }
+  function beat(dt) { // 손님: 대기실에서는 조작이 없으니 살아 있다고 알린다
+    if (!lobby || state) return;
+    if (performance.now() - heard > SILENT) return drop('방장과 연결이 끊겼습니다');
+    if ((wait -= dt) > 0) return;
+    wait = 1;
+    send({ t: 'hi' });
+  }
   function steer(move, held, dt) { // 바뀌면 바로, 아니면 1초에 10번
     if (role !== 'guest' || !state) return;
     if (performance.now() - heard > SILENT) return drop('방장과 연결이 끊겼습니다');
@@ -163,7 +196,10 @@ const Net = (() => {
   }
 
   return {
-    host, join, stop, share, steer,
+    host, join, stop, share, steer, start,
+    ready: v => send({ t: 'ready', ready: !!v }),
+    pick: (outfit, job) => send({ t: 'pick', outfit, job }),
+    get lobby() { return !lobby || !peer ? null : role === 'host' ? { players: roster(), you: 0 } : lobby; },
     command: (name, args) => send({ t: 'cmd', name, args }),
     // 방장: 1~3번 손님의 걸음과 누름
     get inputs() { return [1, 2, 3].map(id => [...links.values()].find(l => l.id === id)?.input || still()); },

@@ -2798,6 +2798,8 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   same('열매 주스를 마셨다 · 목을 축였다', 'You drank Berry Juice · thirst quenched');
   same('3일째 아침이 밝았다 · 오늘 밤 새 적 박쥐: 담과 울타리를 날아서 넘는다', 'Day 3 dawns · New enemy tonight, Bat: Flies over walls and fences');
   same('방 닫기', 'Close room');
+  same('삶은 계란으로 바위치기', 'Shell of a Life');
+  same('방장 · 파수꾼 · 남자 · 나\n친구 1 · 사냥꾼 · 여자 · 고르는 중', 'Host · ' + I18n.tr('파수꾼') + ' · Man · Me\nFriend 1 · ' + I18n.tr('사냥꾼') + ' · Woman · Choosing');
   same('체력 +40 · 근접 +20% · 받는 피해 -20% · 곁의 동료가 덜 다친다', 'Health +40 · Melee +20% · Damage taken -20% · Nearby allies take less damage');
   same('방 ', 'Room ');
   same('모닥불: ', 'Campfire: ');
@@ -2808,3 +2810,89 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   same('친구야 반가워', '친구야 반가워'); // 모르는 말(사람이 쓴 글)은 그대로
   console.log(`OK: 영문판 문구 ${new Set(texts).size}개`);
 }
+
+{ // 첫 아침 동굴 안내: 방향 뒤에 '쪽'이 한 번만 붙는다
+  for (const [dx, want] of [[-40, '오른쪽 동굴에'], [40, '왼쪽 동굴에']]) {
+    const s = RE.create(7), cave = RE.mouthAt(s.caves[0]);
+    Object.assign(s.player, { x: cave.x + dx, y: cave.y - dx });
+    s.t = RE.CYCLE - 0.01;
+    RE.update(s, 0.05);
+    const line = s.fx.find(e => e.type === 'toast' && e.text.includes('동굴에'))?.text || '';
+    assert.ok(!/[가-힣]/.test(require('./js/i18n.js').tr(line)), line);
+    assert.ok(line.startsWith(want), `${want} ≠ ${line}`);
+  }
+  console.log('OK: 동굴 방향 안내 검사 통과');
+}
+
+{ // 손님 화면: 집을 짓는 동안 무슨 일을 하는지도 건너간다. 빠지면 손님의 그림 코드가 멈춰 화면이 빈다
+  const host = RE.create(11), id = RE.join(host, 1, 'hunter');
+  for (const [step, base] of [[0, ''], [1, 'wood'], [2, undefined]]) {
+    Object.assign(host.cabin, { stage: 1, step, base: step === 2 ? 'wood' : '' });
+    Object.assign(host.inv, { wood: 40, stone: 40, grass: 40 });
+    Object.assign(host.tools, { hammer: 1, shovel: 1 });
+    host.popups.length = 0;
+    host.action = null;
+    door(host, 'cabin');
+    RE.command(host, 0, 'repair', base || undefined);
+    assert.strictEqual(host.action && host.action.kind, 'work', `${step}단계 일이 시작된다`);
+    const guest = blank(host.seed, host.map);
+    guest.me = guest.id = id;
+    RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(host, id))));
+    const seen = guest.crew.find(q => q.id === 0).action;
+    assert.deepStrictEqual(seen.site, JSON.parse(JSON.stringify({ kind: host.action.site.kind, base: host.action.site.base })), `${step}단계 일이 손님에게 보인다`);
+  }
+  console.log('OK: 손님 화면 집짓기 검사 통과');
+}
+
+// 대기실: 가짜 접속으로 방장과 손님을 잇는다. 시작 전에는 아무도 게임에 안 들어가고, 모두 준비해야 시작한다
+(async () => {
+  const src = require('node:fs').readFileSync('./js/net.js', 'utf8'), peers = new Map();
+  class FakePeer {
+    constructor(id) { this.id = id || 'g' + peers.size; this.h = {}; peers.set(this.id, this); }
+    on(ev, fn) { this.h[ev] = fn; }
+    connect(to) {
+      const end = () => ({ open: true, h: {}, on(ev, fn) { this.h[ev] = fn; }, send(d) { this.other.h.data?.(d); }, close() { if (!this.open) return; this.open = this.other.open = false; this.h.close?.(); this.other.h.close?.(); } });
+      const a = end(), b = end();
+      a.other = b;
+      b.other = a;
+      this.dial = () => { peers.get(to).h.connection(b); a.h.open?.(); };
+      return a;
+    }
+    destroy() {}
+    reconnect() {}
+  }
+  const net = () => new Function('window', 'Peer', 'RE', src + '\nreturn Net;')({ Peer: FakePeer }, FakePeer, RE);
+  const host = net(), world = RE.create(5), seen = { room: '' };
+  await host.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {} });
+  [...peers.values()].pop().h.open();
+  const friend = async (look, job) => {
+    const g = net(), got = { world: null, lobby: null, lost: '' };
+    await g.join(seen.room, look, job, { world: s => { got.world = s; }, lobby: info => { got.lobby = info; }, lost: why => { got.lost = why; } });
+    const peer = [...peers.values()].pop();
+    peer.h.open();
+    peer.dial();
+    return { g, got };
+  };
+  const a = await friend(3, 'hunter');
+  host.share(world, 1);
+  assert.strictEqual(world.crew.length, 0, '대기실에서는 아직 게임에 없다');
+  assert.strictEqual(a.got.world, null);
+  assert.deepStrictEqual(a.got.lobby.players.map(p => [p.job, p.ready]), [['guard', true], ['hunter', false]]);
+  assert.strictEqual(a.got.lobby.you, 1);
+  assert.strictEqual(host.start(), false, '준비 안 한 친구가 있으면 시작하지 않는다');
+  a.g.pick(4, 'medic');
+  a.g.ready(true);
+  assert.deepStrictEqual(host.lobby.players[1], { outfit: 4, job: 'medic', ready: true });
+  assert.strictEqual(host.start(), true);
+  assert.strictEqual(host.lobby, null);
+  host.share(world, 1);
+  assert.deepStrictEqual(world.crew.map(q => [q.job, q.outfit]), [['medic', 4]], '고른 직업과 모습으로 들어온다');
+  assert.ok(a.got.world, '손님 화면이 시작된다');
+  assert.strictEqual(a.g.lobby, null);
+  const late = await friend(1, 'maker');
+  host.share(world, 1);
+  assert.ok(late.got.world, '시작한 뒤에 온 친구는 바로 들어온다');
+  assert.strictEqual(world.crew.length, 2);
+  host.stop();
+  console.log('OK: 대기실 검사 통과');
+})().catch(e => { console.error(e); process.exit(1); });

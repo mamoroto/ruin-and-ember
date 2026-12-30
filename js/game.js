@@ -3157,7 +3157,7 @@ const RE = (() => {
     s.mobs = s.mobs.filter(m => MOBS[m.type].wild);
     if (c.day === 2 && s.caves.length) { // 첫 아침에 동굴의 흔적을 알려 준다
       const home = outside(s), near = closest(s.caves.map(mouthAt), home, Infinity);
-      toast(s, `${compass(home, near)}쪽 동굴에 던전 입구가 있다는 흔적을 발견했다`);
+      toast(s, `${compass(home, near).replace(/쪽$/, '')}쪽 동굴에 던전 입구가 있다는 흔적을 발견했다`);
     }
     s.raid = [];
     s.arrows = [];
@@ -3530,7 +3530,8 @@ const RE = (() => {
   // 계산은 방장이 한다. 손님은 같은 seed 의 세계에 결과만 덮어쓰고, 제 걸음만 미리 그린다.
   const person = (s, q) => ({
     ...pick(q, OWN), goal: null,
-    action: q.action && { kind: q.action.kind, tool: q.action.tool, left: q.action.left, total: q.action.total, tick: q.action.tick, tx: q.action.tx, ty: q.action.ty, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
+    // site: 손님의 그림 코드가 읽는다. 빠지면 그리다 멈춰 손님 화면이 빈다
+    action: q.action && { kind: q.action.kind, tool: q.action.tool, left: q.action.left, total: q.action.total, tick: q.action.tick, tx: q.action.tx, ty: q.action.ty, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1, site: q.action.site && { kind: q.action.site.kind, base: q.action.site.base } },
   });
   const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'tank', 'sod', 'diff', 'delve', 'relics', 'cat', 'trader', 'looted', 'perks', 'razed'];
   // 캐다 만 자원 [번호, 캔 비율]

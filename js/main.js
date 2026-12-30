@@ -49,6 +49,7 @@ function setLook(i) {
   look = i;
   try { localStorage.setItem(LOOK_KEY, i); } catch { /* 저장 없이 진행 */ }
   for (const b of document.querySelectorAll('[data-sex]')) b.setAttribute('aria-pressed', Number(b.dataset.sex) === ((look / 3) | 0));
+  picked();
 }
 
 // 고른 직업. 옷(모습)과 달리 시작할 때 정한다
@@ -59,6 +60,11 @@ function setJob(id) {
   try { localStorage.setItem(JOB_KEY, job); } catch { /* 저장 없이 진행 */ }
   for (const b of document.querySelectorAll('[data-job]')) b.setAttribute('aria-pressed', b.dataset.job === job);
   for (const p of document.querySelectorAll('.jobDesc')) p.textContent = `${RE.JOBS[job].desc} · ${RE.JOBS[job].aura}`;
+  picked();
+}
+function picked() { // 대기실에서 캐릭터·직업을 바꾸면 명단에도 반영한다
+  if (Net.role !== 'guest') drawLobby();
+  else if (Net.lobby) Net.pick(look, job);
 }
 
 // 고른 난이도 (0 쉬움 · 1 보통 · 2 어려움). 새 게임과 이어하기에 적용한다
@@ -181,30 +187,64 @@ const roll = () => cmd('dodge', input());
 const coopStatus = text => { byId('coopStatus').textContent = text; };
 const NO_LIB = '접속 도구를 받지 못했습니다. 인터넷 연결을 확인해 주세요';
 function openCoop() {
-  const hosting = Net.role === 'host', inRoom = hosting || !!s.me; // 손님은 코드만 보고, 방을 닫지는 못한다
-  for (const id of ['coopWho', 'coopJob', 'hostBtn', 'joinRow']) byId(id).hidden = inRoom;
+  const hosting = Net.role === 'host', waiting = !!Net.lobby, inRoom = hosting || !!s.me || waiting; // 손님은 코드만 보고, 방을 닫지는 못한다
+  for (const id of ['hostBtn', 'joinRow']) byId(id).hidden = inRoom;
+  for (const id of ['coopWho', 'coopJob']) byId(id).hidden = inRoom && !waiting; // 대기실에서는 아직 고를 수 있다
   for (const id of ['coopCode', 'copyBtn']) byId(id).hidden = !inRoom;
+  for (const id of ['lobbyList', 'lobbyBtn']) byId(id).hidden = !waiting;
+  byId('copyBtn').className = waiting ? 'secondary' : 'primary';
   byId('stopBtn').hidden = !hosting;
+  byId('coopClose').hidden = hosting && waiting; // 대기실의 방장은 '방 닫기'로 나간다
   byId('coopCode').textContent = Net.code;
   coopStatus(inRoom ? (s.crew.length ? `${s.crew.length + 1}명이 함께 하는 중입니다 (최대 4명)` : '친구를 기다리는 중입니다') : '');
   release();
   byId('coop').hidden = false;
+  drawn = '';
+  drawLobby();
+}
+// 대기실 명단과 단추. 내용이 같으면 다시 쓰지 않는다 (복사 안내가 지워지지 않게)
+let drawn = '';
+function drawLobby() {
+  const room = Net.lobby;
+  if (!room) return;
+  const hosting = Net.role === 'host', mine = room.players[room.you] || {};
+  const lines = room.players.map((p, i) => [i ? `친구 ${i}` : '방장', RE.JOBS[p.job]?.name, p.outfit < 3 ? '남자' : '여자', i ? (p.ready ? '준비 완료' : '고르는 중') : '', i === room.you ? '나' : ''].filter(Boolean).join(' · '));
+  const pending = room.players.filter(p => !p.ready).length;
+  const status = !hosting ? (mine.ready ? '방장이 시작하기를 기다리는 중입니다' : '캐릭터와 직업을 고르고 준비를 눌러 주세요')
+    : room.players.length < 2 ? '친구를 기다리는 중입니다. 먼저 시작해도 됩니다' : pending ? '친구가 준비하면 시작할 수 있습니다' : '모두 준비됐습니다';
+  const key = [...lines, status].join('|');
+  if (key === drawn) return;
+  drawn = key;
+  byId('lobbyList').textContent = lines.join('\n');
+  byId('lobbyBtn').textContent = hosting ? '시작' : mine.ready ? '준비 취소' : '준비';
+  byId('lobbyBtn').disabled = hosting && pending > 0;
+  coopStatus(status);
+}
+function startRoom() { // 대기실의 '시작'
+  if (!Net.start()) return;
+  if (!playing) resume();
+  Object.assign(s, { job, outfit: look }); // 저장을 이어 해도 대기실에서 고른 대로
+  s.hp = Math.min(s.hp, RE.maxHp(s));
+  byId('coop').hidden = true;
+}
+function readyOrStart() {
+  if (Net.role !== 'guest') return startRoom();
+  const room = Net.lobby;
+  if (room) Net.ready(!room.players[room.you]?.ready);
 }
 async function hostRoom() {
   SFX.unlock();
   coopStatus('방을 만드는 중…');
   try {
     await Net.host({
-      room: code => {
-        if (!playing) resume();
-        else if (!s.me) s.job = job;
-        openCoop();
-        note(`방 코드 ${code} · 친구에게 알려 주세요`);
-      },
+      me: () => ({ outfit: look, job }),
+      room: openCoop, // 게임은 대기실에서 '시작'을 누를 때 시작한다
+      lobby: drawLobby,
       joined: () => {
+        SFX.play('ping');
+        if (Net.lobby) return drawLobby();
         byId('coop').hidden = true;
         note('친구가 들어왔다');
-        SFX.play('ping');
       },
       left: id => {
         const gone = s.crew.find(q => q.id === id);
@@ -212,7 +252,7 @@ async function hostRoom() {
         note(`${gone ? RE.nameOf(gone) : ''} 동료의 연결이 끊겼습니다. 같은 코드로 다시 들어올 수 있어요`.trim());
       },
       command: (id, name, args) => RE.command(s, id, name, ...args),
-      lost: why => { RE.part(s); note(why); coopStatus(why); },
+      lost: why => { RE.part(s); note(why); if (!byId('coop').hidden) openCoop(); coopStatus(why); },
     });
   } catch { coopStatus(NO_LIB); }
 }
@@ -224,9 +264,10 @@ async function joinRoom() {
   coopStatus('접속 중…');
   try {
     await Net.join(room, look, job, {
+      lobby: () => { if (byId('coop').hidden || byId('lobbyList').hidden) openCoop(); else drawLobby(); },
       world: state => { show(state); note('함께하는 방에 들어왔다'); },
       lost: (why, wasPlaying) => {
-        if (!wasPlaying) return coopStatus(why);
+        if (!wasPlaying) { openCoop(); return coopStatus(why); }
         playing = false;
         release();
         byId('lostText').textContent = why;
@@ -252,7 +293,7 @@ function copyInvite() {
 addEventListener('keydown', e => {
   if (e.target === byId('chatText')) { if (e.code === 'Escape') UI.chatOpen(false); return; } // 글자를 치는 중
   if (!playing && UI.panel && e.code === 'Escape') { if (UI.asking) byId('askNo').click(); else UI.close(); return; }
-  if (!byId('coop').hidden) { if (e.code === 'Escape') byId('coop').hidden = true; return; }
+  if (!byId('coop').hidden) { if (e.code === 'Escape' && !Net.lobby) byId('coop').hidden = true; return; }
   const zoomKey = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code];
   if (zoomKey !== undefined && playing && !e.ctrlKey && !e.metaKey && !e.altKey) { View.zoom(zoomKey); e.preventDefault(); return; }
   if (!playing || s.over || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -520,6 +561,7 @@ onTap('popOk', () => { byId('popOk').disabled = true; cmd('ok'); release(); save
 onTap('coopBtn', openCoop);
 onTap('room', openCoop);
 onTap('hostBtn', hostRoom);
+onTap('lobbyBtn', readyOrStart);
 onTap('joinBtn', joinRoom);
 onTap('copyBtn', copyInvite);
 onTap('stopBtn', () => { Net.stop(); RE.part(s); byId('coop').hidden = true; note('방을 닫았다'); });
@@ -620,7 +662,7 @@ function step(now) {
     const move = input();
     Net.steer(move, held && !UI.panel, dt);
     RE.follow(s, dt, move);
-  } else if (playing && !guest() && (Net.linked || (!UI.panel && !UI.asking && byId('coop').hidden))) { // 함께할 때는 창을 열어도 시간은 간다
+  } else if (playing && !guest() && !Net.lobby && (Net.linked || (!UI.panel && !UI.asking && byId('coop').hidden))) { // 함께할 때는 창을 열어도 시간은 간다 (대기실은 멈춤)
     if (held && !UI.panel) cmd('hold');
     const others = Net.inputs;
     others.forEach((m, i) => { if (m.held) RE.command(s, i + 1, 'hold'); });
