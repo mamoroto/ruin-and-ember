@@ -11,3 +11,4 @@ bat, spider, bomber, ghoul, archer, golem, boss, 자전거(bike0·1), 오토바�
 굴착기 팔과 바가지는 그림이 아니라 js/view.js 가 그립니다.
 chests(보물 상자 4등급: 닫힘·열림·보상 창)도 같은 방식입니다(2026-12-30).
 items(아이템 34종 + 보상 창의 보물 상자·쪽지, 96px 칸 6×6)는 Gemini 앱(Nano Banana 3)으로 코드 아이콘 시트를 견본 삼아 생성했습니다. 분홍 배경을 지우고 줄였습니다.
+house1~4, snowhouse1~4(집 4단계와 눈 덮인 모습), campchair·chair 와 뒷모습(campchairback·chairback)은 Gemini 앱으로 생성해 분홍 배경을 지우고 줄였습니다(2026-12-31).

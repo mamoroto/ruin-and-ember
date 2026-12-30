@@ -503,14 +503,8 @@ const View = (() => {
             const top = Math.round(img.height * it.split);
             ctx.drawImage(img, 0, 0, img.width, top, x + it.sway, y, img.width, top);
             ctx.drawImage(img, 0, top, img.width, img.height - top, x, y + top, img.width, img.height - top);
-          } else if (it.cut) { // 물에 잠긴 다리
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(x, y, img.width, img.height - it.cut);
-            ctx.clip();
-            sprite(img, x, y, it.flip);
-            ctx.restore();
-          } else sprite(img, x, y, it.flip);
+          } else if (it.water !== undefined) dipped(it.water, () => sprite(img, x, y, it.flip));
+          else sprite(img, x, y, it.flip);
         }
         ctx.globalAlpha = 1;
       },
@@ -520,8 +514,22 @@ const View = (() => {
   // ── 주인공 ──
   const wades = (s, p) => {
     const k = tileOf(p.x, p.y);
-    return s.water[k] === RE.FORD && !s.grid.has(k);
+    // 물가는 둥글게 그려진다. 칸이 여울이어도 눈밭·풀밭으로 보이는 구석에서는 잠기지 않는다
+    return s.water[k] === RE.FORD && !s.grid.has(k) && ART.terrain(s).wet(p.x, p.y) > 0.5;
   };
+  // 물에 잠긴 몸: 잘라 내지 않고 line 아래를 비치게 그린다 (자르면 숙였을 때 머리만 남는다)
+  function dipped(line, draw) {
+    const alpha = ctx.globalAlpha;
+    for (const [top, k] of [[line - 1000, 1], [line, 0.4]]) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-1e5, top, 2e5, 1000);
+      ctx.clip();
+      ctx.globalAlpha = alpha * k;
+      draw();
+      ctx.restore();
+    }
+  }
   // 화면에서 보는 쪽: 일할 때는 대상 쪽, 걸을 때는 가는 쪽, 그 밖에는 바라보는 방향이 바뀐 쪽
   // 떠 있는 것: 군주는 둥실, 박쥐는 파닥
   const floating = m => (m.type === 'boss' ? Math.round(Math.sin(time * 2.5) * 4) - 4 : m.type === 'bat' ? Math.round(Math.sin(time * 7 + m.id) * 4) : 0);
@@ -557,7 +565,7 @@ const View = (() => {
     const u = ((a.tick || 0) % 0.35) / 0.35;
     if (a.kind === 'water') return { name: 'reach', tool: null, u }; // 꽃은 맨손으로 물을 준다
     if (a.kind === 'till') return { name: 'chop', tool: 'hoe', u };
-    if (a.kind === 'work' && a.site.kind === 'raise' && !a.site.base) return { name: 'dig', tool: 'shovel', u }; // 터 다지기
+    if (a.kind === 'work' && a.site?.kind === 'raise' && !a.site.base) return { name: 'dig', tool: 'shovel', u }; // 터 다지기
     if (a.kind === 'dig' || a.kind === 'fill') return RE.digger(s) ? { name: 'reach', tool: null, u, digger: true } : { name: 'dig', tool: 'shovel', u };
     if (RE.POWERED[a.tool]) return { name: 'cut', tool: a.tool, u: (time * 9) % 1 };
     if (a.kind === 'raze') return { name: 'chop', tool: 'axe', u }; // 건물 해체
@@ -582,17 +590,12 @@ const View = (() => {
     ctx.fill();
   }
   // 휘두르는 사람: 먼 팔 → 기울어진 몸 → 가까운 팔과 도구 (등지고 내리칠 때는 몸 뒤)
-  function striking(s, q, busy, v, x, y, wading) {
+  function striking(s, q, busy, v, x, y) {
     const set = ART.doll(q.outfit, q.wear, s.tools.bag)[v.up ? 'back' : 'front'];
     const tier = busy.tool && busy.tool !== 'hammer' ? s.tools[busy.tool] || 1 : 0;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(v.left ? -1 : 1, 1);
-    if (wading) {
-      ctx.beginPath();
-      ctx.rect(-80, -130, 160, 118);
-      ctx.clip();
-    }
     if (set.act) { // 새 그림: 동작 장면과 손에 쥔 도구
       const f = set.act(busy), icon = busy.tool && ART[busy.tool + (tier || 1)];
       const hold = () => {
@@ -955,7 +958,7 @@ const View = (() => {
     const pose = q.action?.kind === 'sit' ? side.sit : tying && !p.walk && !wading && side.wrap; // 의자에 앉거나, 서 있으면 쭈그려 앉아 감는다
     if (!busy && !pose && m.wet > 0) img = soaked(img);
     if (!wading) sc.shadow(x, y, 20, 8);
-    const at = y + (wading ? 12 : 0);
+    const at = y + (wading ? 10 : 0);
     const lamp = RE.lightOf(s, q), lit = lamp && lamp !== 'lamp';
     let grip = v.up ? [-12, -31] : [-11, -28];
     // 뒤에서 볼 때 도구를 들었으면 불은 가방 너머 손에 있다: 팔을 새로 그리지 않는다
@@ -965,9 +968,10 @@ const View = (() => {
       ghosts.push({ img, x, y: at, flip: v.left, life: 0.16 });
     }
     if (lit) sc.custom(y - 0.5, () => holding(v, x, at, lamp, grip, busy || pose)); // 든 불은 도구 반대쪽 손에
-    if (busy) return sc.custom(y, () => striking(s, q, busy, v, x, at, wading));
+    const swung = () => striking(s, q, busy, v, x, at);
+    if (busy) return sc.custom(y, wading ? () => dipped(y, swung) : swung);
     if (pose) sc.add(pose.img, x, at, pose.ax, pose.ay, { flip: v.left, base: y });
-    else sc.add(img, x, at, img.width / 2, 78, { flip: v.left, base: y, cut: wading ? 18 : 0 });
+    else sc.add(img, x, at, img.width / 2, 78, { flip: v.left, base: y, water: wading ? y : undefined });
     if (tying) sc.custom(y + 1, () => wrapping(x, at - (pose ? 0 : 14), m.wrap, v.left ? -1 : 1, ART.sheetOf?.(q.outfit) === 3));
   }
 
@@ -1012,17 +1016,21 @@ const View = (() => {
     }
   }
 
+  // 돌린 모습: 홀수 방향은 좌우로 뒤집는다. 울타리·돌담·문은 이웃을 보고 이어지므로 뒤집지 않는다
+  const flipped = it => !!(it.rot & 1) && !LINKS.has(it.type);
+  // 뒷모습이 따로 있는 것(의자)은 1·2 방향에서 뒷모습: 왼아래 → 왼위 → 오른위 → 오른아래
+  const artOf = it => ((it.rot === 1 || it.rot === 2) && ART.backs?.[it.type]) || ART.placed(it.type);
   function building(s, sc, b) {
-    const q = itemPos(b), [x, y] = iso(q.x, q.y), place = ART.placed(b.type, b.rot);
+    const q = itemPos(b), [x, y] = iso(q.x, q.y), place = artOf(b), flip = flipped(b);
     if (!place) return;
     const flicker = ((time * 9 + b.tx) | 0);
-    const add = (img, opt) => sc.add(img, x, y, place.ax, place.ay, opt);
+    const add = (img, opt) => sc.add(img, x, y, place.ax, place.ay, { flip, ...opt });
     const shadow = (rx, ry) => sc.shadow(x, y, rx, ry);
     switch (b.type) {
       case 'fence': return add(ART.rails[maskOf(s, b, LINKS)]);
       case 'wall': return add(ART.wall[maskOf(s, b, LINKS)]);
       case 'gate': {
-        const mask = maskOf(s, b, LINKS), vertical = mask & 5 && !(mask & 10) ? 1 : 0;
+        const mask = maskOf(s, b, LINKS), vertical = mask ? (mask & 5 && !(mask & 10) ? 1 : 0) : b.rot & 1; // 홀로 선 문은 돌린 쪽
         const open = people(s).some(p => !p.inside && Math.hypot(p.player.x - q.x, p.player.y - q.y) < 22) ? 1 : 0;
         return add(ART.gate[vertical][open]);
       }
@@ -1043,7 +1051,7 @@ const View = (() => {
       case 'solar': shadow(34, 15); return add(ART.solar.img);
       case 'generator':
         shadow(30, 13);
-        if (b.fuel > 0 && !calm && Math.random() < 0.12) spark(x + 16, y - 38, 'rgba(120,116,112,.7)', 8, -26, 0.9, -10, 4);
+        if (b.fuel > 0 && !calm && Math.random() < 0.12) spark(x + (flip ? -16 : 16), y - 38, 'rgba(120,116,112,.7)', 8, -26, 0.9, -10, 4);
         return add(ART.generator[b.fuel > 0 ? flicker % 2 : 0].img);
       case 'robot': shadow(30, 13); add(ART.robotDock.img); return drone(s, sc, b);
       case 'tent': shadow(40, 18); return add(place.img);
@@ -1327,7 +1335,7 @@ const View = (() => {
         sc.shadow(hx + 14, hy + 8, 92, 42);
         sc.add((snowy ? ART.cabinSnow : ART.cabin)[r.stage], hx, hy, 116, 164, { alpha: hidden ? 0.55 : 1, base: front });
       }
-      if (r.stage === 4 && !calm && Math.random() < dt * 2.5) spark(hx + 46 + Math.random() * 6, hy - 112, Math.random() < 0.5 ? '#c9c4cc' : '#a7a1ad', 8 + Math.random() * 8, -18 - Math.random() * 10, 2.2, -4, 4);
+      if (r.stage === 4 && !calm && Math.random() < dt * 2.5) spark(hx + 47 + Math.random() * 6, hy - 152, Math.random() < 0.5 ? '#c9c4cc' : '#a7a1ad', 8 + Math.random() * 8, -18 - Math.random() * 10, 2.2, -4, 4);
       if (r.stage === 4) { const [x, y] = iso(r.x - 6, r.y + r.h + 10); sc.add(ART.garden, x, y, 36, 32); }
       if (r.stage >= 3) { const [x, y] = iso(r.x + r.w + 10, r.y + 16); sc.add(ART.cellar[snowy].img, x, y, ART.cellar[snowy].ax, ART.cellar[snowy].ay); }
     }
@@ -1592,12 +1600,12 @@ const View = (() => {
       });
     }
     for (const i of home.items) {
-      const q = itemPos(i), [x, y] = iso(q.x, q.y), o = ART.placed(i.type, i.rot);
-      if (i.type === 'rug') { ctx.drawImage(o.img, x - o.ax, y - o.ay); continue; }
+      const q = itemPos(i), [x, y] = iso(q.x, q.y), o = artOf(i);
+      if (i.type === 'rug') { const r = ART.placed(i.type, i.rot); ctx.drawImage(r.img, x - r.ax, y - r.ay); continue; }
       const swim = i.type === 'tank' && ART.tank[((time * 1.2) | 0) % 2];
-      const img = i.type === 'mushbed' && i.stock ? ART.mushroomsUp : i.type === 'furnace' && !i.rot ? ART.furnace[flicker % 2] : swim ? (i.rot ? swim.turn(i.rot) : swim).img : o.img;
+      const img = i.type === 'mushbed' && i.stock ? ART.mushroomsUp : i.type === 'furnace' ? ART.furnace[flicker % 2] : swim ? swim.img : o.img;
       sc.shadow(x, y, 22, 10);
-      sc.add(img, x, y, o.ax, o.ay);
+      sc.add(img, x, y, o.ax, o.ay, { flip: flipped(i) });
     }
     for (const q of people(s)) if (q.inside === s.inside) hero(s, q, sc, false);
     sc.draw();
@@ -1859,10 +1867,12 @@ const View = (() => {
     const bad = !spin && (UI.mode.remove || RE.placeCheck(s, UI.mode.type, tx, ty));
     if (spin) tag('누르면 돌리기', x, y - 48);
     else if (!UI.mode.remove) {
-      const o = ART.placed(UI.mode.type, UI.mode.rot);
+      const it = { type: UI.mode.type, rot: LINKS.has(UI.mode.type) || RE.BUILDS[UI.mode.type].home ? 0 : UI.mode.rot }, o = artOf(it);
+      ctx.save();
       ctx.globalAlpha = 0.65;
+      if (flipped(it)) { ctx.translate(2 * x, 0); ctx.scale(-1, 1); }
       ctx.drawImage(o.img, x - o.ax, y - o.ay);
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
     ctx.strokeStyle = bad ? '#ff6470' : spin ? '#8fd3ff' : '#e9ff9d';
     ctx.lineWidth = 3;

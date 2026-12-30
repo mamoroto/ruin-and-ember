@@ -8,7 +8,7 @@ const blank = RE.create;
 RE.create = (...args) => { const s = blank(...args); for (const where of ['cabin', 'bunker']) Object.assign(s[where], s.lot[where]); return s; };
 
 const step = (s, sec) => { for (let i = 0; i < sec * 20 && !s.over; i++) { s.popups.length = 0; RE.update(s, 0.05); } };
-const rich = s => { for (const k in s.inv) s.inv[k] = 99; s.tools.bag = 3; }; // 99개를 담으려면 큰 배낭
+const rich = s => { for (const q of [s, ...(s.crew || [])]) for (const k in q.inv) q.inv[k] = 99; s.tools.bag = 3; }; // 99개를 담으려면 큰 배낭
 const at = (s, tx, ty) => { s.player.x = tx * TILE + 8; s.player.y = ty * TILE + 8; };
 const tools = (s, n = 1) => Object.assign(s.tools, { axe: n, pick: n, sword: n, hammer: 1, rod: 1 });
 // 주변 5×5 를 평지로 만든다
@@ -469,7 +469,7 @@ const pair = (seed = 3) => {
 };
 const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.over; i++) { s.popups.length = 0; RE.update(s, 0.05, move, mateMove); } };
 
-{ // 따로 움직이고, 재료와 도구는 함께 쓴다
+{ // 따로 움직이고, 도구는 함께 쓴다
   const s = pair();
   const x = s.player.x, mx = s.crew[0].player.x;
   run(s, 0.5, { x: 0, y: 0 }, { x: 1, y: 0 });
@@ -556,11 +556,12 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
     run(s, 0.5);
     assert.strictEqual(s.action, null);
     assert.strictEqual(s.crew[0].action, null);
-    return [sec, s.inv.wood];
+    return [sec, s.inv.wood + s.crew[0].inv.wood, s.crew[0].inv.wood];
   };
-  const [slow, few] = chop(false), [fast, many] = chop(true);
+  const [slow, few, none] = chop(false), [fast, many, share] = chop(true);
   assert.ok(fast < slow * 0.6, `${fast} / ${slow}`);
   assert.strictEqual(many, few + 1);
+  assert.ok(!none && share >= (few >> 1) && share < many, `거든 사람도 제 몫을 받는다: ${share}/${many}`);
 }
 
 { // 협공, 그리고 적은 가까운 사람을 노린다
@@ -616,7 +617,7 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
   assert.strictEqual(guest.builds.length, s.builds.length);
   assert.strictEqual(guest.mobs.length, s.mobs.length);
   assert.strictEqual(guest.explored.join(''), s.explored.join(''));
-  assert.ok(guest.nodes[0].gone && guest.inv.wood === s.inv.wood);
+  assert.ok(guest.nodes[0].gone && guest.inv.wood === s.crew[0].inv.wood);
   const x = guest.player.x;
   RE.follow(guest, 0.05, { x: 1, y: 0 });
   assert.ok(guest.player.x > x, '내 걸음은 바로 보인다');
@@ -873,28 +874,28 @@ const live = (s, sec) => { for (let i = 0; i < sec * 20; i++) { s.raid = []; s.m
 // 가방: 재료마다 한도. 가득 차면 캐지 않고 남겨 두고, 이미 가진 것은 줄이지 않는다
 {
   const s = RE.create(3);
-  assert.strictEqual(RE.cap(s), 15);
+  assert.strictEqual(RE.cap(s), 30);
   tools(s, 1);
   const [a, b] = s.nodes.filter(n => n.type === 'tree' && !n.gone);
-  s.inv.wood = 14;
+  s.inv.wood = 29;
   Object.assign(s.player, { x: a.x, y: a.y + 14 });
   RE.interact(s, { kind: 'node', ref: a });
   step(s, 4);
-  assert.strictEqual(s.inv.wood, 15, '한도까지만 담는다');
+  assert.strictEqual(s.inv.wood, 30, '한도까지만 담는다');
   Object.assign(s.player, { x: b.x, y: b.y + 14 });
   RE.interact(s, { kind: 'node', ref: b });
   assert.strictEqual(s.action, null, '가득 차면 캐지 않는다');
   assert.ok(!b.gone);
   Object.assign(s.inv, { grass: 9, rope: 2 });
   assert.ok(RE.craft(s, 'bag1'), '작업대 없이 천 가방');
-  assert.strictEqual(RE.cap(s), 40);
+  assert.strictEqual(RE.cap(s), 60);
   RE.interact(s, { kind: 'node', ref: b });
   assert.ok(s.action, '가방을 메면 다시 캔다');
   s.inv.stone = 99;
   s.tools.bag = 0;
   assert.ok(!RE.craft(s, 'axe1') && s.inv.stone === 99, '넘친 재료는 그대로');
   s.tools.bag = 0;
-  Object.assign(s.inv, { grass: 4, bandage: 15 });
+  Object.assign(s.inv, { grass: 4, bandage: 30 });
   assert.strictEqual(RE.craft(s, 'bandage'), false, '가득 찬 물건은 못 만든다');
   s.inv.bandage = 0;
   assert.ok(RE.craft(s, 'bandage'));
@@ -1498,6 +1499,13 @@ const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
     SFX.play(name);
     assert.ok(started > before, `${name} 소리 없음`);
   }
+  SFX.setSound(false); // 설정 창: 효과음만 끈다
+  const before = started;
+  SFX.play('click');
+  assert.ok(started === before && !SFX.soundOn, '효과음을 끄면 소리가 안 난다');
+  SFX.setSound(true);
+  SFX.play('click');
+  assert.ok(started > before);
   console.log('OK: 효과음 검사 통과');
 
   // 배경음악: 분위기마다 정해진 CC0 곡을 조용히 틀고, 바뀌면 겹쳐 넘어가며, 끄면 멈춘다
@@ -1649,14 +1657,15 @@ const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
   assert.strictEqual(RE.command(s, 0, 'stash', 65, 64, 'stone', 1), false, '가지마다 40개까지');
   s.tools.bag = 0;
   s.inv.stone = 0;
-  assert.ok(RE.command(s, 0, 'stash', 65, 64, 'all', -1) && s.inv.stone === 15 && chest.store.stone === 25, '가방 한도만큼만 꺼낸다');
+  assert.ok(RE.command(s, 0, 'stash', 65, 64, 'all', -1) && s.inv.stone === 30 && chest.store.stone === 10, '가방 한도만큼만 꺼낸다');
   assert.strictEqual(RE.command(s, 0, 'stash', 65, 64, '__proto__', 1), false);
   const guest = RE.join(s, 3, 'maker');
   s.inv.stone = 0;
-  assert.ok(RE.command(s, guest, 'stash', 65, 64, 'stone', -1) && s.inv.stone === 15, '함께 쓰는 상자');
-  s.inv.stone = 15;
+  s.crew[0].inv.stone = 25; // 다섯 개만 더 들어간다
+  assert.ok(RE.command(s, guest, 'stash', 65, 64, 'stone', -1) && s.crew[0].inv.stone === 30 && chest.store.stone === 5 && s.inv.stone === 0, '상자는 함께, 꺼낸 것은 제 가방');
+  s.inv.stone = 30;
   assert.ok(RE.command(s, 0, 'remove', 65, 64));
-  assert.ok(s.drops.some(d => d.items.stone === 10), '남은 것은 바닥에');
+  assert.ok(s.drops.some(d => d.items.stone === 5), '남은 것은 바닥에');
 
   // 요리와 캠핑: 골라 먹고, 코펠·텐트·의자·타프가 제 몫을 한다
   s = fresh();
@@ -1854,7 +1863,7 @@ console.log('OK: 불 검사 통과');
   const s = RE.create(33);
   RE.cheat(s, 'stock');
   RE.cheat(s, 'gear');
-  assert.deepStrictEqual([s.inv.wood, s.tools.axe, s.power, RE.isKnown(s, 'streetlamp')], [150, 3, 200, true]);
+  assert.deepStrictEqual([s.inv.wood, s.tools.axe, s.power, RE.isKnown(s, 'streetlamp')], [180, 3, 200, true]);
   RE.cheat(s, 'time');
   step(s, 1);
   assert.ok(RE.clock(s.t).night && s.raid.length + s.mobs.length > 0);
@@ -2844,11 +2853,125 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   console.log('OK: 손님 화면 집짓기 검사 통과');
 }
 
+{ // 함께 할 때 가방은 각자, 보관 상자만 같이 쓴다
+  const s = pair(3), mate = s.crew[0];
+  assert.ok(mate.inv && Object.values(mate.inv).every(n => n === 0), '새 동료는 빈 가방으로 시작한다');
+  mate.player.x = s.player.x + 48;
+  s.drops.push({ x: mate.player.x, y: mate.player.y, items: { wood: 3 } });
+  run(s, 0.2);
+  assert.deepStrictEqual([s.inv.wood, mate.inv.wood], [0, 3], '주운 사람 것이 된다');
+  s.tools.hammer = 1;
+  Object.assign(s.inv, { wood: 11, iron: 1 });
+  assert.ok(RE.command(s, 0, 'place', 'chest', 65, 64), '상자를 놓는다');
+  assert.ok(RE.command(s, 0, 'stash', 65, 64, 'wood', 1));
+  Object.assign(mate.player, { x: s.player.x, y: s.player.y + 6 });
+  assert.ok(RE.command(s, 1, 'stash', 65, 64, 'wood', -1));
+  assert.deepStrictEqual([s.inv.wood, mate.inv.wood], [0, 8], '한 사람이 넣은 것을 다른 사람이 꺼낸다');
+  const sent = JSON.parse(JSON.stringify(RE.snapshot(s, 1))), guest = RE.create(s.seed);
+  assert.ok(!('inv' in sent) && sent.crew.every(q => !('inv' in q)), '남의 가방은 보내지 않는다');
+  RE.apply(guest, sent);
+  assert.strictEqual(guest.inv.wood, 8, '손님 화면에는 제 가방이 보인다');
+  // 불에 타 죽은 것은 불을 붙인 사람 몫
+  s.mobs = [{ id: 901, type: 'deer', x: s.player.x + 200, y: s.player.y, hp: 1, max: 20, cd: 9, stun: 9, kx: 0, ky: 0, walk: 0, flip: false, side: 1, burn: { by: 1, t: 3 } }];
+  run(s, 1);
+  assert.deepStrictEqual([s.mobs.some(m => m.id === 901), s.inv.hide, mate.inv.hide > 0], [false, 0, true], '잡은 사람 몫');
+  // 나갔다 다시 들어와도, 방장이 저장했다 열어도 제 가방
+  const key = 'abcdef123456';
+  RE.part(s, 1);
+  RE.join(s, 4, '', key);
+  s.crew[0].inv.stone = 7;
+  RE.part(s, 1);
+  RE.join(s, 4, '', key);
+  assert.strictEqual(s.crew[0].inv.stone, 7);
+  const copy = RE.load(RE.save(s));
+  RE.join(copy, 4, '', key);
+  assert.deepStrictEqual([copy.crew[0].inv.stone, copy.inv.stone], [7, s.inv.stone]);
+  RE.part(copy);
+  RE.join(copy, 4, '', '__proto__');
+  assert.ok(copy.crew[0].inv.stone === 0 && ({}).stone === undefined, '이상한 이름표는 버린다');
+}
+
+{ // 손님 화면의 움직임은 고르다: 1초에 15번 받아도 뚝뚝 끊겨 보이지 않는다
+  const s = pair(9), guest = RE.create(s.seed);
+  const send = () => RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s, 1))));
+  send();
+  const steps = [];
+  for (let frame = 0; frame < 120; frame++) { // 화면은 60번, 소식은 4장에 한 번
+    if (frame % 4 === 0) { s.player.x += 64 / 15; send(); }
+    const x = guest.crew[0].player.x;
+    RE.follow(guest, 1 / 60, { x: 0, y: 0 });
+    if (frame > 30) steps.push(guest.crew[0].player.x - x);
+  }
+  const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
+  assert.ok(Math.abs(mean - 64 / 60) < 0.15, `평균 빠르기 ${mean}`);
+  assert.ok(Math.max(...steps) < mean * 1.3 && Math.min(...steps) > mean * 0.7, `고르지 않다 ${Math.min(...steps).toFixed(2)}~${Math.max(...steps).toFixed(2)}`);
+}
+
+{ // 탈것을 타고 지연이 커도 내 걸음이 뒤로 당겨지지 않는다
+  const s = pair(9), guest = RE.create(s.seed);
+  clearing(guest, 64, 64, 14);
+  RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s, 1))));
+  Object.assign(guest, { ride: 'truck', tank: 100 });
+  guest.tools.truck = 1;
+  const move = { x: 1, y: 0 }, walkOne = () => { const x = guest.player.x; RE.follow(guest, 1 / 60, move); return guest.player.x - x; };
+  const full = walkOne();
+  assert.ok(full > 1.5, `트럭은 빠르다 ${full}`);
+  for (let frame = 0; frame < 20; frame++) {
+    guest.player.hx = guest.player.x - full * 24; // 방장은 0.4초 뒤에 따라온다
+    assert.ok(walkOne() > full * 0.9, `${frame}번째 걸음이 당겨졌다`);
+  }
+}
+
+{ // 올린 직후 옛 파일과 새 파일이 섞이지 않게: 모든 코드 주소에 같은 판 번호
+  const read = f => require('node:fs').readFileSync(`${__dirname}/${f}`, 'utf8');
+  const refs = [...read('index.html').matchAll(/(?:src|href)="((?:js\/|style\.css)[^"]*)"/g)].map(m => m[1]);
+  const v = new Set(refs.map(r => r.split('?v=')[1]));
+  assert.ok(refs.length > 12 && v.size === 1 && [...v][0], `판 번호가 빠졌거나 다르다: ${refs.join(' ')}`);
+  assert.ok(/js\/main\.js\?\$\{V\}/.test(read('js/refart.js')), 'main.js 와 그림도 같은 판 번호로 받는다');
+}
+
+{ // 활: 쉬는 동안 누른 것도 버려지지 않고 준비되는 즉시 나간다
+  const s = RE.create(3);
+  clearing(s);
+  s.tools.bow = 1; s.held = 'bow'; s.inv.arrow = 5; s.crateDay = 1;
+  const wolf = { id: 1, type: 'wolf', x: s.player.x + 90, y: s.player.y, hp: 500, max: 500, cd: 99, stun: 99, kx: 0, ky: 0, walk: 0, flip: false, side: 1 };
+  s.mobs = [wolf];
+  const click = () => RE.command(s, 0, 'goal', wolf.x, wolf.y, RE.pack(s, { kind: 'mob', ref: wolf }));
+  const x = s.player.x;
+  click(); step(s, 0.1);
+  assert.strictEqual(s.inv.arrow, 4, '누르면 바로 쏜다');
+  s.mobs = [wolf]; wolf.kx = wolf.ky = 0; wolf.stun = 99;
+  click(); step(s, 0.3);
+  assert.strictEqual(s.inv.arrow, 4, '아직 쉬는 중');
+  step(s, 0.5);
+  assert.deepStrictEqual([s.inv.arrow, s.player.x, s.goal], [3, x, null], '준비되자마자 제자리에서 나간다');
+  click(); step(s, 0.1); // 쉬는 중에 눌러 두었는데 그 사이 쓰러지면
+  s.mobs = []; step(s, 1);
+  assert.deepStrictEqual([s.inv.arrow, s.goal], [3, null], '죽은 상대에게는 화살을 쓰지 않는다');
+}
+
+{ // 돌리기: 마당에 내놓은 물건도 돈다. 스스로 이어지는 울타리·돌담과 집은 아니다
+  const s = RE.create(3);
+  clearing(s);
+  Object.assign(s.player, { x: 64 * 16 + 8, y: 64 * 16 + 8 });
+  const turn = type => { const b = { type, tx: 64, ty: 63, hp: 1, cd: 0 }; s.grid.set(63 * 128 + 64, b); return [RE.command(s, 0, 'turn', 64, 63), b.rot | 0]; };
+  for (const type of ['campchair', 'campfire', 'tent', 'cookpot', 'bench', 'tower', 'gate', 'chest']) assert.deepStrictEqual(turn(type), [true, 1], `${type} 돌리기`);
+  for (const type of ['fence', 'wall', 'house', 'bunker']) assert.deepStrictEqual(turn(type), [false, 0], `${type} 는 그대로`);
+}
+
+// 설정 창은 멈춘 화면에 있다: 그동안에도 난이도는 바꿀 수 있다
+{
+  const s = RE.create(3);
+  RE.command(s, 0, 'pause', true);
+  RE.command(s, 0, 'diff', 2);
+  assert.deepStrictEqual([!!s.paused, s.diff], [true, 2]);
+}
+
 // 대기실: 가짜 접속으로 방장과 손님을 잇는다. 시작 전에는 아무도 게임에 안 들어가고, 모두 준비해야 시작한다
 (async () => {
   const src = require('node:fs').readFileSync('./js/net.js', 'utf8'), peers = new Map();
   class FakePeer {
-    constructor(id) { this.id = id || 'g' + peers.size; this.h = {}; peers.set(this.id, this); }
+    constructor(id, opts) { this.opts = opts; this.id = id || 'g' + peers.size; this.h = {}; peers.set(this.id, this); }
     on(ev, fn) { this.h[ev] = fn; }
     connect(to) {
       const end = () => ({ open: true, h: {}, on(ev, fn) { this.h[ev] = fn; }, send(d) { this.other.h.data?.(d); }, close() { if (!this.open) return; this.open = this.other.open = false; this.h.close?.(); this.other.h.close?.(); } });
@@ -2856,17 +2979,26 @@ console.log('OK: 굴 상자 누르기 검사 통과');
       a.other = b;
       b.other = a;
       this.dial = () => { peers.get(to).h.connection(b); a.h.open?.(); };
+      this.line = a;
       return a;
     }
     destroy() {}
     reconnect() {}
   }
-  const net = () => new Function('window', 'Peer', 'RE', src + '\nreturn Net;')({ Peer: FakePeer }, FakePeer, RE);
+  let now = 0; // 가짜 시계
+  const timers = [], later = (fn, ms) => { const t = { fn, at: now + ms }; timers.push(t); return t; };
+  const cancel = t => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); };
+  const pass = ms => { // ms 동안 흐르며 예약한 일을 차례로 한다
+    const end = now + ms;
+    for (let t; (t = timers.sort((a, b) => a.at - b.at)[0]) && t.at <= end;) { timers.shift(); now = t.at; t.fn(); }
+    now = end;
+  };
+  const net = build => new Function('window', 'Peer', 'RE', 'performance', 'setTimeout', 'clearTimeout', 'document', src + '\nreturn Net;')({ Peer: FakePeer }, FakePeer, RE, { now: () => now }, later, cancel, build && { currentScript: { src: 'https://x/js/net.js?v=' + build } });
   const host = net(), world = RE.create(5), seen = { room: '' };
   await host.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {} });
   [...peers.values()].pop().h.open();
-  const friend = async (look, job) => {
-    const g = net(), got = { world: null, lobby: null, lost: '' };
+  const friend = async (look, job, build) => {
+    const g = net(build), got = { world: null, lobby: null, lost: '' };
     await g.join(seen.room, look, job, { world: s => { got.world = s; }, lobby: info => { got.lobby = info; }, lost: why => { got.lost = why; } });
     const peer = [...peers.values()].pop();
     peer.h.open();
@@ -2895,24 +3027,113 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   assert.strictEqual(world.crew.length, 2);
   host.stop();
 
-  // 진행 중인 게임에서 연 방은 대기실이 없다. 중계 서버와 잠깐 끊겨도 방은 남는다 (휴대폰에서 코드를 보내려 앱을 넘기면 끊긴다)
-  const open = async live => {
+  // 진행 중인 게임에서 연 방도 대기실부터다. 중계 서버와 잠깐 끊겨도 방은 남는다 (휴대폰에서 코드를 보내려 앱을 넘기면 끊긴다)
+  const open = async () => {
     const n = net(), log = { rooms: 0, lost: [] };
-    await n.host({ live, me: () => ({ outfit: 0, job: 'guard' }), room: code => { log.rooms++; seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost: why => log.lost.push(why) });
+    await n.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { log.rooms++; seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost: why => log.lost.push(why) });
     return { n, log, peer: [...peers.values()].pop() };
   };
-  const dead = await open(true);
+  const dead = await open();
   dead.peer.h.error({ type: 'network' });
   assert.deepStrictEqual([dead.n.role, dead.log.lost.length], [null, 1], '처음부터 못 열면 알려 준다');
-  const live = await open(true);
+  const live = await open();
   live.peer.h.open();
-  assert.strictEqual(live.n.lobby, null, '진행 중인 게임은 대기실 없이');
+  assert.ok(live.n.lobby, '진행 중인 게임에서 불러도 대기실부터');
   for (const type of ['network', 'socket-closed', 'unavailable-id']) live.peer.h.error({ type });
   live.peer.h.open(); // 다시 이어짐
   assert.deepStrictEqual([live.n.role, live.n.code, live.log.lost, live.log.rooms], ['host', seen.room, [], 1], '방도 코드도 그대로, 창은 다시 뜨지 않는다');
   const b = await friend(2, 'guard'), going = RE.create(6);
   live.n.share(going, 1);
-  assert.ok(b.got.world, '진행 중인 게임에 바로 들어온다');
+  assert.deepStrictEqual([going.crew.length, b.got.world], [0, null], '시작 전에는 게임에 없다');
+  b.g.ready(true);
+  assert.strictEqual(live.n.start(), true);
+  live.n.share(going, 1);
+  assert.ok(b.got.world, '시작하면 하던 게임에 들어온다');
   live.n.stop();
   console.log('OK: 대기실 검사 통과');
+
+  // 새로고침 안 한 옛 화면은 못 들어온다. 친구 화면의 오류는 방장에게도 온다 (원인을 찾을 수 있게)
+  const hall = net('b2'), told = [];
+  await hall.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {}, trouble: text => told.push(text) });
+  [...peers.values()].pop().h.open();
+  hall.start();
+  const stale = await friend(0, 'guard', 'b1');
+  assert.ok(stale.got.lost.includes('버전'), '옛 화면은 새로고침하라고 돌려보낸다');
+  const good = await friend(0, 'guard', 'b2');
+  hall.share(RE.create(8), 1);
+  assert.ok(good.got.world, '같은 버전은 들어온다');
+  good.g.report('x is undefined (view.js:1)');
+  assert.deepStrictEqual(told, ['x is undefined (view.js:1)']);
+  hall.stop();
+  console.log('OK: 버전·오류 알림 검사 통과');
+
+  // 끊김: 방장이 잠깐 자고 일어나도 바로 내보내지 않고, 손님은 끊기면 같은 방에 다시 붙는다
+  const home = net(), town = RE.create(7);
+  await home.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left: id => RE.part(town, id), lobby() {}, command() {}, lost() {} });
+  [...peers.values()].pop().h.open();
+  home.start();
+  const enter = async key => {
+    const g = net(), got = { worlds: 0, lost: '', again: 0 };
+    await g.join(seen.room, 2, 'guard', { key, world: () => { got.worlds++; }, lobby() {}, again: () => { got.again++; }, lost: why => { got.lost = why; } });
+    const peer = [...peers.values()].pop();
+    peer.h.open();
+    peer.dial();
+    return { g, got, peer };
+  };
+  const pal = await enter('abcdef123456');
+  home.share(town, 1);
+  assert.deepStrictEqual([town.crew.length, pal.got.worlds], [1, 1]);
+  now += 60000; // 휴대폰에서 다른 앱에 1분 다녀왔다
+  home.share(town, 1);
+  assert.strictEqual(town.crew.length, 1, '자고 일어난 첫 순간에는 내보내지 않는다');
+  town.crew[0].inv.stone = 5;
+  pal.peer.line.close();
+  assert.deepStrictEqual([town.crew.length, pal.got.lost, pal.got.again], [0, '', 1], '바로 포기하지 않는다');
+  pass(1500);
+  pal.peer.dial();
+  home.share(town, 1);
+  assert.deepStrictEqual([town.crew.length, pal.got.worlds, pal.got.lost], [1, 2, ''], '같은 방에 다시 들어온다');
+  assert.strictEqual(town.crew[0].inv.stone, 5, '가방도 그대로');
+  const twin = await enter('abcdef123456'); // 새로고침해서 다시 들어옴: 옛 자리를 비운다
+  home.share(town, 1);
+  assert.deepStrictEqual([town.crew.length, twin.got.worlds, town.crew[0].inv.stone], [1, 1, 5]);
+  home.stop();
+  assert.ok(twin.got.lost && twin.got.again === 0, '방장이 방을 닫으면 바로 알린다');
+  const back = net();
+  await home.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left: id => RE.part(town, id), lobby() {}, command() {}, lost() {} });
+  [...peers.values()].pop().h.open();
+  home.start();
+  const lone = await enter('zzzzzz999999');
+  home.share(town, 1);
+  lone.peer.line.close();
+  pass(200000); // 다시 붙으려 해도 답이 없다
+  assert.ok(lone.got.lost && lone.g.role === null, '끝내 안 되면 알려 준다');
+  home.stop();
+  console.log('OK: 끊김 복구 검사 통과');
+
+  // 대기실에서 방장이 잠깐 자리를 비워도(코드를 보내려 앱 전환) 내쫓기지 않고 다시 붙는다
+  await home.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {} });
+  const shelf = [...peers.values()].pop();
+  shelf.h.open();
+  const early = await enter('wwwwww111111');
+  home.share(town, 1);
+  early.peer.line.close();
+  assert.deepStrictEqual([early.got.lost, early.got.again], ['', 1], '대기실에서도 바로 포기하지 않는다');
+  pass(1500);
+  early.peer.dial();
+  home.share(town, 1);
+  assert.ok(early.g.lobby && !early.got.lost, '대기실로 돌아온다');
+
+  // 중계: 죽은 기본 TURN 은 쓰지 않는다. 방장은 중계 서버와 끊긴 것을 알고, 돌아오면 바로 다시 잇는다
+  const ice = JSON.stringify([shelf.opts?.config, early.peer.opts?.config]);
+  assert.ok(ice.includes('stun:') && !ice.includes('turn.peerjs.com'), '중계 설정');
+  let redo = 0;
+  shelf.reconnect = () => { redo++; shelf.disconnected = false; };
+  assert.strictEqual(home.online, true);
+  shelf.disconnected = true;
+  assert.strictEqual(home.online, false);
+  home.wake();
+  assert.deepStrictEqual([redo, home.online], [1, true]);
+  home.stop();
+  console.log('OK: 대기실 복구·중계 검사 통과');
 })().catch(e => { console.error(e); process.exit(1); });

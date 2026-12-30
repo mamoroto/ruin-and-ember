@@ -116,7 +116,7 @@ const RE = (() => {
     rod: '물가에서 낚시한다. 철 낚싯대는 입질이 빠르고 더 많이 낚는다',
     hoe: '빈 땅을 갈아 비옥한 땅으로 만든다',
     shovel: '땅을 파고 물을 메운다. 굴착기는 타고 다니며 더 빨리 파고 흙을 4배 얻는다. 기름이 없으면 삽처럼 손으로 판다',
-    bag: '재료를 가지마다 더 담는다. 천 40 · 가죽 80 · 큰 배낭 150',
+    bag: '재료를 가지마다 더 담는다. 천 60 · 가죽 100 · 큰 배낭 180',
     coat: '추위를 절반으로 줄인다. 밤·폭풍·설원에 좋다. 8밤 입으면 닳는다',
     armor: '받는 피해가 35% 줄고 피가 덜 난다. 30번 맞으면 닳는다',
     raincoat: '비에 젖지 않고 폭풍의 추위 25%, 피해 40%를 막는다. 8밤 입으면 닳는다',
@@ -252,7 +252,7 @@ const RE = (() => {
   const CLOTHES = ['coat', 'armor', 'raincoat', 'overalls'];
   // 활: 들고 있으면 멀리서 쏜다. every = 다음 화살까지 걸리는 초
   const BOW = [null, { dmg: 4, range: 120, every: 0.75 }, { dmg: 9, range: 150, every: 0.6 }];
-  const CAPS = [15, 40, 80, 150]; // 가방 단계마다 재료 한 가지를 담는 한도
+  const CAPS = [30, 60, 100, 180]; // 가방 단계마다 재료 한 가지를 담는 한도
   const FILL = { [WATER]: 5, [FORD]: 3 }; // 물 한 칸을 메우는 흙
   const CURE = 120; // 메운 땅이 비옥해지기까지 걸리는 초
   const SOD = 180; // 간 땅이 잔디밭이 되기까지 걸리는 초
@@ -535,13 +535,31 @@ const RE = (() => {
     if (got.length) emit(s, 'gain', { text: got.join('  '), x: at.x, y: at.y });
     if (Object.keys(left).length) spill(s, left, at);
   };
-  function spill(s, items, at) { // 넘친 것은 그 자리(실내·물 위라면 문 앞·발밑)에 남긴다
+  function heap(s, items, at) { // 그 자리(실내·물 위라면 문 앞·발밑)에 쌓는다
     let p = s.inside && at === s.player ? s.out : at;
     if (s.water[tileKey(p)] === WATER) p = outside(s);
     let pile = closest(s.drops, p, 14);
     if (!pile) s.drops.push(pile = { x: Math.round(p.x), y: Math.round(p.y), items: {} });
     for (const [k, n] of Object.entries(items)) pile.items[k] = (pile.items[k] || 0) + n;
+  }
+  function spill(s, items, at) { // 넘친 것은 그 자리에 남긴다
+    heap(s, items, at);
     toast(s, `가득 차서 바닥에 남겼다: ${listText(items)}`);
+  }
+  // 누구의 손도 거치지 않은 것(로봇·방어 시설·집 마당): 혼자면 내 가방, 여럿이면 보관 상자에 넣고 남으면 바닥에 둔다
+  function haul(s, items, at) {
+    if (!s.crew.length) return gain(s, items, at);
+    const left = { ...items };
+    for (const b of s.builds) {
+      const room = BUILDS[b.type].hold;
+      if (!room) continue;
+      for (const k in left) {
+        const have = b.store?.[k] || 0, n = Math.min(left[k], room - have);
+        if (n > 0) { (b.store || (b.store = {}))[k] = have + n; left[k] -= n; }
+      }
+    }
+    const rest = Object.fromEntries(Object.entries(left).filter(([, n]) => n > 0));
+    if (Object.keys(rest).length) heap(s, rest, at);
   }
   function scavenge(s) { // 바닥에 남긴 것은 자리가 나면 지나가며 줍는다
     if (s.inside) return;
@@ -615,7 +633,7 @@ const RE = (() => {
   // ── 여러 사람 (최대 4명) ────────────────────────────────
   // 규칙은 "지금 움직이는 사람" 하나만 본다. 다른 사람의 몫은 s.crew 에 두고 차례마다 맞바꾼다. id = 사람 번호 (방장 0)
   const OWN = ['id', 'job', 'player', 'hp', 'food', 'temp', 'face', 'inside', 'out', 'action', 'goal', 'fishing',
-    'atkCd', 'swing', 'shooting', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed', 'web', 'ride', 'light', 'burn', 'ammo'];
+    'atkCd', 'swing', 'shooting', 'dash', 'dodgeCd', 'safe', 'combo', 'comboT', 'outfit', 'held', 'wear', 'down', 'hydration', 'bleed', 'web', 'ride', 'light', 'burn', 'ammo', 'inv'];
   function as(s, who, fn) {
     const other = who === s.id ? null : s.crew.find(q => q.id === who);
     if (who !== s.id && !other) return;
@@ -637,14 +655,17 @@ const RE = (() => {
   const aura = (s, q, job) => bodies(s).some(o => o !== q && o.job === job && !o.down && o.inside === q.inside && dist(o.player, q.player) < AURA);
   const outfitOk = i => Number.isInteger(i) && i >= 0 && i < 6;
 
-  function join(s, outfit, job) { // 새 동료의 번호를 돌려준다. 꽉 찼으면 0
+  const blankBag = () => Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0]));
+  function join(s, outfit, job, key) { // 새 동료의 번호를 돌려준다. 꽉 찼으면 0. key = 그 친구의 이름표
     const id = [1, 2, 3].find(i => !bodies(s).some(q => q.id === i));
     if (!id) return 0;
+    const tag = /^[a-z0-9]{8,40}$/i.test(key || '') ? key : '';
+    const inv = tag ? (s.bags[tag] = { ...blankBag(), ...s.bags[tag] }) : blankBag();
     const at = spot(s), q = {
       id, job: Object.hasOwn(JOBS, job) ? job : '',
       player: { x: at.x + id * 8, y: at.y, walk: 0 }, hp: 0, food: 100, temp: 100, hydration: 100, bleed: 0, face: [0, 1], inside: null, out: null,
       action: null, goal: null, fishing: null, atkCd: 0, swing: 0, shooting: false, dash: null, dodgeCd: 0, safe: 3, combo: 0, comboT: 0,
-      outfit: outfitOk(outfit) ? outfit : 3, held: '', wear: '', down: 0, web: 0, ride: '', light: 0, burn: 0, ammo: 'arrow',
+      outfit: outfitOk(outfit) ? outfit : 3, held: '', wear: '', down: 0, web: 0, ride: '', light: 0, burn: 0, ammo: 'arrow', inv,
     };
     q.hp = maxHp(s, q);
     s.crew.push(q);
@@ -708,7 +729,8 @@ const RE = (() => {
     });
     const s = {
       seed: seed >>> 0, map, rs: (seed ^ 0x9e3779b9) >>> 0, t: 0, paused: false, hp: 100, food: 100, temp: 100, hydration: 100, bleed: 0,
-      inv: Object.fromEntries(Object.keys(ITEMS).map(k => [k, 0])),
+      inv: blankBag(),
+      bags: {}, // 함께하는 친구의 가방 (이름표 → 가방). 나갔다 다시 와도, 저장했다 열어도 남는다
       tools: Object.fromEntries(Object.keys(TOOLS).map(k => [k, 0])),
       learned: {},
       player: { x: mid, y: mid, walk: 0 }, face: [0, 1],
@@ -973,7 +995,7 @@ const RE = (() => {
         continue;
       }
       if (!fly(bot, home, dt)) { if (bot.state === 'back') spendPower(s, BOT.drain * dt); continue; }
-      if (bot.load) { gain(s, bot.load, home); bot.load = null; }
+      if (bot.load) { haul(s, bot.load, home); bot.load = null; }
       bot.state = 'idle';
       if ((bot.t -= dt) > 0) continue;
       bot.t = 1;
@@ -1996,9 +2018,14 @@ const RE = (() => {
     if (POWERED[tool]) spendPower(s, POWERED[tool].use);
     if (n.type === 'debris') { gain(s, salvageOf(n), n); return discover(s); }
     broke(s, n);
-    const got = yieldOf(n, tier);
+    const got = yieldOf(n, tier), mate = both && s.crew.find(q => q.action && q.action.ref === n);
     if (both) { got[Object.keys(got)[0]]++; tell(s, '함께 해서 덤을 얻었다'); }
     if (got.hardwood) s.stats.hardwood += got.hardwood;
+    if (mate) { // 가방이 각자라서 거든 사람 몫을 따로 준다
+      const share = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v >> 1]).filter(([, v]) => v));
+      for (const k in share) got[k] -= share[k];
+      as(s, mate.id, () => gain(s, share, n));
+    }
     gain(s, got, n);
   }
 
@@ -2488,10 +2515,10 @@ const RE = (() => {
     s.grid.delete(key(b.tx, b.ty));
   }
 
-  // 건설 중에 다시 눌러 돌리는 가구: 그 칸에서 맨 위의 것 (바닥·포장·러그는 아니다)
+  // 건설 중에 다시 눌러 돌리는 것: 그 칸에서 맨 위의 물건 (바닥·포장·러그, 집·벙커, 스스로 이어지는 울타리·돌담은 아니다)
   function turnable(s, tx, ty) {
     const here = s.inside ? s[s.inside].items.filter(i => i.tx === tx && i.ty === ty) : [s.grid.get(key(tx, ty))].filter(Boolean);
-    return here.find(i => BUILDS[i.type].in && !BUILDS[i.type].floor && !BUILDS[i.type].pave);
+    return here.find(i => { const d = BUILDS[i.type]; return !d.floor && !d.pave && !d.home && i.type !== 'fence' && i.type !== 'wall'; });
   }
   function turnAt(s, tx, ty) {
     const it = !s.over && !s.popups.length && turnable(s, tx, ty);
@@ -2613,7 +2640,13 @@ const RE = (() => {
     const d = MOBS[m.type];
     if (!d.wild) s.stats.kills++;
     const extra = d.wild && !s.world ? (jobOf(s).loot ? 1 : 0) + (s.relics.includes('charm') ? 1 : 0) : 0; // 사냥꾼·부적은 하나 더
-    if (m.type !== 'ghoul' || rand(s) < 0.5) gain(s, Object.fromEntries(Object.entries(d.drop).map(([k, n]) => [k, n + extra])), m);
+    if (m.type !== 'ghoul' || rand(s) < 0.5) {
+      const loot = Object.fromEntries(Object.entries(d.drop).map(([k, n]) => [k, n + extra]));
+      const by = (m.burn || m.venom)?.by; // 불·독으로 죽으면 그걸 건 사람 몫
+      if (!s.world) gain(s, loot, m);
+      else if (bodies(s).some(q => q.id === by)) as(s, by, () => gain(s, loot, m));
+      else haul(s, loot, m);
+    }
     emit(s, 'die', { x: m.x, y: m.y, kind: m.type });
     if (m.type === 'boss') toast(s, `${d.name}를 쓰러뜨렸다!`);
   }
@@ -3042,8 +3075,10 @@ const RE = (() => {
       if ((s.dash.t -= dt) <= 0) s.dash = null;
     } else if (dx || dy) { s.goal = null; s.action = null; s.fishing = null; }
     else if (s.goal) {
-      const g = s.goal;
-      if (g.target ? inReach(s, g.target) : Math.hypot(g.x - p.x, g.y - p.y) < 3) {
+      const g = s.goal, foe = g.target?.kind === 'mob' ? g.target.ref : null;
+      if (foe && !s.mobs.includes(foe)) s.goal = null; // 그 사이 쓰러졌다
+      else if (g.target ? inReach(s, g.target) : Math.hypot(g.x - p.x, g.y - p.y) < 3) {
+        if (foe && s.atkCd > 0) return void (p.walk = 0); // 쉬는 동안 누른 것은 버리지 않고, 준비되면 바로 친다
         s.goal = null;
         if (g.target) interact(s, g.target);
       } else {
@@ -3172,7 +3207,7 @@ const RE = (() => {
     toast(s, (c.day % WIN_DAY === 0 ? '폭풍의 날이 밝았다. 해가 지면 몰려온다.' : `${c.day}일째 아침이 밝았다`)
       + newFoes(c.day).map(t => ` · 오늘 밤 새 적 ${MOBS[t].name}: ${MOBS[t].tip}`).join(''));
     if (s.cabin.stage >= 4) {
-      gain(s, { berry: 1, grape: 1, ember: 1, grass: 2 });
+      haul(s, { berry: 1, grape: 1, ember: 1, grass: 2 }, doorOut(s, 'cabin'));
       tell(s, '텃밭에서 열매와 풀을 거뒀다');
     }
     emit(s, 'dawn');
@@ -3372,7 +3407,8 @@ const RE = (() => {
     }
     for (const b of s.builds) if (b.type === 'torch' || b.type === 'streetlamp' || BUILDS[b.type].gun) { const p = itemPos(b); if (!b.lit) { reveal(s, p.x, p.y, 56); b.lit = 1; } }
     if (s.ping && (s.ping.t -= dt) <= 0) s.ping = null;
-    while (GOALS[s.step] && GOALS[s.step][1](s)) {
+    const met = done => done(s) || s.crew.some(q => done({ ...s, inv: q.inv }));
+    while (GOALS[s.step] && met(GOALS[s.step][1])) {
       s.step++;
       emit(s, 'goal');
     }
@@ -3520,7 +3556,7 @@ const RE = (() => {
       return !!line;
     },
   };
-  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'wear', 'keep', 'chat', 'emote', 'pause', 'diff'], WHILE_PAUSED = ['pause', 'chat', 'emote'];
+  const WHILE_DOWN = ['ok', 'ping', 'outfit', 'wear', 'keep', 'chat', 'emote', 'pause', 'diff'], WHILE_PAUSED = ['pause', 'chat', 'emote', 'diff']; // diff: 설정 창은 멈춘 화면에 있다
   function command(s, who, name, ...args) {
     if (!Object.hasOwn(COMMANDS, name) || (s.paused && !WHILE_PAUSED.includes(name))) return false;
     return as(s, who, () => (s.down && !WHILE_DOWN.includes(name) ? false : COMMANDS[name](s, ...args)));
@@ -3528,16 +3564,17 @@ const RE = (() => {
 
   // ── 손님 화면 ─────────────────────────────────────────
   // 계산은 방장이 한다. 손님은 같은 seed 의 세계에 결과만 덮어쓰고, 제 걸음만 미리 그린다.
+  // 가방(inv)은 본인에게만 따로 보낸다 (bag)
   const person = (s, q) => ({
-    ...pick(q, OWN), goal: null,
+    ...pick(q, OWN.filter(k => k !== 'inv')), goal: null,
     // site: 손님의 그림 코드가 읽는다. 빠지면 그리다 멈춰 손님 화면이 빈다
     action: q.action && { kind: q.action.kind, tool: q.action.tool, left: q.action.left, total: q.action.total, tick: q.action.tick, tx: q.action.tx, ty: q.action.ty, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1, site: q.action.site && { kind: q.action.site.kind, base: q.action.site.base } },
   });
-  const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'tank', 'sod', 'diff', 'delve', 'relics', 'cat', 'trader', 'looted', 'perks', 'razed'];
+  const SHARED = ['t', 'paused', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'tank', 'sod', 'diff', 'delve', 'relics', 'cat', 'trader', 'looted', 'perks', 'razed'];
   // 캐다 만 자원 [번호, 캔 비율]
   const dugs = s => s.nodes.flatMap((n, i) => (n.dug && !n.gone ? [[i, Math.round(n.dug * 100) / 100]] : []));
   const snapshot = (s, id = 1) => ({ // id 번 손님에게 보낼 것
-    ...pick(s, SHARED), dive: s.dive ? { i: s.dive.i, floor: s.dive.floor, open: s.dive.open, loot: s.dive.loot, comfort: s.dive.comfort } : null, me: person(s, bodies(s).find(q => q.id === id) || s), crew: bodies(s).filter(q => q.id !== id).map(q => person(s, q)),
+    ...pick(s, SHARED), dive: s.dive ? { i: s.dive.i, floor: s.dive.floor, open: s.dive.open, loot: s.dive.loot, comfort: s.dive.comfort } : null, me: person(s, bodies(s).find(q => q.id === id) || s), bag: (bodies(s).find(q => q.id === id) || s).inv, crew: bodies(s).filter(q => q.id !== id).map(q => person(s, q)),
     cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
     builds: s.builds.map(b => ({ type: b.type, tx: b.tx, ty: b.ty, hp: Math.ceil(b.hp), ...('fuel' in b ? { fuel: Math.ceil(b.fuel) } : {}), ...('stock' in b ? { stock: b.stock, half: b.half } : {}), ...(b.rot ? { rot: b.rot } : {}), ...('uses' in b ? { uses: b.uses } : {}), ...(b.wet ? { wet: Math.ceil(b.wet) } : {}), ...(b.store ? { store: b.store } : {}), ...(b.bot ? { bot: { x: Math.round(b.bot.x), y: Math.round(b.bot.y), state: b.bot.state } } : {}) })),
     mobs: s.mobs, extra: s.extra,
@@ -3565,7 +3602,7 @@ const RE = (() => {
     }
     Object.assign(s, pick(d, SHARED));
     for (const i of s.razed) flatten(s, i); // 방장이 해체한 건물
-    for (const k in s.inv) s.inv[k] = Number(s.inv[k]) || 0;
+    if (d.bag) for (const k in s.inv) s.inv[k] = Number(d.bag[k]) || 0;
     if (d.cabin) Object.assign(s.cabin, d.cabin);
     if (d.bunker) Object.assign(s.bunker, d.bunker);
     if (d.builds) {
@@ -3597,14 +3634,28 @@ const RE = (() => {
       const old = new Map(s.crew.map(q => [q.id, q]));
       s.crew = d.crew.map(p => { const q = old.get(p.id) || { player: {} }; overlay(s, q, p); return q; });
     }
+    // 다음 소식이 올 때쯤(조금 넉넉히) 닿는 빠르기를 정한다
+    s.gap = Math.min(0.25, Math.max(1 / 30, s.gap ? s.gap * 0.8 + (s.since || 1 / 15) * 0.2 : 1 / 15));
+    s.since = 0;
+    const aim = o => { o.vx = (o.hx - o.x) / (s.gap * 1.15); o.vy = (o.hy - o.y) / (s.gap * 1.15); };
+    if (d.mobs) s.mobs.forEach(aim);
+    if (d.crew) for (const q of s.crew) aim(q.player);
   }
+  // 받은 자리까지 같은 빠르기로 간다. 다가갈수록 느려지면 받을 때마다 확 갔다 서서 끊겨 보인다
+  const glideTo = (o, dt) => {
+    const far = Math.hypot(o.hx - o.x, o.hy - o.y), step = Math.hypot(o.vx || 0, o.vy || 0) * dt;
+    const k = step && step < far ? step / far : 1;
+    o.x += (o.hx - o.x) * k;
+    o.y += (o.hy - o.y) * k;
+  };
   function follow(s, dt, move) { // 매 프레임: 받은 위치로 부드럽게, 내 걸음은 바로
     const k = Math.min(1, dt * 14), p = s.player;
     const ease = o => { o.x += (o.hx - o.x) * k; o.y += (o.hy - o.y) * k; };
-    s.mobs.forEach(ease);
+    s.since = (s.since || 0) + dt;
+    for (const m of s.mobs) glideTo(m, dt);
     for (const a of s.arrows) { a.x += a.vx * dt; a.y += a.vy * dt; } // 다음 소식이 올 때까지 날아간다
     if (!s.paused) for (const q of bodies(s)) if (q.action?.left > 0) q.action.left -= dt; // 일하는 동작도 끊기지 않게
-    for (const q of s.crew) { ease(q.player); q.player.walk = q.player.hw; q.face = q.player.hf; }
+    for (const q of s.crew) { glideTo(q.player, dt); q.player.walk = q.player.hw; q.face = q.player.hf; }
     if (p.hx === undefined) return;
     const moving = !s.down && !s.over && !s.paused && !s.popups.length && (move.x || move.y || s.dash);
     if (moving) {
@@ -3614,7 +3665,7 @@ const RE = (() => {
       s.face = facing(x, y);
       p.walk += dt;
       s.still = 0;
-      if (Math.hypot(p.hx - p.x, p.hy - p.y) > 40) ease(p); // 방장과 크게 어긋나면 당긴다
+      if (Math.hypot(p.hx - p.x, p.hy - p.y) > 40 + (step / dt) * 0.5) ease(p); // 크게 어긋나면 당긴다 (빠를수록 늦게 온 소식과 더 벌어지는 게 정상)
     } else if ((s.still = (s.still || 0) + dt) > 0.25) { // 멈춘 직후엔 방장이 뒤따라올 시간을 준다
       ease(p);
       p.walk = p.hw;
@@ -3624,7 +3675,7 @@ const RE = (() => {
 
   // ── 저장 ──────────────────────────────────────────────
   const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
-    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'tank', 'ride', 'sod', 'diff', 'delve', 'relics', 'light', 'burn', 'job', 'ammo', 'cat', 'trader', 'catDay', 'traderDay', 'looted', 'perks', 'razed'];
+    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'tank', 'ride', 'sod', 'diff', 'delve', 'relics', 'light', 'burn', 'job', 'ammo', 'cat', 'trader', 'catDay', 'traderDay', 'looted', 'perks', 'razed', 'bags'];
   const HOME = ['x', 'y', 'stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open', 'step', 'base'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
 

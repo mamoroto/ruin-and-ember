@@ -3,11 +3,12 @@
 // 아직 안 만든 것(건물·도구 아이콘)은 코드 그림이 남는다. 못 불러오면 전부 코드 그림.
 (() => {
   const DIR = 'assets/ref/';
+  const V = document.currentScript?.src.split('?')[1] || ''; // index.html 의 판 번호: 옛 그림·코드가 섞이지 않게
   const load = name => new Promise((ok, no) => {
     const i = new Image();
     i.onload = () => ok(i);
     i.onerror = () => no(new Error(name));
-    i.src = DIR + name + '.png';
+    i.src = `${DIR}${name}.png?${V}`;
   });
   const make = (w, h, draw) => {
     const c = HD.make(w, h), g = c.getContext('2d', { willReadFrequently: true });
@@ -406,6 +407,15 @@
       ART.place[k] = { ...prop[k] };
       ART.build[k] = prop[k].img;
     }
+    // 집: 단계마다 따로 그린 그림과 눈 덮인 그림
+    for (let i = 1; i <= 4; i++) {
+      if (prop['house' + i]) ART.cabin[i] = prop['house' + i].img;
+      if (prop['snowhouse' + i]) ART.cabinSnow[i] = prop['snowhouse' + i].img;
+    }
+    if (prop.house2) { ART.place.house = { ...prop.house2 }; ART.build.house = prop.house2.img; }
+    // 뒷모습: 돌리면 등받이가 보인다
+    ART.backs = {};
+    for (const k of ['campchair', 'chair']) if (prop[k + 'back']) ART.backs[k] = prop[k + 'back'];
     const flame = (r, g, b) => r > 190 && g > 70 && r > b + 90; // 밝은 주황·노랑
     // 불꽃 층만 떼어 키를 바꾸고 좌우로 흔들어 그 위에 다시 그린다
     const burning = (img, n, floor) => {
@@ -598,5 +608,5 @@
 
   swap()
     .catch(e => console.warn('새 그림을 못 불러 코드 그림을 씁니다', e))
-    .finally(() => document.body.appendChild(Object.assign(document.createElement('script'), { src: 'js/main.js' })));
+    .finally(() => document.body.appendChild(Object.assign(document.createElement('script'), { src: `js/main.js?${V}` })));
 })();

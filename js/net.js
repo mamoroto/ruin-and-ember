@@ -5,10 +5,15 @@ const Net = (() => {
   const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
   const PREFIX = 'shell-of-a-life-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
-  const PROTO = 12, SILENT = 12000, GUESTS = 3; // 이만큼 소식이 없으면 끊긴 것으로 본다
+  const PROTO = 13, SILENT = 12000, GUESTS = 3, TRIES = 24; // 이만큼 소식이 없으면 끊긴 것으로 본다. 다시 잇기는 2분쯤 (방장이 다른 앱에 다녀오는 동안)
+  // 직접 연결이 막힌 망(휴대폰 데이터, 회사 와이파이)은 중계(TURN)가 있어야 붙는다. PeerJS 기본 TURN 은 없어진 주소라 쓰지 않는다
+  const TURN = []; // 가입해서 받은 값을 넣는다: { urls: ['turn:…:443?transport=tcp'], username: '…', credential: '…' }
+  const OPTIONS = { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...TURN] } };
+  // 올릴 때마다 바뀌는 ?v= 값. 새로고침 안 한 옛 화면이 붙으면 새 물건을 못 그린다
+  const BUILD = typeof document === 'undefined' ? '' : document.currentScript?.src.split('?')[1] || '';
   let peer = null, conn = null, role = null, code = '', on = {}, drop = () => {};
   const links = new Map(); // 방장: 연결 → { c, id, input, outfit, job, sent, queue, heard }. conn 은 손님이 방장에게 건 것
-  let world = null, wait = 0, heard = 0, state = null, last = '', again = 0;
+  let world = null, wait = 0, heard = 0, state = null, last = '', again = 0, ticked = 0;
   const still = () => ({ x: 0, y: 0, held: false });
   let lobby = null; // 시작 전 대기실. 방장: true, 손님: 받은 { players, you }
   const roster = () => [{ ...on.me(), ready: true }, ...[...links.values()].map(l => ({ outfit: l.outfit, job: l.job, ready: l.ready }))];
@@ -28,11 +33,22 @@ const Net = (() => {
   const harmless = e => !!conn?.open && BLIP.includes(e.type);
   const revive = me => me.on('disconnected', () => setTimeout(() => { if (peer === me && !me.destroyed && me.disconnected) me.reconnect(); }, 2000));
 
+  // 알리고 끊는다: 받은 쪽은 다시 붙지 않는다
+  const bye = (c, why) => { send({ t: 'bye', why }, c); c.close({ flush: true }); };
+  // 화면이 통째로 멈췄다 깨면(휴대폰에서 다른 앱) 그동안 온 소식을 아직 못 읽은 것이라, 침묵 시간을 새로 센다
+  function woke() {
+    const now = performance.now(), slept = now - ticked > 3000;
+    ticked = now;
+    if (!slept) return;
+    heard = now;
+    for (const l of links.values()) l.heard = now;
+  }
   function stop() {
-    const p = peer;
+    const p = peer, friends = role === 'host' ? [...links.keys()] : [];
     peer = conn = role = world = state = lobby = null;
     code = last = '';
     links.clear();
+    for (const c of friends) bye(c, '방장이 방을 닫았습니다');
     if (p) p.destroy();
   }
 
@@ -49,13 +65,15 @@ const Net = (() => {
     let l = links.get(c);
     if (m.t === 'hello') {
       if (l) return;
+      const key = String(m.key || '');
+      for (const o of [...links.values()]) if (key && o.key === key) { bye(o.c, '다른 곳에서 다시 들어왔습니다'); lose(o.c); } // 다시 들어옴: 옛 자리를 비운다
       if (links.size >= GUESTS) { // 새로고침하고 바로 다시 온 손님 자리를 비운다
         const gone = [...links.values()].find(o => performance.now() - o.heard > 3000);
         if (gone) { gone.c.close(); lose(gone.c); }
       }
-      const no = links.size >= GUESTS ? '방이 가득 찼습니다 (최대 4명)' : m.v !== PROTO ? '게임 버전이 다릅니다. 모두 새로고침해 주세요' : null;
+      const no = links.size >= GUESTS ? '방이 가득 찼습니다 (최대 4명)' : m.v !== PROTO || (m.build || '') !== BUILD ? '게임 버전이 다릅니다. 모두 새로고침해 주세요' : null;
       if (no) return send({ t: 'no', why: no }, c);
-      links.set(c, { c, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), ready: false, sent: {}, queue: [], heard: performance.now() });
+      links.set(c, { c, key, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), ready: false, sent: {}, queue: [], heard: performance.now() });
       return on.joined();
     }
     if (!l) return;
@@ -63,16 +81,17 @@ const Net = (() => {
     if (lobby && m.t === 'ready') { l.ready = !!m.ready; on.lobby(); }
     else if (lobby && m.t === 'pick') { Object.assign(l, { outfit: m.outfit, job: String(m.job || '') }); on.lobby(); }
     else if (m.t === 'in') l.input = { x: axis(m.x), y: axis(m.y), held: !!m.held };
-    else if (m.t === 'cmd' && l.id && Array.isArray(m.args) && m.args.length < 6) on.command(l.id, m.name, m.args);
+    else if (m.t === 'err') on.trouble?.(String(m.text).slice(0, 200));
+    else if (m.t === 'cmd' && l.id && Array.isArray(m.args) && m.args.length < 6) { on.command(l.id, m.name, m.args); wait = 0; } // 누른 결과는 다음 차례를 기다리지 않고 보낸다
   }
   async function host(handlers) {
     await load();
     stop();
     on = handlers;
     role = 'host';
-    lobby = !handlers.live; // 진행 중인 게임이면 대기실 없이 바로 합류
+    lobby = true; // 게임 중에 불러도 대기실부터. 시작한 뒤에 온 친구는 바로 들어온다
     const room = Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
-    const me = peer = new Peer(PREFIX + room);
+    const me = peer = new Peer(PREFIX + room, OPTIONS);
     me.on('open', () => { if (peer === me && !code) { code = room; on.room(room); } }); // 다시 이어질 때도 open 이 온다
     me.on('connection', c => {
       c.on('data', text => hear(c, read(text), me));
@@ -93,6 +112,7 @@ const Net = (() => {
   }
   // 매 프레임: 바뀐 것만 1초에 15번
   function share(s, dt) {
+    woke();
     if (role === 'guest') return beat(dt);
     if (role !== 'host' || !links.size) return;
     for (const l of [...links.values()]) if (performance.now() - l.heard > SILENT) { l.c.close(); lose(l.c); }
@@ -114,7 +134,7 @@ const Net = (() => {
       wait = 0;
     }
     for (const l of links.values()) {
-      if (l.id || !(l.id = RE.join(s, l.outfit, l.job))) continue;
+      if (l.id || !(l.id = RE.join(s, l.outfit, l.job, l.key))) continue;
       l.sent = {};
       l.queue = [];
       send({ t: 'world', seed: s.seed, map: s.map, id: l.id }, l.c);
@@ -139,31 +159,40 @@ const Net = (() => {
     stop();
     on = handlers;
     role = 'guest';
-    const me = peer = new Peer();
+    const me = peer = new Peer(undefined, OPTIONS);
+    let tries = 0, retry = 0;
     const fail = why => {
       if (peer !== me) return;
       const playing = !!state;
       stop();
       on.lost(why, playing);
     };
-    drop = fail;
-    const timer = setTimeout(() => { if (!state) fail('연결하지 못했습니다. 코드를 확인하고 다시 시도해 주세요'); }, 20000);
-    me.on('open', () => {
-      if (peer !== me || conn) return;
-      conn = me.connect(PREFIX + room, { reliable: true });
-      conn.on('open', () => { heard = performance.now(); send({ t: 'hello', v: PROTO, outfit: look, job }); });
-      conn.on('data', text => {
+    drop = () => redial();
+    const timer = setTimeout(() => {
+      if (state || lobby) return;
+      fail(me.open ? '방에 연결하지 못했습니다. 방장이 게임 화면을 켜 두었는지 확인하고, 안 되면 같은 와이파이에서 다시 시도해 주세요' : '접속 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요');
+    }, 20000);
+    const dial = () => {
+      const c = me.connect(PREFIX + room, { reliable: true });
+      if (!c) return; // 중계 서버에 아직 못 붙었다
+      conn = c;
+      c.on('open', () => { if (conn !== c) return; heard = performance.now(); send({ t: 'hello', v: PROTO, build: BUILD, outfit: look, job, key: handlers.key }); });
+      c.on('data', text => {
         const m = read(text);
-        if (peer !== me || !m) return;
+        if (peer !== me || conn !== c || !m) return;
         heard = performance.now();
-        if (m.t === 'no') fail(m.why);
+        if (m.t === 'no' || m.t === 'bye') fail(m.why);
         else if (m.t === 'lobby' && !state && Array.isArray(m.players)) {
           clearTimeout(timer);
+          clearTimeout(retry);
+          tries = 0;
           code = room;
           lobby = { players: m.players, you: m.you };
           on.lobby(lobby);
         } else if (m.t === 'world') {
           clearTimeout(timer);
+          clearTimeout(retry);
+          tries = 0;
           lobby = null;
           code = room;
           state = RE.create(Number(m.seed) >>> 0, m.map === 1 ? 1 : 2);
@@ -175,21 +204,40 @@ const Net = (() => {
           if (state.fx.length > 60) state.fx.splice(0, state.fx.length - 60);
         }
       });
-      conn.on('close', () => fail('방장과 연결이 끊겼습니다'));
-    });
-    me.on('error', e => { if (!harmless(e)) fail(e.type === 'peer-unavailable' ? '그 코드의 방이 없습니다' : `연결에 문제가 생겼습니다 (${e.type})`); });
+      c.on('close', () => { if (conn === c) redial(); });
+    };
+    // 게임 중이나 대기실에서 끊기면 같은 방에 다시 붙는다. 몇 번 해도 안 되면 알려 준다
+    function redial() {
+      if (peer !== me) return;
+      if ((!state && !lobby) || tries >= TRIES) return fail('방장과 연결이 끊겼습니다');
+      tries++;
+      const old = conn;
+      conn = null;
+      old?.close();
+      clearTimeout(retry);
+      on.again?.();
+      retry = setTimeout(() => {
+        if (peer !== me) return;
+        if (me.disconnected) me.reconnect();
+        dial();
+        retry = setTimeout(redial, 4000);
+      }, 1000);
+    }
+    me.on('open', () => { if (peer === me && !conn && !tries) dial(); });
+    me.on('error', e => { if (!tries && !harmless(e)) fail(e.type === 'peer-unavailable' ? '그 코드의 방이 없습니다. 방장이 게임 화면을 켜 두었는지 확인해 주세요' : `연결에 문제가 생겼습니다 (${e.type})`); });
     revive(me);
   }
   function beat(dt) { // 손님: 대기실에서는 조작이 없으니 살아 있다고 알린다
-    if (!lobby || state) return;
-    if (performance.now() - heard > SILENT) return drop('방장과 연결이 끊겼습니다');
+    if (!lobby || state || !conn?.open) return; // 다시 잇는 동안은 기다린다
+    if (performance.now() - heard > SILENT) return drop();
     if ((wait -= dt) > 0) return;
     wait = 1;
     send({ t: 'hi' });
   }
   function steer(move, held, dt) { // 바뀌면 바로, 아니면 1초에 10번
-    if (role !== 'guest' || !state) return;
-    if (performance.now() - heard > SILENT) return drop('방장과 연결이 끊겼습니다');
+    woke();
+    if (role !== 'guest' || !state || !conn?.open) return;
+    if (performance.now() - heard > SILENT) return drop();
     const text = `${move.x.toFixed(2)},${move.y.toFixed(2)},${held}`;
     again -= dt;
     if (text === last && again > 0) return;
@@ -204,10 +252,13 @@ const Net = (() => {
     pick: (outfit, job) => send({ t: 'pick', outfit, job }),
     get lobby() { return !lobby || !peer ? null : role === 'host' ? { players: roster(), you: 0 } : lobby; },
     command: (name, args) => send({ t: 'cmd', name, args }),
+    report: text => { if (role === 'guest') send({ t: 'err', text }); },
     // 방장: 1~3번 손님의 걸음과 누름
     get inputs() { return [1, 2, 3].map(id => [...links.values()].find(l => l.id === id)?.input || still()); },
     get role() { return role; },
     get code() { return code; },
+    get online() { return !!peer && !peer.disconnected; }, // 중계 서버에 붙어 있나. 아니면 새 친구가 코드로 못 찾는다
+    wake: () => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); },
     get linked() { return !!conn || links.size > 0; },
   };
 })();

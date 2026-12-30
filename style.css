@@ -236,6 +236,12 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .card .primary:disabled { opacity: .5; }
 .secondary { width: 100%; padding: 11px; font-size: 14px; }
 .starts { display: grid; gap: 10px; }
+/* 그림을 다 받기 전에는 고를 것이 비어 있다: 그 자리를 가리고 알린다 */
+body:not(.loading) #loading { display: none; }
+body.loading #start .starts { position: relative; visibility: hidden; }
+body.loading #loading { visibility: visible; position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+button .doll { pointer-events: none; }
+#coopStatus, #lostText, #askText { text-wrap: balance; }
 .pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .who, #joinRow { grid-column: 1 / -1; display: grid; gap: 8px; }
 .who { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -370,7 +376,10 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 }
 /* ── 덫에 걸렸을 때와 일시정지: 같은 창 틀 ── */
 #pause .card, #popup.hurt .card { width: min(320px, 100%); padding: 8px 8px 6px; }
-#pause .card { padding-top: 18px; }
+#pause .card { padding-top: 18px; max-height: 100%; overflow-y: auto; }
+#pause .chips { justify-content: center; margin-top: 8px; }
+#pause .pair, #quitBtn { margin-top: 8px; }
+#quitBtn { width: 100%; }
 #pause h2, #popup.hurt h2 { margin: 0 0 6px; font-size: 21px; }
 #pause .card p { font-size: 13px; color: var(--dim); }
 #pause .card .primary, #popup.hurt .card .primary { width: 100%; height: 46px; padding: 0; font-size: 16px; }
@@ -462,7 +471,7 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 .zone small { font-size: 11px; color: var(--dim); }
 .zone.done { border-color: var(--gold); }
 .zone.done b { color: var(--gold); }
-.sheet button.chip[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+:is(.sheet, #pause) button.chip[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 #outfits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 #outfits button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 12px; }
 #outfits button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
@@ -608,7 +617,7 @@ button, .bar { text-shadow: none; }
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:active:not(:disabled), .secondary:active:not(:disabled), .close:active { box-shadow: none; transform: translateY(2px); }
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:disabled, .secondary:disabled { background: none; filter: grayscale(.65) brightness(.62); }
 /* 고른 상태와 주 버튼: 노란 한 줄 */
-:is(#actions, #bbList, #roomTools, .head, .tabs, #emotes, #outfits, #cheat) button[aria-pressed="true"], .tabs button[aria-selected="true"], .secondary[aria-pressed="true"], #bbList button.sel, .sheet button.chip[aria-pressed="true"] {
+:is(#actions, #bbList, #roomTools, .head, .tabs, #emotes, #outfits, #cheat) button[aria-pressed="true"], .tabs button[aria-selected="true"], .secondary[aria-pressed="true"], #bbList button.sel, :is(.sheet, #pause) button.chip[aria-pressed="true"] {
   background: none; box-shadow: none; outline: 2px solid var(--gold); outline-offset: -2px; }
 .card .primary, #repair, #repair2 { border: 2px solid transparent; border-image: var(--f-btn); border-radius: 0; background: none; box-shadow: none; color: var(--primary-ink); text-shadow: none; outline: 2px solid var(--gold); outline-offset: -2px; }
 .card .primary:active, #repair:active, #repair2:active { box-shadow: none; }

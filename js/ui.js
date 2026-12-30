@@ -29,6 +29,9 @@ const UI = (() => {
   const put = (el, v) => { const text = I18n.tr(v); if (el.textContent !== text) el.textContent = text; }; // 옮긴 뒤에 견준다. 아니면 영문판에서 매번 다시 쓴다
   const drawn = new WeakMap(); // 같은 내용이면 다시 그리지 않는다 (버튼 클릭이 씹히지 않게)
   const html = (el, v) => { if (drawn.get(el) !== v) { drawn.set(el, v); el.innerHTML = v; } };
+  const levelChips = s => RE.LEVELS.map((l, i) => `<button type="button" class="chip" data-level="${i}" aria-pressed="${s.diff === i}">${l.name}</button>`).join('');
+  const BGM = ['배경음악 · 켜짐', '배경음악 · 꺼짐'], FX = ['효과음 · 켜짐', '효과음 · 꺼짐'];
+  const soundChips = (id, label, on) => { put($(id), label[on ? 0 : 1]); $(id).setAttribute('aria-pressed', on); };
   const mmss = t => { const n = Math.max(0, Math.ceil(t)); return `${(n / 60) | 0}:${String(n % 60).padStart(2, '0')}`; };
   // 옆으로 넘치는 목록: 휠과 왼쪽 버튼 끌기로 넘긴다 (손가락은 브라우저가 알아서 넘긴다)
   function sideScroll(el) {
@@ -128,7 +131,13 @@ const UI = (() => {
       $('pause').hidden = !s.paused;
       if (s.paused) { close(); $('resumeBtn').focus(); } else $('resumeBtn').blur();
     }
-    if (s.paused) put($('pauseText'), s.crew.length ? '모두 멈췄습니다.\n누구든 다시 시작할 수 있습니다.' : '시간이 멈췄습니다.');
+    if (s.paused) { // 멈춘 화면이 곧 설정 창이다
+      put($('pauseText'), s.crew.length ? '모두 멈췄습니다.\n누구든 다시 시작할 수 있습니다.' : '시간이 멈췄습니다.');
+      soundChips('pauseMusic', BGM, SFX.musicOn);
+      soundChips('pauseSound', FX, SFX.soundOn);
+      html($('pauseLevel'), levelChips(s));
+      $('pauseSaves').hidden = !!s.me; // 저장은 방장·혼자만
+    }
     $('pauseBtn').hidden = $('mendBtn').hidden = !!s.over;
     $('mendBtn').disabled = !RE.mendPlan(s).count;
     partner(s);
@@ -274,8 +283,7 @@ const UI = (() => {
       ? food.map(k => `<button type="button" class="chip" data-eat="${k}" ${tip(k, RE.ITEMS[k])}>${icon(ART[k])}${RE.ITEMS[k]} ${s.inv[k]}</button>`).join('')
       : '<span class="chip">먹을 것이 없다</span>');
     $('relicHead').hidden = !s.relics.length;
-    put($('musicBtn'), SFX.musicOn ? '배경음악 · 켜짐' : '배경음악 · 꺼짐');
-    $('musicBtn').setAttribute('aria-pressed', SFX.musicOn);
+    soundChips('musicBtn', BGM, SFX.musicOn);
     html($('bagRelics'), s.relics.map(k => `<span class="chip">${RE.RELICS[k].name} · ${RE.RELICS[k].note}</span>`).join(''));
     const rides = Object.keys(RE.RIDES).filter(k => s.tools[k]);
     html($('bagRides'), rides.length
@@ -288,7 +296,7 @@ const UI = (() => {
       : '<span class="chip">제작(C)의 옷·가방에서 만든다</span>');
     html($('zones'), RE.zoneStatus(s).map(z => `<div class="zone${z.done ? ' done' : ''}"><b>${z.name}</b><span>${z.effect}</span><small>${z.need}<br>${z.done ? '완성' : `모자람: ${z.missing.join(', ')}`}</small></div>`).join(''));
     put($('comfort'), `${s.job ? `직업 ${RE.nameOf(s)} · ` : ''}아늑함 ${RE.comfort(s)} · 최대 체력 ${RE.maxHp(s)} · 공격력 ${RE.attackPower(s)}`);
-    html($('bagLevel'), RE.LEVELS.map((l, i) => `<button type="button" class="chip" data-level="${i}" aria-pressed="${s.diff === i}">${l.name}</button>`).join(''));
+    html($('bagLevel'), levelChips(s));
     html($('outfits'), ART.OUTFITS.map((o, i) => `<button type="button" data-outfit="${i}" aria-pressed="${s.outfit === i}">${icon(ART.player[i].front.idle[0], 'doll')}<span>${o.name}</span></button>`).join(''));
   }
 
@@ -533,7 +541,9 @@ const UI = (() => {
       if (b.dataset.ammo !== undefined) { if (b.dataset.ammo) actions.cmd('ammo'); } else if (b.dataset.ride !== undefined) actions.cmd('ride', b.dataset.ride);
       else equip(b, s);
     });
-    $('musicBtn').addEventListener('click', () => { SFX.setMusic(!SFX.musicOn); put($('musicBtn'), SFX.musicOn ? '배경음악 · 켜짐' : '배경음악 · 꺼짐'); $('musicBtn').setAttribute('aria-pressed', SFX.musicOn); });
+    for (const id of ['musicBtn', 'pauseMusic']) $(id).addEventListener('click', () => { SFX.setMusic(!SFX.musicOn); soundChips(id, BGM, SFX.musicOn); });
+    $('pauseSound').addEventListener('click', () => { SFX.setSound(!SFX.soundOn); soundChips('pauseSound', FX, SFX.soundOn); });
+    on('pauseLevel', b => actions.level(Number(b.dataset.level)));
     on('bagFood', (b, s) => { actions.cmd('eat', b.dataset.eat); bagBody(s); });
     on('bagRides', (b, s) => { actions.cmd('ride', b.dataset.ride); bagBody(s); });
     on('bagTools', (b, s) => { equip(b, s); bagBody(s); });

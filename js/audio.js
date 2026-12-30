@@ -353,6 +353,8 @@ const SFX = (() => {
   const players = {};
   let quiet = false, last = 0;
   try { if (localStorage.getItem('shell-of-a-life-bgm') === null) { const v = localStorage.getItem('ruin-bgm'); if (v !== null) localStorage.setItem('shell-of-a-life-bgm', v); } quiet = localStorage.getItem('shell-of-a-life-bgm') === 'off'; } catch {}
+  let muted = false; // 효과음
+  try { muted = localStorage.getItem('shell-of-a-life-sfx') === 'off'; } catch {}
   function player(name) {
     const el = new Audio(`assets/music/${name}.mp3`), gain = ac.createGain(); // 게인으로 줄여야 아이폰에서도 크기가 먹는다
     el.loop = true;
@@ -413,6 +415,11 @@ const SFX = (() => {
       }
       ac.resume();
     },
-    play(name) { if (ac && SOUNDS[name]) SOUNDS[name](); },
+    play(name) { if (ac && !muted && SOUNDS[name]) SOUNDS[name](); },
+    get soundOn() { return !muted; },
+    setSound(on) {
+      muted = !on;
+      try { localStorage.setItem('shell-of-a-life-sfx', on ? 'on' : 'off'); } catch {}
+    },
   };
 })();

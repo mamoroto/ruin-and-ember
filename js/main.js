@@ -241,7 +241,6 @@ async function hostRoom() {
   try {
     await Net.host({
       me: () => ({ outfit: look, job }),
-      live: playing, // 진행 중이면 대기실 없이 바로 합류. 아니면 대기실에서 '시작'
       room: () => { if (playing && !s.me) s.job = job; openCoop(); },
       lobby: drawLobby,
       joined: () => {
@@ -257,8 +256,17 @@ async function hostRoom() {
       },
       command: (id, name, args) => RE.command(s, id, name, ...args),
       lost: why => { RE.part(s); note(why); if (!byId('coop').hidden) openCoop(); coopStatus(why); },
+      trouble: text => note(`친구 화면에서 오류가 났습니다: ${text}`),
     });
   } catch { coopStatus(NO_LIB); }
+}
+// 이 기기의 이름표: 끊겼다 다시 들어와도 방장이 같은 가방을 돌려준다
+function guestKey() {
+  try {
+    let key = localStorage.getItem('shell-of-a-life-id');
+    if (!key) localStorage.setItem('shell-of-a-life-id', key = Array.from(crypto.getRandomValues(new Uint8Array(12)), n => (n % 36).toString(36)).join(''));
+    return key;
+  } catch { return ''; } // 저장이 막힌 곳에서는 가방이 이번 접속에만 남는다
 }
 async function joinRoom() {
   const room = byId('code').value.trim().toUpperCase();
@@ -268,6 +276,11 @@ async function joinRoom() {
   coopStatus('접속 중…');
   try {
     await Net.join(room, look, job, {
+      key: guestKey(),
+      again: () => {
+        note('연결이 끊겨 다시 잇는 중…');
+        if (Net.lobby) { coopStatus('연결이 끊겨 다시 잇는 중…'); drawn = ''; } // 다시 붙으면 명단과 함께 고쳐 쓴다
+      },
       lobby: () => { if (byId('coop').hidden || byId('lobbyList').hidden) openCoop(); else drawLobby(); },
       world: state => { show(state); note('함께하는 방에 들어왔다'); },
       lost: (why, wasPlaying) => {
@@ -281,6 +294,16 @@ async function joinRoom() {
   } catch { coopStatus(NO_LIB); }
 }
 const toTitle = () => location.replace(location.href.split(/[?#]/)[0]);
+// 설정 창의 '나가기': 혼자·방장은 저장하고, 방장은 방도 닫는다
+function quit() {
+  const out = () => {
+    if (s.me) { cmd('pause', false); setTimeout(leaveRoom, 150); return; } // 남은 사람이 멈춘 채로 남지 않게
+    saveNow();
+    leaveRoom();
+  };
+  const text = s.me ? '방에서 나갈까요? 같은 코드로 다시 들어올 수 있습니다.' : Net.code ? '저장하고 처음 화면으로 나갈까요? 열어 둔 방은 닫힙니다.' : '저장하고 처음 화면으로 나갈까요?';
+  UI.ask(text, '나가기', out);
+}
 function leaveRoom() {
   playing = false;
   Net.stop();
@@ -541,6 +564,10 @@ onTap('bagBtn', () => UI.open('bag'));
 onTap('eat', () => cmd('eat'));
 onTap('lightBtn', () => cmd('light'));
 document.addEventListener('click', e => { if (e.target.closest?.('button')) SFX.play('click'); });
+// 초대 링크로 바로 들어오면 버튼을 누른 적이 없다: 첫 손길에 소리를 켠다
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => SFX.unlock(), { once: true });
+// 휴대폰에서 다른 앱에 다녀오면 접속 서버에 바로 다시 붙는다
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Net.wake(); });
 byId('cheat').hidden = true;
 if (cheatKey) crypto.subtle?.digest('SHA-256', new TextEncoder().encode(cheatKey)).then(h => {
   cheating = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('') === CHEAT_PRINT;
@@ -592,6 +619,9 @@ byId('emotes').addEventListener('click', e => {
 onTap('pauseBtn', () => setPause(true));
 onTap('mendBtn', () => cmd('mendAll'));
 onTap('resumeBtn', () => setPause(false));
+onTap('pauseSave', saveSlots);
+onTap('pauseLoad', loadSlots);
+onTap('quitBtn', quit);
 byId('chatForm').addEventListener('submit', e => {
   e.preventDefault();
   const text = byId('chatText').value;
@@ -632,6 +662,7 @@ const invited = new URLSearchParams(location.search).get('room');
 if (invited) {
   byId('code').value = invited.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5);
   openCoop();
+  joinRoom(); // 초대 링크는 누를 것 없이 들어간다. 캐릭터·직업은 대기실에서 고른다
 }
 byId('loadBtn').hidden = !SLOTS.some(i => slotRow(i).used);
 byId('langBtn').textContent = I18n.lang === 'en' ? '한국어' : 'English';
@@ -687,13 +718,21 @@ function step(now) {
   return dt;
 }
 let framed = 0; // 마지막으로 화면을 그린 때
+let offline = false; // 방장이 접속 서버와 끊겼나
 function frame(now) {
   requestAnimationFrame(frame); // 먼저 예약한다: 오류 한 번으로 화면이 영영 멈추지 않게
   framed = performance.now();
   const dt = step(now);
   document.body.classList.toggle('coop', playing && !!s.crew.length);
   byId('room').hidden = !Net.code && !(playing && !s.me); // 방이 없으면 여기서 친구를 부른다
-  const room = I18n.tr(Net.code ? `방 ${Net.code}` : '친구 초대');
+  const cut = Net.role === 'host' && !!Net.code && !Net.online; // 접속 서버와 끊긴 동안에는 화면의 코드로 못 들어온다
+  if (cut !== offline) {
+    offline = cut;
+    drawn = '';
+    coopStatus(cut ? '접속 서버와 끊겼습니다. 다시 잇는 중이라 지금은 이 코드로 들어올 수 없습니다' : '다시 연결됐습니다');
+    if (!cut) drawLobby();
+  }
+  const room = I18n.tr(cut ? '방 다시 잇는 중…' : Net.code ? `방 ${Net.code}` : '친구 초대');
   if (byId('room').textContent !== room) byId('room').textContent = room;
   if (playing && document.body.classList.contains('touch')) {
     const text = I18n.tr(actLabel());
@@ -710,6 +749,7 @@ addEventListener('error', e => {
   reported = text;
   try { localStorage.setItem('shell-of-a-life-error', `${new Date().toISOString()} ${text}`); } catch { /* 저장 없이 진행 */ }
   note(`오류가 났습니다: ${text}`);
+  Net.report(text); // 친구 화면에서 난 것은 방장도 봐야 원인을 찾는다
 });
 // 창이 가려지면 화면 갱신이 멈춘다. 둘이 할 때는 워커 타이머가 이어받아 상대가 멈추지 않게 한다
 try {
@@ -721,3 +761,4 @@ try {
     s.fx.length = 0;
   };
 } catch { /* 워커가 막힌 환경에서는 창을 띄워 둔 동안만 */ }
+document.body.classList.remove('loading');
