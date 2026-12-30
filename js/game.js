@@ -162,14 +162,14 @@ const RE = (() => {
   // 보물 상자 등급. size = 그림 크기 배수. 윗등급일수록 크고 좋은 것이 든다
   // 폐허와 절벽: size = 차지하는 칸, loot = 뒤지면 나오는 상자 등급(없으면 못 뒤진다), extra = 그곳에서만 더 나오는 것, many = 놓는 수
   const RUINS = {
-    gas: { name: '무너진 주유소', size: 4, big: true, loot: 'iron', extra: { gas: 4 }, use: 'fuel', label: '기름 받기', every: 1 },
-    school: { name: '버려진 학교', size: 4, big: true, loot: 'iron', extra: { page: 2 }, use: 'study', label: '책 뒤지기', every: 2 },
-    church: { name: '낡은 교회', size: 4, big: true, loot: 'iron', extra: { bandage: 3 }, use: 'rest', label: '앉아 쉬기' },
-    waterworks: { name: '멈춘 정수장', size: 4, big: true, loot: 'iron', extra: { steel: 2 }, use: 'drink', label: '물 마시기' },
-    tower: { name: '급수탑', size: 3, big: true, loot: 'iron', extra: { chain: 1 }, use: 'look', label: '둘러보기', once: true },
-    busstop: { name: '버스 정류장', size: 3, big: true, loot: 'iron', extra: { bar: 2 }, use: 'trade', label: '상인 찾기', every: 1 },
-    bus: { name: '버려진 스쿨버스', size: 3, big: true, loot: 'iron', extra: { tire: 2 }, use: 'sleep', label: '잠자기' },
-    heli: { name: '추락한 헬기', size: 4, big: true, loot: 'iron', extra: { motor: 1, cell: 2 }, use: 'radio', label: '무전 치기', every: 3 },
+    gas: { name: '무너진 주유소', size: 4, big: true, loot: 'iron', extra: { gas: 4 }, use: 'fuel', label: '기름 받기', every: 1, razes: { wood: 8, iron: 20 } },
+    school: { name: '버려진 학교', size: 4, big: true, loot: 'iron', extra: { page: 2 }, use: 'study', label: '책 뒤지기', every: 2, razes: { wood: 24, stone: 16, iron: 8 } },
+    church: { name: '낡은 교회', size: 4, big: true, loot: 'iron', extra: { bandage: 3 }, use: 'rest', label: '앉아 쉬기', razes: { stone: 30, wood: 12 } },
+    waterworks: { name: '멈춘 정수장', size: 4, big: true, loot: 'iron', extra: { steel: 2 }, use: 'drink', label: '물 마시기', razes: { stone: 16, iron: 22 } },
+    tower: { name: '급수탑', size: 3, big: true, loot: 'iron', extra: { chain: 1 }, use: 'look', label: '둘러보기', once: true, razes: { wood: 8, iron: 20 } },
+    busstop: { name: '버스 정류장', size: 3, big: true, loot: 'iron', extra: { bar: 2 }, use: 'trade', label: '상인 찾기', every: 1, razes: { wood: 6, iron: 14 } },
+    bus: { name: '버려진 스쿨버스', size: 3, big: true, loot: 'iron', extra: { tire: 2 }, use: 'sleep', label: '잠자기', razes: { wood: 4, iron: 18 } },
+    heli: { name: '추락한 헬기', size: 4, big: true, loot: 'iron', extra: { motor: 1, cell: 2 }, use: 'radio', label: '무전 치기', every: 3, razes: { iron: 24, wire: 4 } },
     shack: { name: '판잣집', size: 2, loot: 'wood', many: 2, razes: { wood: 10, iron: 3 } },
     lean: { name: '기운 판잣집', size: 2, loot: 'wood', many: 2, razes: { wood: 10, iron: 3 } },
     barn: { name: '초가 창고', size: 2, loot: 'wood', extra: { grass: 6 }, many: 2, razes: { wood: 12, iron: 2 } },
@@ -177,7 +177,7 @@ const RE = (() => {
     barbed: { name: '철조망 담장', size: 2, many: 2, razes: { wood: 4, iron: 6 } },
     scrap: { name: '고철 더미', size: 2, loot: 'wood', extra: { iron: 4 }, many: 2, razes: { wood: 2, iron: 10 } },
     tinshed: { name: '양철 창고', size: 2, loot: 'wood', extra: { ingot: 1 }, many: 2, razes: { wood: 4, iron: 8 } },
-    wisp: { name: '빛나는 고목', size: 2, loot: 'wood', extra: { ember: 5 } },
+    wisp: { name: '빛나는 고목', size: 2, loot: 'wood', extra: { ember: 5 }, razes: { wood: 14 } },
     cliff: { name: '절벽', size: 3, stone: true, many: 4 },
     ledge: { name: '바위 턱', size: 2, stone: true, many: 4 },
     crag: { name: '돌기둥', size: 2, stone: true, many: 4 },
@@ -842,6 +842,7 @@ const RE = (() => {
   // 게임 중에 생긴 자원은 저장·전송할 수 있게 따로 적어 둔다
   const sprout = (s, type, tx, ty) => { addNode(s, type, tx, ty); s.extra.push({ type, tx, ty }); };
 
+  const MORE = { tree: 0.025, rock: 0.018 }; // 흔한 돌·나무를 땅마다 더 흩는 확률
   function generate(s, gen) {
     const ring = (type, at, min, max, count) => {
       for (let n = 0, tries = 0; n < count && tries < 300; tries++) {
@@ -877,6 +878,18 @@ const RE = (() => {
         if (type && canSeed(s, tx, ty)) addNode(s, type, tx, ty);
       }
     }
+    // 더 흩는 것은 따로 뽑아 뒤에 붙인다: 앞의 자원 번호가 그대로라 예전 저장이 어긋나지 않는다
+    const before = s.nodes.length;
+    gen = rng((s.seed ^ 0x5705c) >>> 0);
+    ring('tree', home, 56, 260, 12);
+    ring('rock', home, 56, 260, 14);
+    for (let ty = 1; ty < MAP - 1; ty++) {
+      for (let tx = 1; tx < MAP - 1; tx++) {
+        const v = gen(), type = v < MORE.tree ? 'tree' : v < MORE.tree + MORE.rock ? 'rock' : null;
+        if (type && canSeed(s, tx, ty)) addNode(s, type, tx, ty);
+      }
+    }
+    s.sown = s.nodes.length - before;
   }
 
   // ── 땅 개척 ───────────────────────────────────────────
@@ -1256,7 +1269,7 @@ const RE = (() => {
     for (const [k, n] of Object.entries(d.extra || {})) loot[k] = (loot[k] || 0) + n;
     s.looted.push(i);
     gain(s, loot, s.player, true);
-    const next = d.use ? `\n다음에 오면: ${d.label}` : d.razes ? '\n도끼가 있으면 해체할 수 있다' : '';
+    const next = d.use ? `\n다음에 오면: ${d.label} · 도끼로 해체도 된다` : d.razes ? '\n도끼가 있으면 해체할 수 있다' : '';
     popup(s, { art: 'treasure', tier: d.loot, loot, title: d.name, body: `안을 샅샅이 뒤졌다.\n획득: ${listText(loot)}${next}` });
   }
   // 그 건물에서 지금 할 일: search = 첫 방문, use = 큰 시설 혜택, raze = 작은 건물 해체
@@ -1265,6 +1278,10 @@ const RE = (() => {
     if (!d) return '';
     if (d.loot && !s.looted.includes(i)) return 'search';
     return d.use ? 'use' : d.razes ? 'raze' : '';
+  };
+  const canRaze = (s, i) => { // 보상을 받은(또는 뒤질 것이 없는) 건물은 헐 수 있다
+    const r = s.ruins[i], d = r && !r.off && RUINS[r.kind];
+    return !!d && !!d.razes && (!d.loot || s.looted.includes(i));
   };
   function perkWhy(s, i) { // 혜택을 지금 못 받는 까닭. 받을 수 있으면 ''
     const d = RUINS[s.ruins[i].kind], used = s.perks[i], c = clock(s.t);
@@ -1284,7 +1301,10 @@ const RE = (() => {
   }
   function usePerk(s, i) {
     const d = RUINS[s.ruins[i].kind], why = perkWhy(s, i);
-    if (why) return deny(s, why);
+    if (why) { // 혜택을 못 받는 참이면, 도끼가 있을 때 해체할지 묻는다 (화면이 확인 창을 띄운다)
+      if (!level(s, toolFor(s, { tool: 'axe' }))) return deny(s, why);
+      return emit(s, 'askRaze', { i, text: `${why}. ${d.name} — 해체할까요? '${d.label}' 혜택은 다시 못 씁니다.` });
+    }
     if (d.use === 'rest') return void (s.action = { kind: 'sit', ruin: i, left: 12, total: 12, tick: 0 });
     if (d.use === 'drink') return drink(s, true);
     if (d.use === 'sleep') return sleep(s, true);
@@ -1304,7 +1324,7 @@ const RE = (() => {
   function startRaze(s, i) {
     const tool = toolFor(s, { tool: 'axe' });
     if (!level(s, tool)) return deny(s, broken(s, tool) ? worn(s, tool) : '도끼가 있어야 해체한다');
-    const time = POWERED[tool] ? 2.5 : 6;
+    const big = RUINS[s.ruins[i].kind].big, time = POWERED[tool] ? (big ? 4 : 2.5) : big ? 10 : 6;
     s.action = { kind: 'raze', ruin: i, tool, left: time, total: time, tick: 0.2 };
   }
   function flatten(s, i) { // 해체한 건물: 그림과 벽을 걷어낸다
@@ -1649,7 +1669,7 @@ const RE = (() => {
     if (node) return { kind: 'node', ref: node, label: node.type === 'bush' ? `${ITEMS[berryOf(node)]} 따기` : NODES[node.type].label };
     const crop = closest(s.builds.filter(b => b.stock > 0), p, 22, itemPos);
     if (crop) return { kind: 'crop', ref: crop, label: BUILDS[crop.type].verb };
-    const old = s.ruins.findIndex((r, i) => ruinJob(s, i) === 'raze' && rectDist(p, ruinRect(r)) < 14);
+    const old = s.ruins.findIndex((r, i) => canRaze(s, i) && rectDist(p, ruinRect(r)) < 14); // 받을 혜택이 있으면 위에서 먼저 잡힌다
     if (old >= 0 && level(s, toolFor(s, { tool: 'axe' }))) return { kind: 'ruin', i: old, label: '해체' };
     const well = closest(s.builds.filter(b => b.type === 'well'), p, 24, itemPos);
     if (well && s.hydration < 95) return { kind: 'well', ref: well, label: '우물물 마시기' };
@@ -1737,6 +1757,7 @@ const RE = (() => {
       case 'ruin': {
         faceTo(s, center(ruinRect(s.ruins[tg.i])));
         s.goal = null;
+        if (tg.raze) return canRaze(s, tg.i) ? startRaze(s, tg.i) : false; // 확인을 받은 해체
         const job = ruinJob(s, tg.i);
         if (job === 'search') return search(s, tg.i);
         if (job === 'use') return usePerk(s, tg.i);
@@ -1905,7 +1926,7 @@ const RE = (() => {
     if (!a) return;
     if (a.kind === 'sit') { // 의자에 앉아 쉰다. 불 곁이면 두 배로 낫고 몸이 녹는다
       const roof = a.ruin !== undefined; // 교회에 앉으면 의자 없이도 잘 낫고 몸이 녹는다
-      if (!roof && !s.builds.includes(a.ref)) return void (s.action = null);
+      if (roof ? !s.ruins[a.ruin] || s.ruins[a.ruin].off : !s.builds.includes(a.ref)) return void (s.action = null);
       const warm = litFire(s) ? 2 : 1, camp = !roof && inZone(s, 'camp', itemPos(a.ref)) ? 2 : 1;
       s.hp = clamp(s.hp + (roof ? 4 : 2 * warm * camp) * dt, 0, maxHp(s));
       if (roof || warm > 1) s.temp = clamp(s.temp + (roof ? 5 : 3) * dt);
@@ -1915,7 +1936,7 @@ const RE = (() => {
     const reviving = a.kind === 'revive';
     const ground = a.tx !== undefined;
     const raze = a.kind === 'raze';
-    const stale = raze ? ruinJob(s, a.ruin) !== 'raze' : ground ? !!groundCheck(s, a.kind, a.tx, a.ty)
+    const stale = raze ? !canRaze(s, a.ruin) : ground ? !!groundCheck(s, a.kind, a.tx, a.ty)
       : a.kind === 'crop' ? !a.build.stock || !s.builds.includes(a.build) : a.kind === 'water' ? !s.builds.includes(a.build) : a.ref && a.ref.gone;
     const m = reviving ? beside(s, 26, q => q.id === a.who && q.down > 0) : null;
     if (reviving ? !m : stale) { s.action = null; return; } // 동료가 먼저 끝냈다
@@ -3424,6 +3445,7 @@ const RE = (() => {
 
   const COMMANDS = {
     act: s => interact(s),
+    raze: (s, i) => { const r = s.ruins[whole(i)]; return !!r && rectDist(s.player, ruinRect(r)) < 16 && interact(s, { kind: 'ruin', i: whole(i), raze: true }); },
     light: s => toggleLight(s),
     hold: s => { // 행동 버튼을 누르고 있을 때: 되풀이해도 되는 일만 (문을 들락거리지 않게)
       const tg = nearby(s);
@@ -3612,7 +3634,7 @@ const RE = (() => {
       return save({ ...s, ...s.surface, drops, dive: null, surface: null, player: { ...s.player, ...at } });
     }
     return JSON.stringify({
-      v: 4, seed: s.seed, map: s.map, ...pick(s, SAVED), ...(s.down ? { hp: 1 } : {}), cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
+      v: 4, stocked: 1, seed: s.seed, map: s.map, ...pick(s, SAVED), ...(s.down ? { hp: 1 } : {}), cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
       gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.round(n.gone) || Math.sign(n.gone)]] : [])),
       dug: dugs(s),
       explored: packBits(s.explored), soil: packBits(s.soil), filled: packBits(s.filled), paving: packPaving(s.paving),
@@ -3637,6 +3659,12 @@ const RE = (() => {
         if (built) Object.assign(s[where], s.lot[where]);
         s.known[where] = built;
       }
+    }
+    const first = s.nodes.length - s.sown; // 더 흩은 자원이 시작되는 번호
+    if (!d.stocked) { // 늘리기 전의 저장: 그 뒤에 심거나 돋은 것의 번호는 늘린 수만큼 뒤로 간다
+      const move = ([i, v]) => [i < first ? i : i + s.sown, v];
+      d.gone = d.gone.map(move);
+      d.dug = (d.dug || []).map(move);
     }
     for (const e of s.extra) addNode(s, e.type, e.tx, e.ty);
     for (const [i, gone] of d.gone) if (s.nodes[i]) s.nodes[i].gone = gone;
@@ -3680,6 +3708,14 @@ const RE = (() => {
       });
     }
     for (const i of s.razed) if (s.ruins[i]) s.ruins[i].off = true;
+    if (!d.stocked) { // 새로 흩은 것이 지은 곳·일군 땅·서 있는 자리를 덮지 않게 치운다
+      const near = new Set(), here = outside(s);
+      const mine = [...built, [(here.x / TILE) | 0, (here.y / TILE) | 0]];
+      for (let k = 0; k < MAP * MAP; k++) if (s.soil[k] || s.paving[k] || s.filled[k]) mine.push([k % MAP, (k / MAP) | 0]);
+      for (const [x, y] of mine) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) near.add(key(x + dx, y + dy));
+      for (const e of s.extra) near.add(key(e.tx, e.ty));
+      for (const n of s.nodes.slice(first, first + s.sown)) if (near.has(tileKey(n))) n.gone = -1;
+    }
     raze(s, s.nodes.length - s.extra.length);
     const inside = s.ruins.find(r => !r.off && rectDist(s.player, ruinRect(r)) === 0);
     if (inside) Object.assign(s.player, cell(inside.tx + 1, inside.ty + RUINS[inside.kind].size));

@@ -561,6 +561,7 @@ const UI = (() => {
   return {
     init, hud, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, emotes, rideKind,
     get panel() { return panel; },
+    askRaze: e => ask(e.text, '해체', () => actions.cmd('raze', e.i)), // 보상받은 큰 시설을 헐기 전에 묻는다
     get asking() { return !$('ask').hidden; },
     reset() { shownCard = null; close(); setBuild(false); chatOpen(false); $('chatLog').textContent = ''; $('pause').hidden = true; document.body.classList.remove('paused'); },
   };

@@ -105,7 +105,7 @@ const View = (() => {
     setTimeout(() => el.remove(), 900);
   }
   // 동료가 혼자 겪는 일과, 내가 없는 곳의 일은 건너뛴다
-  const PRIVATE = new Set(['toast', 'deny', 'panel', 'hurt', 'enter']);
+  const PRIVATE = new Set(['toast', 'deny', 'panel', 'hurt', 'enter', 'askRaze']);
   const people = s => [s, ...s.crew];
   const spot = q => (q.inside ? q.out : q.player);
   function consume(s) {
@@ -116,6 +116,7 @@ const View = (() => {
         case 'chat': UI.chat(s, e); if (e.by !== s.id) SFX.play('ping'); continue;
         case 'emote': faces.set(e.by, { k: e.k, until: time + 2.6 }); SFX.play('ping'); continue;
         case 'panel': UI.open(e.name, e); continue;
+        case 'askRaze': UI.askRaze(e); continue;
         case 'gain': floatText(e.text, e.x, e.y); break;
         case 'hit': {
           const actor = people(s).find(q => q.id === e.who);

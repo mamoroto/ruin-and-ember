@@ -2634,7 +2634,7 @@ console.log('OK: 굴 상자 누르기 검사 통과');
     RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
     assert.ok(guest.ruins[i].off && !guest.wall[k], '손님 화면도 빈터');
   }
-  { // 철조망은 뒤질 것 없이 바로 해체. 큰 시설은 해체하지 않는다
+  { // 철조망은 뒤질 것 없이 바로 해체. 큰 시설은 묻기 전에는 헐지 않는다
     const s = fresh();
     s.tools.axe = 1;
     const i = visit(s, 'barbed');
@@ -2649,5 +2649,77 @@ console.log('OK: 굴 상자 누르기 검사 통과');
     s.builds.push({ type: 'campfire', tx: r.tx + 1, ty: r.ty + RE.RUINS.church.size + 1, hp: 100, rot: 0, fuel: 100 });
     assert.ok(!RE.load(RE.save(s)).ruins[i].off, '곁의 모닥불');
   }
+  { // 보상을 받은 큰 시설도 해체한다: 혜택이 먼저, 못 받을 때 묻고 나서
+    const s = fresh(), i = visit(s, 'gas'), r = s.ruins[i], k = r.ty * MAP + r.tx;
+    const asks = () => s.fx.filter(e => e.type === 'askRaze');
+    s.tools.axe = 1; s.fx.length = 0;
+    use(s, i);
+    assert.ok(!asks().length && !s.action, '혜택이 먼저');
+    assert.strictEqual(offered(s, i), '해체');
+    use(s, i);
+    assert.ok(!s.action && !r.off, '묻기 전에는 헐지 않는다');
+    assert.deepStrictEqual(asks().map(e => [e.i, e.who]), [[i, s.id]]);
+    assert.ok(/내일/.test(asks()[0].text) && /해체/.test(asks()[0].text) && /기름 받기/.test(asks()[0].text), asks()[0].text);
+    s.inv.iron = 0;
+    RE.command(s, 0, 'raze', i);
+    assert.strictEqual(s.action?.kind, 'raze');
+    step(s, 12);
+    assert.ok(r.off && !s.wall[k] && s.inv.iron > 0, '큰 시설 자리도 빈터');
+    assert.ok(RE.load(RE.save(s)).ruins[i].off);
+  }
+  { // 안 뒤진 곳은 못 헌다
+    const s = fresh(), i = s.ruins.findIndex(r => r.kind === 'church'), r = s.ruins[i];
+    Object.assign(s.player, { x: (r.tx + 2) * TILE, y: (r.ty + 4) * TILE + 6 });
+    s.tools.axe = 1; s.mobs = [];
+    RE.command(s, 0, 'raze', i);
+    assert.ok(!s.action && !s.looted.includes(i) && !r.off);
+  }
+  { // 빛나는 고목도 뒤진 뒤에는 벤다
+    const s = fresh(), i = visit(s, 'wisp');
+    s.tools.axe = 1; s.inv.wood = 0;
+    assert.strictEqual(offered(s, i), '해체');
+    use(s, i);
+    step(s, 8);
+    assert.ok(s.ruins[i].off && s.inv.wood > 0);
+  }
   console.log('OK: 해체 검사 통과');
+}
+
+{ // 돌·나무: 시작 둘레와 온 지도에 넉넉하다. 늘리기 전의 저장도 자원 번호가 어긋나지 않는다
+  const near = { tree: 0, rock: 0 }, all = { tree: 0, rock: 0 };
+  for (let seed = 1; seed <= 10; seed++) {
+    for (const n of blank(seed).nodes) {
+      if (n.gone < 0 || !(n.type in all)) continue;
+      all[n.type]++;
+      if (Math.hypot(n.x - MAP * TILE / 2, n.y - MAP * TILE / 2) <= 13 * TILE) near[n.type]++;
+    }
+  }
+  assert.ok(near.tree >= 300 && near.rock >= 220, `시작 둘레 ${JSON.stringify(near)}`);
+  assert.ok(all.tree >= 5800 && all.rock >= 5200, `온 지도 ${JSON.stringify(all)}`);
+
+  const s = blank(7), first = s.nodes.length - s.sown; // 늘리기 전에 있던 자원 수
+  assert.ok(s.sown > 300, `늘린 수 ${s.sown}`);
+  const was = JSON.parse(RE.save(s));
+  assert.strictEqual(was.stocked, 1);
+  delete was.stocked;
+  const far = s.nodes.slice(first).find(n => !n.gone && Math.hypot(n.x - s.player.x, n.y - s.player.y) > 30 * TILE);
+  const free = [...Array(MAP * MAP).keys()].find(k => k > 40 * MAP && !s.at.has(k) && !s.water[k] && !s.wall[k]);
+  was.builds = [{ type: 'campfire', tx: (far.x / TILE) | 0, ty: (far.y / TILE) | 0, hp: 100, rot: 0, fuel: 100 }];
+  was.extra = [{ type: 'tree', tx: free % MAP, ty: (free / MAP) | 0 }];
+  was.gone = [...was.gone.filter(([i]) => i < first && i !== 5), [5, -1], [first, -1]]; // 예전 번호 first = 그 뒤에 심은 나무
+  was.dug = [[6, 0.5]];
+  const back = RE.load(JSON.stringify(was));
+  assert.strictEqual(back.nodes.length, s.nodes.length + 1);
+  assert.strictEqual(back.nodes[5].gone, -1);
+  assert.strictEqual(back.nodes[6].dug, 0.5);
+  const sapling = back.nodes[back.nodes.length - 1];
+  assert.deepStrictEqual([sapling.type, sapling.gone], ['tree', -1], '심었다가 벤 나무');
+  assert.ok(back.nodes.find(n => n.x === far.x && n.y === far.y).gone < 0, '지어 둔 자리의 새 자원은 치운다');
+  assert.ok(back.nodes.slice(first, -1).filter(n => !n.gone).length > s.sown * 0.8, '나머지는 새로 생긴다');
+  const cut = game => game.nodes.map(n => n.gone < 0);
+  assert.deepStrictEqual(cut(RE.load(RE.save(back))), cut(back), '다시 저장해도 그대로');
+  const guest = blank(7);
+  RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(back))));
+  assert.deepStrictEqual(cut(guest), cut(back), '손님 화면');
+  console.log('OK: 돌·나무 검사 통과');
 }
