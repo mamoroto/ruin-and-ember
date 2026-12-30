@@ -2894,5 +2894,25 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   assert.ok(late.got.world, '시작한 뒤에 온 친구는 바로 들어온다');
   assert.strictEqual(world.crew.length, 2);
   host.stop();
+
+  // 진행 중인 게임에서 연 방은 대기실이 없다. 중계 서버와 잠깐 끊겨도 방은 남는다 (휴대폰에서 코드를 보내려 앱을 넘기면 끊긴다)
+  const open = async live => {
+    const n = net(), log = { rooms: 0, lost: [] };
+    await n.host({ live, me: () => ({ outfit: 0, job: 'guard' }), room: code => { log.rooms++; seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost: why => log.lost.push(why) });
+    return { n, log, peer: [...peers.values()].pop() };
+  };
+  const dead = await open(true);
+  dead.peer.h.error({ type: 'network' });
+  assert.deepStrictEqual([dead.n.role, dead.log.lost.length], [null, 1], '처음부터 못 열면 알려 준다');
+  const live = await open(true);
+  live.peer.h.open();
+  assert.strictEqual(live.n.lobby, null, '진행 중인 게임은 대기실 없이');
+  for (const type of ['network', 'socket-closed', 'unavailable-id']) live.peer.h.error({ type });
+  live.peer.h.open(); // 다시 이어짐
+  assert.deepStrictEqual([live.n.role, live.n.code, live.log.lost, live.log.rooms], ['host', seen.room, [], 1], '방도 코드도 그대로, 창은 다시 뜨지 않는다');
+  const b = await friend(2, 'guard'), going = RE.create(6);
+  live.n.share(going, 1);
+  assert.ok(b.got.world, '진행 중인 게임에 바로 들어온다');
+  live.n.stop();
   console.log('OK: 대기실 검사 통과');
 })().catch(e => { console.error(e); process.exit(1); });

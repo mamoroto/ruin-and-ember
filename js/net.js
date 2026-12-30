@@ -22,8 +22,10 @@ const Net = (() => {
   // 상대가 보낸 글자는 태그가 되지 못하게 바꾼다
   const read = text => { try { return JSON.parse(text, (k, v) => (typeof v === 'string' ? v.replace(/</g, '‹') : v)); } catch { return null; } };
   const axis = v => Math.max(-1, Math.min(1, Number(v) || 0));
-  // 연결이 살아 있으면 중계 서버 쪽 문제는 넘긴다
-  const harmless = e => (conn?.open || [...links.keys()].some(c => c.open)) && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type);
+  // 중계 서버와 잠깐 끊긴 것. revive 가 다시 잇는다
+  const BLIP = ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected', 'unavailable-id'];
+  // 손님: 방장과 이미 이어져 있으면 넘긴다
+  const harmless = e => !!conn?.open && BLIP.includes(e.type);
   const revive = me => me.on('disconnected', () => setTimeout(() => { if (peer === me && !me.destroyed && me.disconnected) me.reconnect(); }, 2000));
 
   function stop() {
@@ -68,16 +70,17 @@ const Net = (() => {
     stop();
     on = handlers;
     role = 'host';
-    lobby = true;
+    lobby = !handlers.live; // 진행 중인 게임이면 대기실 없이 바로 합류
     const room = Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
     const me = peer = new Peer(PREFIX + room);
-    me.on('open', () => { if (peer === me) { code = room; on.room(room); } });
+    me.on('open', () => { if (peer === me && !code) { code = room; on.room(room); } }); // 다시 이어질 때도 open 이 온다
     me.on('connection', c => {
       c.on('data', text => hear(c, read(text), me));
       c.on('close', () => lose(c));
     });
     me.on('error', e => {
-      if (peer !== me || harmless(e) || e.type === 'peer-unavailable') return;
+      // 열린 방은 친구가 아직 없어도 잠깐 끊긴 것에 없애지 않는다 (휴대폰에서 코드를 보내려 앱을 넘기면 끊긴다)
+      if (peer !== me || e.type === 'peer-unavailable' || (code && BLIP.includes(e.type))) return;
       stop();
       on.lost(`방을 열지 못했습니다 (${e.type})`);
     });

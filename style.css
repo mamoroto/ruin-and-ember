@@ -633,6 +633,8 @@ button, .bar { text-shadow: none; }
 #zoom #zoomIn { background-image: url(assets/ui/d-i-plus.png); background-size: 14px auto; }
 #zoom #mendBtn { flex: none; width: 30px; padding: 0; font-size: 0; background-image: url(assets/ui/d-i-repair.png); background-size: 17px auto; }
 #room { border: 0; border-radius: 8px; background: rgba(255, 255, 255, .08); }
+#room { position: relative; }
+#room::after { content: ""; position: absolute; inset: -9px -8px; } /* 손가락으로 누르기 쉽게 누르는 자리만 넓힌다 */
 
 /* 조작 버튼 */
 #joy { background: url(assets/ui/d-joy.png) center / 100% 100% no-repeat; border: 0; box-shadow: none; opacity: .82; }

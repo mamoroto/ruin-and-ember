@@ -238,7 +238,8 @@ async function hostRoom() {
   try {
     await Net.host({
       me: () => ({ outfit: look, job }),
-      room: openCoop, // 게임은 대기실에서 '시작'을 누를 때 시작한다
+      live: playing, // 진행 중이면 대기실 없이 바로 합류. 아니면 대기실에서 '시작'
+      room: () => { if (playing && !s.me) s.job = job; openCoop(); },
       lobby: drawLobby,
       joined: () => {
         SFX.play('ping');
@@ -688,8 +689,8 @@ function frame(now) {
   framed = performance.now();
   const dt = step(now);
   document.body.classList.toggle('coop', playing && !!s.crew.length);
-  byId('room').hidden = !Net.code;
-  const room = I18n.tr(`방 ${Net.code}`);
+  byId('room').hidden = !Net.code && !(playing && !s.me); // 방이 없으면 여기서 친구를 부른다
+  const room = I18n.tr(Net.code ? `방 ${Net.code}` : '친구 초대');
   if (byId('room').textContent !== room) byId('room').textContent = room;
   if (playing && document.body.classList.contains('touch')) {
     const text = I18n.tr(actLabel());
