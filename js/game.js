@@ -160,6 +160,28 @@ const RE = (() => {
   };
   const SALVAGE = ['wire', 'board', 'cell', 'tire'];
   // 보물 상자 등급. size = 그림 크기 배수. 윗등급일수록 크고 좋은 것이 든다
+  // 폐허와 절벽: size = 차지하는 칸, loot = 뒤지면 나오는 상자 등급(없으면 못 뒤진다), extra = 그곳에서만 더 나오는 것, many = 놓는 수
+  const RUINS = {
+    gas: { name: '무너진 주유소', size: 4, big: true, loot: 'iron', extra: { gas: 4 } },
+    school: { name: '버려진 학교', size: 4, big: true, loot: 'iron', extra: { page: 2 } },
+    church: { name: '낡은 교회', size: 4, big: true, loot: 'iron', extra: { bandage: 3 } },
+    waterworks: { name: '멈춘 정수장', size: 4, big: true, loot: 'iron', extra: { steel: 2 } },
+    tower: { name: '급수탑', size: 3, big: true, loot: 'iron', extra: { chain: 1 } },
+    busstop: { name: '버스 정류장', size: 3, big: true, loot: 'iron', extra: { bar: 2 } },
+    bus: { name: '버려진 스쿨버스', size: 3, big: true, loot: 'iron', extra: { tire: 2 } },
+    heli: { name: '추락한 헬기', size: 4, big: true, loot: 'iron', extra: { motor: 1, cell: 2 } },
+    shack: { name: '판잣집', size: 2, loot: 'wood', many: 2 },
+    lean: { name: '기운 판잣집', size: 2, loot: 'wood', many: 2 },
+    barn: { name: '초가 창고', size: 2, loot: 'wood', extra: { grass: 6 }, many: 2 },
+    burnt: { name: '무너진 집터', size: 2, loot: 'wood', extra: { wood: 8 }, many: 2 },
+    barbed: { name: '철조망 담장', size: 2, many: 2 },
+    scrap: { name: '고철 더미', size: 2, loot: 'wood', extra: { iron: 4 }, many: 2 },
+    tinshed: { name: '양철 창고', size: 2, loot: 'wood', extra: { ingot: 1 }, many: 2 },
+    wisp: { name: '빛나는 고목', size: 2, loot: 'wood', extra: { ember: 5 } },
+    cliff: { name: '절벽', size: 3, stone: true, many: 4 },
+    ledge: { name: '바위 턱', size: 2, stone: true, many: 4 },
+    crag: { name: '돌기둥', size: 2, stone: true, many: 4 },
+  };
   const CHESTS = {
     wood: { name: '낡은 나무 상자', grade: '일반', size: 0.8 },
     iron: { name: '철테 상자', grade: '고급', size: 1 },
@@ -708,6 +730,7 @@ const RE = (() => {
       sod: {}, // 아직 잔디가 덜 자란 간 칸 → 간 시각
       diff: 1, // LEVELS 번호
       wall: new Uint8Array(MAP * MAP), caves: [], delve: {}, relics: [], // 동굴 벽·자리·상태, 찾은 유물
+      ruins: [], trail: null, looted: [], // 폐허 자리, 흙길, 뒤진 곳
       cat: null, trader: null, catDay: 0, traderDay: 0, // 손님
       popups: [], fx: [], over: null,
       crew: [], id: 0, job: '', ammo: 'arrow', world: false, down: 0, ping: null,
@@ -723,7 +746,8 @@ const RE = (() => {
       r.x = r.y = NOWHERE;
     }
     s.caves = planCaves(s.seed);
-    if (!bare) carve(s); // 저장을 불러올 때는 지어 둔 것을 되살린 뒤에 판다
+    s.ruins = planRuins(s);
+    if (!bare) { carve(s); raze(s); } // 저장을 불러올 때는 지어 둔 것을 되살린 뒤에 판다
     reveal(s, mid, mid, 128);
     return s;
   }
@@ -811,7 +835,7 @@ const RE = (() => {
 
   const vacant = (s, tx, ty) => { // 자원이 설 수 있는 땅
     const p = cell(tx, ty);
-    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[key(tx, ty)] && !s.soil[key(tx, ty)] && !s.paving[key(tx, ty)] && !caveTile(s, tx, ty, 1)
+    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[key(tx, ty)] && !s.soil[key(tx, ty)] && !s.paving[key(tx, ty)] && !s.wall[key(tx, ty)] && !caveTile(s, tx, ty, 3)
       && Math.hypot(p.x - SIZE / 2, p.y - SIZE / 2) > 36 && rectDist(p, s.cabin) > 28 && rectDist(p, s.bunker) > 28;
   };
   const canSeed = (s, tx, ty) => !s.at.has(key(tx, ty)) && vacant(s, tx, ty);
@@ -1002,6 +1026,7 @@ const RE = (() => {
   const canEnter = (s, where) => (where === 'cabin' ? s.cabin.stage >= 2 : s.bunker.open);
 
   function comfort(s) {
+    if (s.dive) return s.dive.comfort;
     const count = {};
     let sum = 0;
     const yard = s.builds.filter(b => BUILDS[b.type].cozy && [s.cabin, s.bunker].some(r => rectDist(itemPos(b), r) < YARD_COZY));
@@ -1151,81 +1176,257 @@ const RE = (() => {
   }
 
   // ── 동굴 ──────────────────────────────────────────────
-  // 지도 위의 돌벽 미로. 안은 낮에도 어둡고, 지키는 것들을 다 물리치면 가운데 보물이 열린다
-  const CAVE = 13; // 한 변 (칸)
-  const CAVE_PLAN = [ // 바위에 둘러싸인 넓은 굴. 안쪽 바위 넷은 화살을 피하는 자리
-    '#############',
-    '###.......###',
-    '##.........##',
-    '#...........#',
-    '#..#.....#..#',
-    '#...........#',
-    '#...........#',
-    '#...........#',
-    '#..#.....#..#',
-    '##.........##',
-    '###.......###',
-    '####.....####',
-    '#####...#####',
+  // 지도 위의 던전 입구. 안은 던전 층이 대신하므로 바위 몇 개와 계단뿐이다
+  const CAVE = 5; // 한 변 (칸)
+  const CAVE_PLAN = [ // 뒤를 바위가 두르고 앞이 트였다
+    '.###.',
+    '##.##',
+    '#...#',
+    '.....',
+    '.....',
   ];
-  const CAVE_SPOTS = [[3, 2], [9, 2], [2, 6], [10, 6], [6, 3]]; // 지키는 것이 서는 자리
   const RELICS = {
     lamp: { name: '광부의 태엽등', note: '연료 없이 어둠을 밝힌다' },
     charm: { name: '사냥꾼의 이빨 부적', note: '사냥감에서 하나 더 얻는다' },
     glove: { name: '장인의 가죽 장갑', note: '모든 작업이 25% 빨라진다' },
   };
-  const GUARDS = [['bat', 'bat', 'bat', 'spider', 'bat'], ['bat', 'archer', 'bat', 'spider', 'archer'], ['archer', 'spider', 'bat', 'bat', 'golem']];
-  const turned = (c, u, v) => { // 동굴마다 입구가 다른 쪽을 본다
+  const turned = (c, u, v) => { // c.turn 만큼 90도씩 돌린 자리
     let x = u, y = v;
     for (let i = 0; i < c.turn; i++) [x, y] = [CAVE - 1 - y, x];
     return [c.tx + x, c.ty + y];
   };
   const inCave = (c, u, v) => cell(...turned(c, u, v));
-  const hoardAt = c => inCave(c, 6, 6);
+  const mouthAt = c => inCave(c, (CAVE - 1) / 2, (CAVE - 1) / 2); // 가운데의 던전 계단
   const caveTile = (s, tx, ty, m = 0) => s.caves.find(c => tx >= c.tx - m && ty >= c.ty - m && tx < c.tx + CAVE + m && ty < c.ty + CAVE + m);
   const caveAt = (s, p, m = 0) => caveTile(s, (p.x / TILE) | 0, (p.y / TILE) | 0, m);
+  const ruinRect = r => ({ x: r.tx * TILE, y: r.ty * TILE, w: RUINS[r.kind].size * TILE, h: RUINS[r.kind].size * TILE });
+  function planRuins(s) { // 씨앗만으로 정해지므로 저장하지 않는다
+    const gen = rng((s.seed ^ 0x51ab1e) >>> 0), out = [];
+    const fits = (tx, ty, n) => {
+      for (let y = ty - 1; y <= ty + n; y++) for (let x = tx - 1; x <= tx + n; x++) {
+        if (x < 2 || y < 2 || x > MAP - 3 || y > MAP - 3 || s.water[key(x, y)] || caveTile(s, x, y, 4)) return false;
+      }
+      if (Object.values(s.lot).some(l => Math.hypot(tx + n / 2 - l.x / TILE, ty + n / 2 - l.y / TILE) < 12)) return false; // 시작 때의 거점 터 둘레는 둔다
+      return out.every(r => { const m = RUINS[r.kind].size; return tx > r.tx + m + 2 || r.tx > tx + n + 2 || ty > r.ty + m + 2 || r.ty > ty + n + 2; });
+    };
+    for (const [kind, d] of Object.entries(RUINS)) {
+      const [near, far] = d.big ? [22, 52] : d.stone ? [18, 58] : [15, 50];
+      for (let made = 0, tries = 0; made < (d.many || 1) && tries < 600; tries++) {
+        const a = gen() * Math.PI * 2, r = near + gen() * (far - near);
+        const tx = Math.round(MID + Math.cos(a) * r - d.size / 2), ty = Math.round(MID + Math.sin(a) * r - d.size / 2);
+        if (!fits(tx, ty, d.size) || (d.stone && tries < 300 && s.biome[key(tx, ty)] !== ROCKY)) continue; // 절벽은 바위산에 먼저
+        out.push({ kind, tx, ty });
+        made++;
+      }
+    }
+    return out;
+  }
+  function raze(s, natural = s.nodes.length) { // natural = 지도가 만든 자원 수. 그 뒤에 심거나 돋은 것은 둔다
+    const mine = new Set(s.nodes.slice(natural)); // 폐허 자리를 비우고 길을 막는다. 뒤질 곳은 가까운 큰 폐허와 흙길로 잇는다
+    s.trail = new Uint8Array(MAP * MAP);
+    const live = s.ruins.filter(r => !r.off);
+    for (const r of live) {
+      const n = RUINS[r.kind].size;
+      for (let y = r.ty - 2; y <= Math.min(MAP - 2, r.ty + n + 4); y++) for (let x = r.tx - 2; x <= Math.min(MAP - 2, r.tx + n + 4); x++) {
+        const k = key(x, y), node = s.at.get(k);
+        const close = x >= r.tx - 1 && y >= r.ty - 1 && x <= r.tx + n && y <= r.ty + n; // 둘레 1칸은 모두, 화면 앞쪽은 가리는 큰 나무만 더 비운다
+        if (node && !mine.has(node) && (close || node.type === 'tree')) node.gone = -1;
+        if (x >= r.tx && y >= r.ty && x < r.tx + n && y < r.ty + n) s.wall[k] = 1;
+      }
+    }
+    const door = r => [r.tx + (RUINS[r.kind].size >> 1), r.ty + RUINS[r.kind].size];
+    const big = live.filter(r => RUINS[r.kind].big);
+    for (const r of live) {
+      if (RUINS[r.kind].big || !RUINS[r.kind].loot || !big.length) continue;
+      let [x, y] = door(r);
+      const [gx, gy] = door(big.reduce((a, b) => (Math.hypot(b.tx - x, b.ty - y) < Math.hypot(a.tx - x, a.ty - y) ? b : a)));
+      for (let n = 0; n < 40 && (x !== gx || y !== gy); n++) {
+        s.trail[key(x, y)] = 1;
+        if (Math.abs(gx - x) > Math.abs(gy - y)) x += Math.sign(gx - x); else y += Math.sign(gy - y);
+      }
+    }
+  }
+  function search(s, i) { // 폐허 뒤지기: 한 번만
+    const r = s.ruins[i], d = r && !r.off && RUINS[r.kind];
+    if (!d?.loot || s.looted.includes(i)) return;
+    const loot = chestLoot(s, d.loot);
+    for (const [k, n] of Object.entries(d.extra || {})) loot[k] = (loot[k] || 0) + n;
+    s.looted.push(i);
+    gain(s, loot, s.player, true);
+    popup(s, { art: 'treasure', tier: d.loot, loot, title: d.name, body: `안을 샅샅이 뒤졌다.\n획득: ${listText(loot)}` });
+  }
   function planCaves(seed) { // 씨앗만으로 정해지므로 저장하지 않는다. 손님도 같은 자리를 안다
     const gen = rng((seed ^ 0xca7e5) >>> 0), turn = gen() * Math.PI * 2;
     return Object.keys(RELICS).map((relic, i) => {
       const a = turn + (i * Math.PI * 2) / 3, d = 40 + gen() * 12; // 예전 저장의 정해진 터(24칸)와 겹치지 않는 거리
       const at = v => Math.max(3, Math.min(MAP - CAVE - 3, Math.round(MID + v * d - CAVE / 2)));
-      return { i, tx: at(Math.cos(a)), ty: at(Math.sin(a)), turn: (gen() * 4) | 0, relic };
+      return { i, tx: at(Math.cos(a)), ty: at(Math.sin(a)), turn: gen() < 0.5 ? 0 : 3, relic };
     });
   }
   function carve(s) {
     for (const c of s.caves) {
-      for (let ty = c.ty - 1; ty <= c.ty + CAVE; ty++) {
-        for (let tx = c.tx - 1; tx <= c.tx + CAVE; tx++) {
+      for (let ty = c.ty - 3; ty <= c.ty + CAVE + 2; ty++) { // 땅은 둘레 1칸, 나무·바위는 계단을 가리지 않게 3칸까지
+        for (let tx = c.tx - 3; tx <= c.tx + CAVE + 2; tx++) {
           const k = key(tx, ty), n = s.at.get(k);
+          if (n) n.gone = -1;
+          if (!caveTile({ caves: [c] }, tx, ty, 1)) continue;
           s.water[k] = s.soil[k] = s.filled[k] = 0;
           s.biome[k] = ROCKY;
-          if (n) n.gone = -1;
         }
       }
       CAVE_PLAN.forEach((row, v) => [...row].forEach((ch, u) => { if (ch === '#') s.wall[key(...turned(c, u, v))] = 1; }));
     }
   }
-  const caveState = (s, i) => s.delve[i] || (s.delve[i] = { dead: 0, taken: 0 });
-  const guardsLeft = (s, i) => GUARDS[i].filter((_, g) => !(caveState(s, i).dead & (1 << g))).length;
-  function delve(s) { // 누가 들어서면 지키는 것이 나타나고, 다들 멀어지면 물러간다
-    const day = clock(s.t).day;
-    for (const c of s.caves) {
-      const d = caveState(s, c.i);
-      if (d.taken && day >= d.taken + 3) { d.taken = 0; d.dead = 0; } // 사흘 뒤 다시 채워진다
-      const inside = q => !q.inside && caveAt(s, q.player) === c;
-      const mine = s.mobs.filter(m => m.lair === c.i);
-      if (!mine.length && !d.taken && guardsLeft(s, c.i) && bodies(s).some(q => !q.down && inside(q))) {
-        GUARDS[c.i].forEach((type, g) => {
-          if (d.dead & (1 << g)) return;
-          const p = inCave(c, ...CAVE_SPOTS[g]);
-          Object.assign(addMob(s, type, p.x, p.y), { lair: c.i, g, hx: p.x, hy: p.y });
-        });
-        for (const q of bodies(s).filter(inside)) emit(s, 'toast', { text: '어둠 속에서 무언가 움직인다. 불을 켜고(T), 모두 물리치면 보물이 열린다', who: q.id });
-      } else if (mine.length && !bodies(s).some(q => !q.inside && caveAt(s, q.player, 8) === c)) {
-        s.mobs = s.mobs.filter(m => m.lair !== c.i);
+
+  // ── 던전 ──────────────────────────────────────────────
+  // 동굴 입구로 들어서면 지도를 통째로 바꿔 끼운다. 한 층의 괴물을 다 물리치면 상자와 아래층 계단이 열리고, 5층에 유물이 있다
+  const DEEP = 34, DEEPEST = 5, DEEP_AT = MID - DEEP / 2; // 한 층의 변(칸), 층 수, 지도에서의 자리
+  const WAVES = [
+    { bat: 6, spider: 4 },
+    { bat: 5, archer: 4, spider: 3 },
+    { ghoul: 5, archer: 4, bomber: 3 },
+    { golem: 2, archer: 4, ghoul: 5, spider: 3 },
+    { boss: 1, bat: 6, archer: 4 },
+  ];
+  // 씨앗·동굴·층으로만 정해지므로 저장하지 않고, 손님도 같은 층을 만든다
+  function planFloor(seed, i, floor) {
+    const gen = rng((seed ^ (0xdee9 + i * 131 + floor * 7919)) >>> 0);
+    const g = Array.from({ length: DEEP }, () => Array(DEEP).fill('#'));
+    const open = (u, v) => g[v]?.[u] === '.';
+    const dig = (u, v, r) => {
+      for (let y = 1; y < DEEP - 1; y++) for (let x = 1; x < DEEP - 1; x++) if (Math.hypot(x - u, y - v) <= r) g[y][x] = '.';
+    };
+    // 넓은 방 다섯을 갈지자로 놓고 너른 길로 잇는다. 미로처럼 좁게 만들지 않는다
+    const jit = () => ((gen() * 3) | 0) - 1;
+    const rooms = [[8, 26], [25, 26], [17, 17], [8, 9], [25, 8]].map(([u, v], n) => ({ u: u + jit(), v: v + jit(), r: n === 4 ? 7 : 5 + gen() * 1.5 }));
+    rooms.forEach((a, n) => {
+      dig(a.u, a.v, a.r);
+      const b = rooms[n + 1];
+      if (b) for (let t = 0; t <= 1; t += 0.05) dig(Math.round(a.u + (b.u - a.u) * t), Math.round(a.v + (b.v - a.v) * t), 2.2);
+    });
+    for (const a of rooms.slice(1, 4)) { // 화살을 피할 바위 기둥
+      for (let n = 0; n < 3; n++) {
+        const t = gen() * Math.PI * 2, u = Math.round(a.u + Math.cos(t) * a.r * 0.55), v = Math.round(a.v + Math.sin(t) * a.r * 0.55);
+        if ([-1, 0, 1].every(dy => [-1, 0, 1].every(dx => open(u + dx, v + dy)))) g[v][u] = '#';
       }
     }
+    const [first, , , before, last] = rooms;
+    const dx = last.u - before.u, dy = last.v - before.v, len = Math.hypot(dx, dy) || 1;
+    const entry = [first.u, first.v], chest = [last.u, last.v], stair = [Math.round(last.u + (dx / len) * 4), Math.round(last.v + (dy / len) * 4)];
+    g[chest[1]][chest[0]] = g[stair[1]][stair[0]] = '.';
+    const free = (u, v) => open(u, v) && Math.hypot(u - entry[0], v - entry[1]) >= 9 && Math.hypot(u - chest[0], v - chest[1]) >= 2 && Math.hypot(u - stair[0], v - stair[1]) >= 2
+      && [-1, 0, 1].every(b => [-1, 0, 1].every(a => open(u + a, v + b)));
+    const tiles = g.flatMap((row, v) => row.map((_, u) => [u, v]));
+    const spots = [];
+    const pool = tiles.filter(([u, v]) => free(u, v));
+    while (spots.length < 16 && pool.length) {
+      const [p] = pool.splice((gen() * pool.length) | 0, 1);
+      if (spots.every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) >= 2.5)) spots.push(p);
+    }
+    // 벽에 붙은 바닥: 횃불과 장식 자리 (밟고 지나갈 수 있다)
+    const edge = tiles.filter(([u, v]) => open(u, v) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => !open(u + a, v + b)));
+    const torches = rooms.map(a => edge.filter(([u, v]) => Math.hypot(u - a.u, v - a.v) <= a.r + 1).sort((p, q) => p[0] + p[1] - q[0] - q[1])[0]).filter(Boolean);
+    const decor = [];
+    const rest = edge.slice();
+    while (decor.length < 22 && rest.length) {
+      const [[u, v]] = rest.splice((gen() * rest.length) | 0, 1);
+      if (Math.hypot(u - entry[0], v - entry[1]) > 4 && decor.every(([, a, b]) => Math.hypot(u - a, v - b) >= 3)) decor.push([['crystal', 'stalagmite', 'bones'][(gen() * 3) | 0], u, v]);
+    }
+    return { size: DEEP, plan: g.map(row => row.join('')), entry, chest, stair, spots, torches, decor };
   }
+  const deepSpot = (s, what) => cell(DEEP_AT + s.dive.map[what][0], DEEP_AT + s.dive.map[what][1]);
+  function caveState(s, i) {
+    const d = s.delve[i] || (s.delve[i] = { floor: 0, taken: 0 });
+    if (d.taken && clock(s.t).day >= d.taken + 3) Object.assign(d, { floor: 0, taken: 0 }); // 사흘 뒤 다시 채워진다
+    return d;
+  }
+  // 바깥 지도에서 맡겨 두는 것. 안에서는 거점을 지도 밖에 둔 복사본을 쓴다
+  const ABOVE = ['water', 'wall', 'biome', 'soil', 'filled', 'paving', 'explored', 'nodes', 'at', 'builds', 'grid', 'mobs', 'drops', 'arrows', 'crate', 'cat', 'trader', 'caves', 'extra', 'curing', 'sod', 'raid', 'cabin', 'bunker', 'ruins', 'trail'];
+  function loadFloor(s, i, floor, spawnMobs = true) {
+    const cozy = s.dive ? s.dive.comfort : comfort(s); // 마당을 두고 왔다고 최대 체력이 줄지 않게
+    const left = s.dive ? s.drops : []; // 가득 차서 남긴 것은 잃지 않게 따라온다
+    if (!s.surface) s.surface = Object.fromEntries(ABOVE.map(k => [k, s[k]]));
+    const map = planFloor(s.seed, i, floor), cells = () => new Uint8Array(MAP * MAP);
+    Object.assign(s, {
+      water: cells(), wall: cells().fill(1), biome: cells().fill(ROCKY), soil: cells(), filled: cells(), paving: cells(), explored: cells(),
+      nodes: [], at: new Map(), builds: [], grid: new Map(), mobs: [], drops: [], arrows: [], crate: null, cat: null, trader: null, caves: [], extra: [], curing: [], sod: {}, raid: [], ruins: [], trail: null,
+      cabin: { ...s.surface.cabin, x: NOWHERE, y: NOWHERE }, bunker: { ...s.surface.bunker, x: NOWHERE, y: NOWHERE },
+      dive: { i, floor, open: false, loot: false, comfort: cozy, map },
+    });
+    map.plan.forEach((row, v) => [...row].forEach((ch, u) => { if (ch === '.') s.wall[key(DEEP_AT + u, DEEP_AT + v)] = 0; }));
+    const stairs = deepSpot(s, 'entry'), door = { x: stairs.x, y: stairs.y + 24 }; // 계단 앞에 선다. 위에 서면 E로 도로 나가 버린다
+    bodies(s).forEach((q, n) => {
+      Object.assign(q.player, { x: door.x + (n % 2) * 10, y: door.y + ((n / 2) | 0) * 10, walk: 0 });
+      Object.assign(q, { inside: null, out: null, action: null, goal: null, fishing: null, dash: null, ride: '' });
+      reveal(s, q.player.x, q.player.y, 96);
+    });
+    s.drops = left.map(d => ({ ...d, x: door.x + 14, y: door.y }));
+    emit(s, 'enter');
+    if (!spawnMobs) return;
+    Object.entries(WAVES[floor - 1]).flatMap(([type, n]) => Array(n).fill(type)).forEach((type, n) => {
+      const [u, v] = type === 'boss' ? map.chest : map.spots[n % map.spots.length], p = cell(DEEP_AT + u, DEEP_AT + v);
+      Object.assign(addMob(s, type, p.x, p.y, (floor - 1) * 0.4), { deep: true, hx: p.x, hy: p.y });
+    });
+  }
+  function climbOut(s) {
+    if (!s.dive) return;
+    const c = s.surface.caves.find(c => c.i === s.dive.i), door = mouthAt(c), left = s.drops;
+    Object.assign(s, s.surface);
+    s.drops.push(...left.map(d => ({ ...d, x: door.x, y: door.y + 20 })));
+    s.surface = s.dive = null;
+    bodies(s).forEach((q, n) => {
+      Object.assign(q.player, { x: door.x + (n % 2) * 10, y: door.y + 14 + ((n / 2) | 0) * 8, walk: 0 });
+      Object.assign(q, { action: null, goal: null, fishing: null, dash: null });
+    });
+    emit(s, 'enter');
+  }
+  function enterDeep(s, i) { // 누가 들어가든 모두 함께 들어간다
+    if (s.dive || !s.caves.some(c => c.i === i)) return;
+    const d = caveState(s, i);
+    if (d.taken) return toast(s, `비어 있다. ${Math.max(1, d.taken + 3 - clock(s.t).day)}일 뒤에 다시 채워진다`);
+    const floor = Math.min(d.floor + 1, DEEPEST);
+    loadFloor(s, i, floor);
+    tell(s, `던전 ${floor}층. 괴물을 모두 물리치면 아래층 계단이 열린다. 불을 켜자(T)`);
+  }
+  function descend(s) {
+    const { i, floor, open } = s.dive;
+    if (!open) return toast(s, `남은 괴물 ${s.mobs.filter(hostile).length}마리를 먼저 물리치자`);
+    if (floor >= DEEPEST) return climbOut(s);
+    loadFloor(s, i, floor + 1);
+    tell(s, floor + 1 === DEEPEST ? '던전 5층. 가장 깊은 곳, 주인이 기다린다' : `던전 ${floor + 1}층`);
+  }
+  function deepCheck(s) {
+    const v = s.dive;
+    if (!v || v.open || s.mobs.some(hostile)) return;
+    v.open = true;
+    const d = caveState(s, v.i);
+    d.floor = Math.max(d.floor, v.floor);
+    tell(s, v.floor < DEEPEST ? '모두 물리쳤다. 상자와 아래층 계단이 열렸다' : '주인을 쓰러뜨렸다. 큰 보물상자가 열렸다');
+  }
+  function openDeep(s) {
+    const v = s.dive;
+    if (!v.open) return toast(s, '지키는 것이 남아 있다');
+    if (v.loot) return toast(s, '비어 있다');
+    v.loot = true;
+    const c = s.surface.caves.find(c => c.i === v.i), relic = RELICS[c.relic];
+    const last = v.floor === DEEPEST, first = last && !s.relics.includes(c.relic);
+    const tier = first ? 'relic' : last ? 'gold' : v.floor > 2 ? 'iron' : 'wood', loot = chestLoot(s, tier);
+    if (first) s.relics.push(c.relic);
+    if (last) Object.assign(caveState(s, v.i), { taken: clock(s.t).day });
+    const p = deepSpot(s, 'chest');
+    emit(s, 'open', { x: p.x, y: p.y });
+    gain(s, loot, s.player, true);
+    popup(s, {
+      art: 'treasure', tier, loot, title: first ? relic.name : CHESTS[tier].name,
+      body: `${first ? `던전 가장 깊은 곳에서 ${relic.name}를 찾았다. ${relic.note}.\n` : `${v.floor}층의 상자를 열었다.\n`}획득: ${listText(loot)}`,
+    });
+  }
+  function fainted(s) { // 던전에서 쓰러지면 게임이 끝나는 대신 동굴 앞에서 정신을 차린다
+    climbOut(s);
+    for (const who of bodies(s).map(q => q.id)) as(s, who, () => Object.assign(s, { down: 0, bleed: 0, hp: Math.round(maxHp(s) * 0.3) }));
+    tell(s, '쓰러졌다가 동굴 앞에서 겨우 정신을 차렸다. 깬 층은 다시 내려가지 않아도 된다');
+  }
+
   function chestLoot(s, tier) {
     const some = (a, b) => a + ((rand(s) * (b - a + 1)) | 0), luck = (p, what) => (rand(s) < p ? what : {});
     const food = () => (rand(s) < 0.5 ? { cooked: 2 } : { stew: 1 });
@@ -1233,25 +1434,6 @@ const RE = (() => {
     if (tier === 'iron') return { iron: some(3, 5), rope: some(1, 2), bandage: 2, wire: 2, cell: 1, gas: 1, ...food(), ...luck(0.35, { page: 1 }) };
     if (tier === 'gold') return { ingot: 3, steel: 1, page: 1, wire: 2, cell: 2, board: 1, tire: 1, gas: 3, stew: 2 };
     return { page: 3, ingot: 3, steel: 2, gas: 3, motor: 1 };
-  }
-  function openHoard(s, i) {
-    const c = s.caves.find(c => c.i === i);
-    if (!c) return;
-    const d = caveState(s, i);
-    if (d.taken) return toast(s, `비어 있다. ${Math.max(1, d.taken + 3 - clock(s.t).day)}일 뒤에 다시 채워진다`);
-    if (guardsLeft(s, i)) return toast(s, `지키는 것이 남아 있다. ${guardsLeft(s, i)}마리`);
-    const first = !s.relics.includes(c.relic), relic = RELICS[c.relic];
-    const tier = first ? 'relic' : 'gold', loot = chestLoot(s, tier);
-    if (first) s.relics.push(c.relic);
-    d.taken = clock(s.t).day;
-    d.tier = tier;
-    const p = hoardAt(c);
-    emit(s, 'open', { x: p.x, y: p.y });
-    gain(s, loot, s.player, true);
-    popup(s, {
-      art: 'treasure', tier, loot, title: first ? relic.name : CHESTS[tier].name,
-      body: `${first ? `동굴 깊은 곳에서 ${relic.name}를 찾았다. ${relic.note}.\n` : '다시 채워진 보물을 챙겼다.\n'}획득: ${listText(loot)}`,
-    });
   }
   const compass = (from, to) => { // 화면에서 보이는 방향
     const dx = (to.x - from.x) - (to.y - from.y), dy = ((to.x - from.x) + (to.y - from.y)) / 2;
@@ -1304,11 +1486,12 @@ const RE = (() => {
   const ahead = s => { const p = s.player, [fx, fy] = s.face; return { tx: ((p.x + fx * 14) / TILE) | 0, ty: ((p.y + fy * 14) / TILE) | 0 }; };
   const clearGround = (s, tx, ty) => { // 아무것도 없는 맨땅
     const k = key(tx, ty), n = s.at.get(k), c = cell(tx, ty);
-    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[k] && !s.grid.has(k) && !s.paving[k] && (!n || n.gone) // 다시 생기길 기다리는 자리도 안 보이니 빈 땅
+    return tx > 0 && ty > 0 && tx < MAP - 1 && ty < MAP - 1 && !s.water[k] && !s.wall[k] && !s.grid.has(k) && !s.paving[k] && (!n || n.gone) // 다시 생기길 기다리는 자리도 안 보이니 빈 땅
       && ![s.cabin, s.bunker].some(r => rectDist(c, r) < 10);
   };
   // 못 하는 까닭 (할 수 있으면 null)
   function groundCheck(s, kind, tx, ty) {
+    if (s.dive) return '던전 바닥은 팔 수 없다';
     const k = key(tx, ty);
     if (caveTile(s, tx, ty, 1)) return '동굴의 돌바닥은 팔 수 없다';
     if (kind === 'fill') {
@@ -1363,6 +1546,7 @@ const RE = (() => {
     const p = s.player;
     if (s.down) return null;
     if (beside(s, 22, fallen)) return { kind: 'revive', label: '살리기' };
+    if (s.dive) return deepNearby(s);
     if (s.inside) {
       if (dist(p, doorIn(s)) < 13) return { kind: 'exit', label: '밖으로 나가기' };
       const fixed = fixtureAt(s);
@@ -1383,10 +1567,9 @@ const RE = (() => {
     }
     if (s.crate && s.crate.fall <= 0 && dist(p, s.crate) < 22) return { kind: 'crate', ref: s.crate, label: '상자 열기' };
     const cave = caveAt(s, p);
-    if (cave && dist(p, hoardAt(cave)) < 22) { // 연 상자·지키는 상자도 대상이다. 눌렀는데 아무 일도 없으면 고장처럼 보인다
-      const left = guardsLeft(s, cave.i);
-      return { kind: 'hoard', i: cave.i, label: caveState(s, cave.i).taken ? '빈 상자' : left ? `지키는 것 ${left}` : '보물 열기' };
-    }
+    if (cave && dist(p, mouthAt(cave)) < 22) return { kind: 'mouth', i: cave.i, label: caveState(s, cave.i).taken ? '비어 있다' : '던전 들어가기' };
+    const wreck = s.ruins.findIndex((r, i) => RUINS[r.kind].loot && !r.off && !s.looted.includes(i) && rectDist(p, ruinRect(r)) < 14);
+    if (wreck >= 0) return { kind: 'ruin', i: wreck, label: '뒤지기' };
     const fire = closest(s.builds.filter(b => FUEL[b.type] && b.fuel < FUEL[b.type].low), p, 24, itemPos);
     if (fire && s.inv.wood >= FUEL[fire.type].wood) return { kind: 'fuel', ref: fire, label: '장작 넣기' };
     const aim = aimed(s), foe = aim && closest(s.mobs.filter(hostile), p, aim.range);
@@ -1420,6 +1603,16 @@ const RE = (() => {
     return site ? { kind: 'site', where: site.where, ref: site.ref, label: site.name } : digAction(s); // 건축물 수리는 where 대신 ref
   }
 
+  function deepNearby(s) {
+    const p = s.player, v = s.dive, foes = s.mobs.filter(hostile), mob = closest(foes, p, reachOf(s) + 5);
+    if (mob) return { kind: 'mob', ref: mob, label: '공격' };
+    if (v.open && !v.loot && dist(p, deepSpot(s, 'chest')) < 22) return { kind: 'loot', label: '상자 열기' };
+    if (dist(p, deepSpot(s, 'stair')) < 20) return { kind: 'stair', label: !v.open ? `남은 괴물 ${foes.length}` : v.floor < DEEPEST ? `${v.floor + 1}층으로` : '밖으로 나가기' };
+    if (dist(p, deepSpot(s, 'entry')) < 20) return { kind: 'climb', label: '위로 올라가기' };
+    const aim = aimed(s), far = aim && closest(foes, p, aim.range);
+    return far ? { kind: 'mob', ref: far, label: '쏘기' } : null;
+  }
+
   function inReach(s, tg) {
     const p = s.player;
     switch (tg.kind) {
@@ -1427,7 +1620,11 @@ const RE = (() => {
       case 'mob': return dist(p, tg.ref) < (aimed(s)?.ammo ? aimed(s).range : reachOf(s));
       case 'revive': return !!beside(s, 22, fallen);
       case 'crate': return dist(p, tg.ref) < 20;
-      case 'hoard': return s.caves.some(c => c.i === tg.i && dist(p, hoardAt(c)) < 22);
+      case 'ruin': return !!s.ruins[tg.i] && rectDist(p, ruinRect(s.ruins[tg.i])) < 16;
+      case 'mouth': return s.caves.some(c => c.i === tg.i && dist(p, mouthAt(c)) < 22);
+      case 'loot': return !!s.dive && dist(p, deepSpot(s, 'chest')) < 22;
+      case 'stair': return !!s.dive && dist(p, deepSpot(s, 'stair')) < 20;
+      case 'climb': return !!s.dive && dist(p, deepSpot(s, 'entry')) < 20;
       case 'enter': return dist(p, doorOut(s, tg.where)) < 14;
       case 'exit': return dist(p, doorIn(s)) < 12;
       case 'bed': case 'station': return dist(p, itemPos(tg.ref)) < 23;
@@ -1464,7 +1661,11 @@ const RE = (() => {
       }
       case 'mob': return attack(s, tg.ref);
       case 'crate': return openCrate(s);
-      case 'hoard': return openHoard(s, tg.i);
+      case 'ruin': faceTo(s, center(ruinRect(s.ruins[tg.i]))); s.goal = null; return search(s, tg.i);
+      case 'mouth': return enterDeep(s, tg.i);
+      case 'loot': return s.dive && openDeep(s);
+      case 'stair': return s.dive && descend(s);
+      case 'climb': return climbOut(s);
       case 'pick': {
         if (!tg.ref.stock) return toast(s, '아직 자라는 중이다');
         tg.ref.stock = 0;
@@ -1544,7 +1745,7 @@ const RE = (() => {
 
   // 수리·단계 올리기 대상
   function repairSite(s) {
-    if (s.inside) return null;
+    if (s.inside || s.dive) return null;
     const p = s.player;
     const nearHouse = rectDist(p, s.cabin) < 20;
     if (nearHouse && s.cabin.stage >= 2 && s.cabin.hp < HOUSE_HP[s.cabin.stage]) {
@@ -1742,6 +1943,7 @@ const RE = (() => {
       if (!station(s, 'bench')) return { known: false, why: '작업대 곁에서 연구' };
       return has(s, r.study) ? { known: false, learn: true } : { known: false, why: '연구 재료 부족' };
     }
+    if (!RECIPES[id]) return { known: true }; // 설비는 터 잡기에서 짓는다. 제작 비용이 없다
     if (r.tool) {
       const [kind, tier] = r.tool;
       if (s.tools[kind] >= tier) return { known: true, owned: true, why: '보유 중' };
@@ -1839,6 +2041,7 @@ const RE = (() => {
 
   // 전체 수리: 닳은 도구(망치 먼저), 부서진 건축물, 집. 건축물은 멀리 있어도 고치고 망치는 닳지 않는다
   function mendPlan(s) {
+    if (s.dive) return { jobs: [], count: 0, cost: {} };
     const jobs = [];
     for (const k of ['hammer', ...Object.keys(LIFE).filter(k => k !== 'hammer')]) {
       if (lifeOf(s, k) && s.used[k]) jobs.push({ cost: mendCost(s, k), can: () => k === 'hammer' || station(s, 'bench'), run: () => { s.used[k] = 0; } });
@@ -2025,6 +2228,7 @@ const RE = (() => {
         const front = y === y0 + n, k = key(x, y);
         if (x < 1 || y < 1 || x > MAP - 2 || y > MAP - 2) return '지도 밖이다';
         if (caveTile(s, x, y, 2)) return '동굴에는 지을 수 없다';
+        if (s.wall[k]) return '폐허 자리에는 지을 수 없다';
         if (!s.explored[k]) return '가 본 곳에만 짓는다';
         if (front ? s.water[k] === WATER : s.water[k]) return '물 위에는 지을 수 없다';
         const node = s.at.get(k), b = s.grid.get(k);
@@ -2057,6 +2261,7 @@ const RE = (() => {
   // ── 건설 ──────────────────────────────────────────────
   function placeCheck(s, type, tx, ty) {
     const d = BUILDS[type];
+    if (s.dive) return '던전에서는 지을 수 없다';
     if (!isKnown(s, type)) return '작업대에서 먼저 연구해야 한다';
     if (type !== 'campfire' && !d.home && d.pave !== PAVE.dirt && !level(s, 'hammer')) return broken(s, 'hammer') ? worn(s, 'hammer') : '망치가 필요하다 (제작 C)';
     if (d.dig && !level(s, 'shovel')) return broken(s, 'shovel') ? worn(s, 'shovel') : '땅을 팔 삽이 필요하다 (제작 C)';
@@ -2071,6 +2276,7 @@ const RE = (() => {
     } else {
       if (tx < 1 || ty < 1 || tx > MAP - 2 || ty > MAP - 2) return '지도 밖이다';
       if (caveTile(s, tx, ty, 1)) return '동굴에는 지을 수 없다';
+      if (s.wall[key(tx, ty)]) return '폐허 자리에는 지을 수 없다';
       if (d.home) return lotCheck(s, d.home, tx, ty) || (has(s, buildCost(s, type)) ? null : `재료 부족: ${costText(d.cost)}`);
       const c = cell(tx, ty), k = key(tx, ty);
       if (dist(c, s.player) > 72) return '너무 멀다';
@@ -2114,7 +2320,7 @@ const RE = (() => {
     for (let y = ty - wide; y <= ty + wide; y++) {
       for (let x = tx - wide; x <= tx + wide; x++) {
         const k = key(x, y);
-        if ((x !== tx || y !== ty) && (x < 1 || y < 1 || x > MAP - 2 || y > MAP - 2 || caveTile(s, x, y, 1) || paveCheck(s, d, x, y))) continue;
+        if ((x !== tx || y !== ty) && (x < 1 || y < 1 || x > MAP - 2 || y > MAP - 2 || caveTile(s, x, y, 1) || s.wall[key(x, y)] || paveCheck(s, d, x, y))) continue;
         if (s.paving[k] > PAVE.dirt) gain(s, paveBuild(s.paving[k]).cost, at, true); // 갈아 깔면 앞의 재료를 돌려받는다
         s.paving[k] = d.pave;
         if (d.pave === PAVE.lawn) s.sod[k] = s.t;
@@ -2221,7 +2427,7 @@ const RE = (() => {
 
   function expand(s) {
     const cost = expandCost(s);
-    if (!cost) return false;
+    if (!cost || s.dive) return false;
     if (!level(s, 'hammer')) return deny(s, broken(s, 'hammer') ? worn(s, 'hammer') : '망치가 필요하다');
     if (!has(s, cost)) return deny(s, `필요: ${costText(cost)}`);
     pay(s, cost);
@@ -2266,7 +2472,7 @@ const RE = (() => {
     const c = clock(s.t);
     if (!c.night) return toast(s, '아직 잘 시간이 아니다');
     if (c.storm) return toast(s, '폭풍 소리에 잠들 수 없다');
-    if (s.mobs.some(m => hostile(m) && m.lair === undefined) || s.raid.length) return toast(s, '밖에 무언가 있다. 물리치기 전에는 잘 수 없다');
+    if (s.mobs.some(hostile) || s.raid.length) return toast(s, '밖에 무언가 있다. 물리치기 전에는 잘 수 없다');
     if (s.crew.some(q => q.down || q.inside !== s.inside)) return toast(s, '동료도 모두 같은 곳 안에 있어야 잠들 수 있다');
     for (const q of s.crew) Object.assign(q, { hp: maxHp(s, q), temp: 100, food: clamp(q.food - 15), hydration: clamp(q.hydration - 15), bleed: 0, action: null });
     const rough = !s.inside && !litFire(s); // 불 없는 노숙은 덜 낫고 춥다
@@ -2297,7 +2503,6 @@ const RE = (() => {
   function hurtMob(s, m, damage) {
     m.hp -= damage;
     if (m.hp > 0 || !s.mobs.includes(m)) return;
-    if (m.lair !== undefined) caveState(s, m.lair).dead |= 1 << m.g;
     s.mobs.splice(s.mobs.indexOf(m), 1);
     const d = MOBS[m.type];
     if (!d.wild) s.stats.kills++;
@@ -2556,7 +2761,7 @@ const RE = (() => {
     if (m.heading != null) advance(s, m, { x: m.x + Math.cos(m.heading) * 20, y: m.y + Math.sin(m.heading) * 20 }, dt, d.speed * 0.3, false);
   }
 
-  function guard(s, m, dt, q, near) { // 동굴을 지키는 것: 들어온 사람만 쫓고, 없으면 제자리로
+  function guard(s, m, dt, q, near) { // 던전의 괴물: 가까이 온 사람을 쫓고, 없으면 제자리로
     const d = MOBS[m.type];
     if (q && d.shoot && near < d.shoot.range && clearShot(s, m, q.player)) {
       m.flip = q.player.x < m.x;
@@ -2567,7 +2772,7 @@ const RE = (() => {
       if (m.cd <= 0) { m.cd = 1.5; strike(s, q, d.dmg); }
       return;
     }
-    const goal = q && near < 90 ? q.player : { x: m.hx, y: m.hy };
+    const goal = q && near < 130 ? q.player : { x: m.hx, y: m.hy };
     m.flip = goal.x < m.x;
     if (dist(m, goal) > 3) advance(s, m, goal, dt, d.speed * (q ? 1 : 0.5), false);
   }
@@ -2590,10 +2795,13 @@ const RE = (() => {
         continue;
       }
       let q = null, near = Infinity;
-      const lair = m.lair === undefined ? null : s.caves.find(c => c.i === m.lair);
-      if (m.lair !== undefined && !lair) { s.mobs.splice(s.mobs.indexOf(m), 1); continue; }
-      for (const o of open) { const gap = dist(m, o.player); if (gap < near && (!lair || caveAt(s, o.player) === lair)) { near = gap; q = o; } }
-      if (lair) { guard(s, m, dt, q, near); continue; }
+      for (const o of open) { const gap = dist(m, o.player); if (gap < near) { near = gap; q = o; } }
+      if (m.deep) {
+        m.aim = q ? q.id : null;
+        if (d.boom && q && near < 130) creep(s, m, dt, open, false);
+        else guard(s, m, dt, q, near);
+        continue;
+      }
       if (d.wild) { roam(s, m, dt, q, near); continue; }
       m.aim = q ? q.id : null; // 누구를 노리는지: 뒤치기 판정에 쓴다
       if (d.boom) { creep(s, m, dt, open, house); continue; }
@@ -2776,6 +2984,7 @@ const RE = (() => {
     if (zone === SNOW) cold += 1.5;
     if (dressed('coat')) cold *= 0.5;
     if (dressed('raincoat') && c.storm) cold *= 0.75;
+    if (s.dive) cold = 0;
     let heat = 0;
     if (litFire(s)) heat = c.storm && shelter === 1 ? 1.6 : 5; // 폭풍 속 노천 불은 약해진다
     if (home) heat = station(s, 'fire') ? 6 : s.inside === 'bunker' ? 2 : [0, 0, 1.5, 3, 3][s.cabin.stage] + (s.cabin.base === 'wood' ? 0.5 : 0);
@@ -2839,10 +3048,10 @@ const RE = (() => {
   }
 
   function dawn(s, c) {
-    s.mobs = s.mobs.filter(m => MOBS[m.type].wild || m.lair !== undefined);
+    s.mobs = s.mobs.filter(m => MOBS[m.type].wild);
     if (c.day === 2 && s.caves.length) { // 첫 아침에 동굴의 흔적을 알려 준다
-      const home = outside(s), near = closest(s.caves.map(hoardAt), home, Infinity);
-      toast(s, `${compass(home, near)}쪽에 동굴이 있다는 흔적을 발견했다`);
+      const home = outside(s), near = closest(s.caves.map(mouthAt), home, Infinity);
+      toast(s, `${compass(home, near)}쪽 동굴에 던전 입구가 있다는 흔적을 발견했다`);
     }
     s.raid = [];
     s.arrows = [];
@@ -2940,7 +3149,7 @@ const RE = (() => {
     ['집 안과 마당을 꾸며 아늑함 8 이상 만들기', s => comfort(s) >= 8],
     ['삽을 만들고 벙커 파기 (건설 B)', s => s.bunker.open],
     ['7일째 밤의 폭풍과 대습격 버티기', s => s.won],
-    ['동굴을 찾아 가장 깊은 곳의 보물 열기', s => s.relics.length > 0 || !s.caves.length],
+    ['던전 5층까지 내려가 보물 열기', s => s.relics.length > 0 || (!s.caves.length && !s.dive)],
     ['부품을 모아 전기톱 만들기', s => s.tools.saw],
     ['AI 채집 로봇을 놓아 자동으로 모으기', s => s.builds.some(b => b.type === 'robot')],
   ];
@@ -2948,20 +3157,20 @@ const RE = (() => {
 
   function burn(s, dt, c) {
     const before = clock(s.t - dt);
-    if (c.night && !before.night && !lightOf(s)) toast(s, '어두워진다. 손 횃불을 만들어 T로 켜자');
+    if (!s.dive && c.night && !before.night && !lightOf(s)) toast(s, '어두워진다. 손 횃불을 만들어 T로 켜자');
     if (!s.light) return;
-    if (!c.dark && before.dark > 0 && !s.inside && !caveAt(s, s.player)) { s.light = 0; return toast(s, '날이 밝아 불을 껐다'); }
+    if (!c.dark && before.dark > 0 && !s.inside && !s.dive) { s.light = 0; return toast(s, '날이 밝아 불을 껐다'); }
     if (s.tools.flash && s.power > 0) return spendPower(s, FLASH_DRAIN * dt);
     if (s.burn <= 0) {
       if (!(s.inv.htorch > 0)) { s.light = 0; return toast(s, '불이 꺼졌다. 손 횃불이 더 필요하다'); }
       s.inv.htorch--;
       s.burn = TORCH_TIME;
     }
-    s.burn = Math.max(0, s.burn - dt * (c.rain || c.storm ? 1.6 : 1));
+    s.burn = Math.max(0, s.burn - dt * ((c.rain || c.storm) && !s.dive ? 1.6 : 1));
   }
   function toggleLight(s) {
     if (s.light) { s.light = 0; return; }
-    if (!clock(s.t).dark && !s.inside && !caveAt(s, s.player)) return deny(s, '아직 밝다. 해가 지면 켜자');
+    if (!clock(s.t).dark && !s.inside && !s.dive) return deny(s, '아직 밝다. 해가 지면 켜자');
     if (!(s.tools.flash && s.power > 0) && !(s.burn > 0)) {
       if (!(s.inv.htorch > 0)) return deny(s, '손 횃불이 없다 (제작 C: 목재 1 · 풀 2)');
       s.inv.htorch--;
@@ -2989,7 +3198,6 @@ const RE = (() => {
     fishingTick(s, dt);
     survive(s, dt, c);
     burn(s, dt, c);
-    delve(s);
     if (!s.inside) {
       reveal(s, s.player.x, s.player.y, vision(c, lightOf(s)));
     }
@@ -2997,7 +3205,7 @@ const RE = (() => {
 
   function collapse(s) { // 혼자면 끝, 여럿이면 쓰러졌다가 동료가 일으킨다
     if (!s.crew.length) {
-      if (s.hp <= 0) finish(s, false);
+      if (s.hp <= 0) s.dive ? fainted(s) : finish(s, false);
       return;
     }
     for (const who of bodies(s).map(q => q.id)) as(s, who, () => {
@@ -3009,14 +3217,15 @@ const RE = (() => {
       for (const q of s.crew) emit(s, 'toast', { text: `${nameOf(s)}${josa(nameOf(s))} 쓰러졌다! 곁에서 행동(E)으로 살리자`, who: q.id });
     });
     const all = bodies(s); // 살릴 때를 놓쳤거나 모두 쓰러지면 끝
-    if (all.some(q => q.down < 0) || all.every(q => q.down)) finish(s, false);
+    if (all.some(q => q.down < 0) || all.every(q => q.down)) s.dive ? fainted(s) : finish(s, false);
   }
 
   function update(s, dt, move = { x: 0, y: 0 }, more = []) { // more = 손님 걸음 (1명이면 하나, 여럿이면 번호순 목록)
     if (s.over || s.popups.length || s.paused) return;
     s.world = true;
+    const deep = !!s.dive; // 던전 안에서는 바깥 시간이 멈춘다
     const was = clock(s.t);
-    s.t += dt;
+    if (!deep) s.t += dt;
     if (!s.won && s.t >= END) s.t = END;
     const c = clock(s.t);
     if (c.night && !was.night) nightfall(s, c);
@@ -3025,7 +3234,7 @@ const RE = (() => {
     if (!c.night && !was.night && was.left > 30 && c.left <= 30) {
       toast(s, `곧 해가 진다. 오늘 밤: ${Object.entries(raidPlan(s, c.day)).map(([t, n]) => `${MOBS[t].name} ${n}`).join(' · ')}`);
     }
-    if (!c.night && (s.wildT -= dt) <= 0) {
+    if (!deep && !c.night && (s.wildT -= dt) <= 0) {
       s.wildT = WILD_EVERY;
       stock(s);
     }
@@ -3034,7 +3243,7 @@ const RE = (() => {
       if (!spawn(s, type)) s.raid.push(type);
       s.raidTimer = s.raidGap;
     }
-    if (!c.night && !c.storm && c.day !== s.crateDay && s.t - (c.day - 1) * CYCLE >= DROP_AT) {
+    if (!deep && !c.night && !c.storm && c.day !== s.crateDay && s.t - (c.day - 1) * CYCLE >= DROP_AT) {
       s.crateDay = c.day;
       dropSupply(s);
     }
@@ -3043,15 +3252,18 @@ const RE = (() => {
     for (const who of bodies(s).map(q => q.id)) as(s, who, () => tick(s, dt, moves[who] || { x: 0, y: 0 }, c));
     prowl(s, dt);
     volley(s, dt);
-    defenses(s, dt);
-    regrow(s, dt);
-    crunch(s);
-    watchZones(s);
-    visitors(s, dt);
-    cultivate(s, dt);
-    cure(s);
-    charge(s, dt, c);
-    robots(s, dt);
+    deepCheck(s);
+    if (!s.dive) { // 층을 막 내려갔거나 올라온 틱에도 지금 지도를 본다
+      defenses(s, dt);
+      regrow(s, dt);
+      crunch(s);
+      watchZones(s);
+      visitors(s, dt);
+      cultivate(s, dt);
+      cure(s);
+      charge(s, dt, c);
+      robots(s, dt);
+    }
     for (const b of s.builds) if (b.type === 'torch' || b.type === 'streetlamp' || BUILDS[b.type].gun) { const p = itemPos(b); if (!b.lit) { reveal(s, p.x, p.y, 56); b.lit = 1; } }
     if (s.ping && (s.ping.t -= dt) <= 0) s.ping = null;
     while (GOALS[s.step] && GOALS[s.step][1](s)) {
@@ -3082,7 +3294,11 @@ const RE = (() => {
       case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return cell(tg.tx, tg.ty);
       case 'tap': case 'hearth': return { x: fixtureX(s, tg.kind === 'hearth' ? 'hearth' : fixtures(s)[0]), y: 9 };
       case 'revive': return tg.at;
-      case 'hoard': return hoardAt(s.caves.find(c => c.i === tg.i));
+      case 'mouth': return mouthAt(s.caves.find(c => c.i === tg.i));
+      case 'ruin': { const b = ruinRect(s.ruins[tg.i]); return { x: clamp(s.player.x, b.x, b.x + b.w), y: clamp(s.player.y, b.y, b.y + b.h) }; }
+      case 'loot': return deepSpot(s, 'chest');
+      case 'stair': return deepSpot(s, 'stair');
+      case 'climb': return deepSpot(s, 'entry');
       default: return tg.ref.tx === undefined ? tg.ref : cell(tg.ref.tx, tg.ref.ty);
     }
   }
@@ -3093,7 +3309,7 @@ const RE = (() => {
     const { kind, where, ref, tx, ty } = tg;
     if (kind === 'node') return { kind, i: s.nodes.indexOf(ref) };
     if (kind === 'mob') return { kind, id: ref.id };
-    if (kind === 'hoard') return { kind, i: tg.i };
+    if (kind === 'mouth' || kind === 'ruin') return { kind, i: tg.i };
     if (kind === 'bed' || kind === 'station' || kind === 'fuel' || kind === 'crop' || kind === 'well' || kind === 'purify' || kind === 'box' || kind === 'tent' || kind === 'sit' || kind === 'pick' || kind === 'water') return s.inside ? { kind, i: s[s.inside].items.indexOf(ref) } : { kind, tx: ref.tx, ty: ref.ty };
     return { kind, where, tx, ty };
   }
@@ -3115,7 +3331,9 @@ const RE = (() => {
     }
     if (kind === 'cat' || kind === 'trader') return s[kind] ? { kind, ref: s[kind] } : null;
     if (kind === 'enter' || kind === 'site') return where === 'cabin' || where === 'bunker' ? { kind, where } : null;
-    if (kind === 'hoard') return { kind, i: d.i | 0 };
+    if (kind === 'mouth') return { kind, i: d.i | 0 };
+    if (kind === 'ruin') return Number.isInteger(d.i) && s.ruins[d.i] ? { kind, i: d.i } : null;
+    if (kind === 'loot' || kind === 'stair' || kind === 'climb') return s.dive ? { kind } : null;
     return ['cast', 'drink', 'till', 'dig', 'fill'].includes(kind) && Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && ty >= 0 && tx < MAP && ty < MAP ? { kind, tx, ty } : null;
   }
 
@@ -3161,6 +3379,7 @@ const RE = (() => {
     },
     ride: (s, kind) => {
       if (kind !== '' && !(typeof kind === 'string' && Object.hasOwn(RIDES, kind) && s.tools[kind])) return false;
+      if (kind && s.dive) { toast(s, '던전에서는 탈 수 없다'); return false; }
       mount(s, kind);
       emit(s, 'mount', { x: s.player.x, y: s.player.y });
       return true;
@@ -3206,11 +3425,11 @@ const RE = (() => {
     ...pick(q, OWN), goal: null,
     action: q.action && { kind: q.action.kind, tool: q.action.tool, left: q.action.left, total: q.action.total, tick: q.action.tick, tx: q.action.tx, ty: q.action.ty, node: q.action.ref ? s.nodes.indexOf(q.action.ref) : -1 },
   });
-  const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'tank', 'sod', 'diff', 'delve', 'relics', 'cat', 'trader'];
+  const SHARED = ['t', 'paused', 'inv', 'tools', 'learned', 'shots', 'crate', 'popups', 'over', 'ping', 'step', 'stats', 'known', 'drops', 'used', 'arrows', 'power', 'tank', 'sod', 'diff', 'delve', 'relics', 'cat', 'trader', 'looted'];
   // 캐다 만 자원 [번호, 캔 비율]
   const dugs = s => s.nodes.flatMap((n, i) => (n.dug && !n.gone ? [[i, Math.round(n.dug * 100) / 100]] : []));
   const snapshot = (s, id = 1) => ({ // id 번 손님에게 보낼 것
-    ...pick(s, SHARED), me: person(s, bodies(s).find(q => q.id === id) || s), crew: bodies(s).filter(q => q.id !== id).map(q => person(s, q)),
+    ...pick(s, SHARED), dive: s.dive ? { i: s.dive.i, floor: s.dive.floor, open: s.dive.open, loot: s.dive.loot, comfort: s.dive.comfort } : null, me: person(s, bodies(s).find(q => q.id === id) || s), crew: bodies(s).filter(q => q.id !== id).map(q => person(s, q)),
     cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
     builds: s.builds.map(b => ({ type: b.type, tx: b.tx, ty: b.ty, hp: Math.ceil(b.hp), ...('fuel' in b ? { fuel: Math.ceil(b.fuel) } : {}), ...('stock' in b ? { stock: b.stock, half: b.half } : {}), ...(b.rot ? { rot: b.rot } : {}), ...('uses' in b ? { uses: b.uses } : {}), ...(b.wet ? { wet: Math.ceil(b.wet) } : {}), ...(b.store ? { store: b.store } : {}), ...(b.bot ? { bot: { x: Math.round(b.bot.x), y: Math.round(b.bot.y), state: b.bot.state } } : {}) })),
     mobs: s.mobs, extra: s.extra,
@@ -3228,6 +3447,14 @@ const RE = (() => {
     if (jump) { Object.assign(q.player, { x: player.x, y: player.y }); q.face = face; }
   }
   function apply(s, d) { // 바뀐 값만 온다
+    if (d.dive !== undefined) { // 층이 바뀌면 지도부터 바꿔 끼운다
+      const tag = v => (v ? `${v.i}.${v.floor}` : ''), next = d.dive;
+      if (tag(next) !== tag(s.dive)) {
+        if (!next) climbOut(s);
+        else if ((s.surface?.caves || s.caves).some(c => c.i === next.i)) loadFloor(s, next.i, clamp(next.floor | 0, 1, DEEPEST), false);
+      }
+      if (next && s.dive) Object.assign(s.dive, { open: !!next.open, loot: !!next.loot, comfort: Number(next.comfort) || 0 });
+    }
     Object.assign(s, pick(d, SHARED));
     for (const k in s.inv) s.inv[k] = Number(s.inv[k]) || 0;
     if (d.cabin) Object.assign(s.cabin, d.cabin);
@@ -3288,11 +3515,16 @@ const RE = (() => {
 
   // ── 저장 ──────────────────────────────────────────────
   const SAVED = ['rs', 't', 'hp', 'food', 'temp', 'hydration', 'bleed', 'inv', 'tools', 'learned', 'player', 'face', 'inside', 'out', 'extra', 'builds', 'known',
-    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'tank', 'ride', 'sod', 'diff', 'delve', 'relics', 'light', 'burn', 'job', 'ammo', 'cat', 'trader', 'catDay', 'traderDay'];
+    'mobs', 'raid', 'raidGap', 'raidTimer', 'mobId', 'bag', 'events', 'stats', 'step', 'won', 'outfit', 'held', 'wear', 'crate', 'crateDay', 'web', 'used', 'drops', 'curing', 'power', 'tank', 'ride', 'sod', 'diff', 'delve', 'relics', 'light', 'burn', 'job', 'ammo', 'cat', 'trader', 'catDay', 'traderDay', 'looted'];
   const HOME = ['x', 'y', 'stage', 'hp', 'level', 'items', 'floor', 'wallc', 'open', 'step', 'base'];
   const pick = (o, names) => Object.fromEntries(names.filter(k => k in o).map(k => [k, o[k]]));
 
   function save(s) {
+    if (s.dive) { // 던전 안에서 저장하면 바깥 지도를 담고, 사람은 동굴 앞에 둔다
+      const door = mouthAt(s.surface.caves.find(c => c.i === s.dive.i));
+      const at = { x: door.x, y: door.y + 20 }, drops = [...s.surface.drops, ...s.drops.map(d => ({ ...d, ...at }))];
+      return save({ ...s, ...s.surface, drops, dive: null, surface: null, player: { ...s.player, ...at } });
+    }
     return JSON.stringify({
       v: 4, seed: s.seed, map: s.map, ...pick(s, SAVED), ...(s.down ? { hp: 1 } : {}), cabin: pick(s.cabin, HOME), bunker: pick(s.bunker, HOME),
       gone: s.nodes.flatMap((n, i) => (n.gone ? [[i, Math.round(n.gone) || Math.sign(n.gone)]] : [])),
@@ -3326,9 +3558,9 @@ const RE = (() => {
     const built = [...s.builds.map(b => [b.tx, b.ty]), ...[s.cabin, s.bunker].filter(h => h.x > 0).map(h => [(h.x / TILE) | 0, (h.y / TILE) | 0])];
     s.caves = s.caves.filter(c => !built.some(([tx, ty]) => caveTile({ caves: [c] }, tx, ty, 2)));
     carve(s);
-    s.mobs = s.mobs.filter(m => m.lair === undefined); // 들어서면 지금 굴의 자리에서 다시 나타난다
+    s.mobs = s.mobs.filter(m => m.lair === undefined); // 예전 저장의 굴 지킴이는 버린다 (이제 던전 안에 있다)
     const stuck = s.wall[key((s.player.x / TILE) | 0, (s.player.y / TILE) | 0)] && caveAt(s, s.player);
-    if (stuck) Object.assign(s.player, hoardAt(stuck)); // 예전 모양의 굴에서 저장한 경우
+    if (stuck) Object.assign(s.player, mouthAt(stuck)); // 예전 모양의 굴에서 저장한 경우
     s.cat = spotted(s.cat) && spotted(s.cat.to) ? s.cat : null;
     s.trader = spotted(s.trader) && Array.isArray(s.trader.offers) && Array.isArray(s.trader.left) ? s.trader : null;
     s.catDay = Number(s.catDay) || 0;
@@ -3336,6 +3568,7 @@ const RE = (() => {
     if (!Array.isArray(s.relics)) s.relics = [];
     s.relics = s.relics.filter(r => Object.hasOwn(RELICS, r));
     if (!s.delve || typeof s.delve !== 'object') s.delve = {};
+    for (const d of Object.values(s.delve)) d.floor |= 0; // 예전 저장의 동굴 기록
     for (const [i, v] of d.dug || []) if (s.nodes[i]) s.nodes[i].dug = v;
     s.explored = unpackBits(d.explored);
     if (d.soil) s.soil = unpackBits(d.soil);
@@ -3346,12 +3579,25 @@ const RE = (() => {
     for (const b of s.builds.filter(b => BUILDS[b.type].pave)) { s.paving[key(b.tx, b.ty)] = BUILDS[b.type].pave; s.grid.delete(key(b.tx, b.ty)); } // 예전 '길'은 건축물이었다
     s.builds = s.builds.filter(b => !BUILDS[b.type].pave);
     s.grid = new Map(s.builds.map(b => [key(b.tx, b.ty), b]));
+    if (!Array.isArray(s.looted)) s.looted = [];
+    // 예전 저장에서 짓거나 일군 자리에 걸치는 폐허는 뺀다. shortcut: 손님 화면에는 벽이 남는다 (동굴과 같다)
+    const used = new Set(built.map(([tx, ty]) => key(tx, ty)));
+    for (const r of s.ruins) {
+      const n = RUINS[r.kind].size;
+      for (let y = r.ty - 3; y <= r.ty + n; y++) for (let x = r.tx - 3; x <= r.tx + n; x++) {
+        const k = key(x, y);
+        if (used.has(k) || s.soil[k] || s.paving[k] || s.filled[k]) r.off = true;
+      }
+    }
+    raze(s, s.nodes.length - s.extra.length);
+    const inside = s.ruins.find(r => !r.off && rectDist(s.player, ruinRect(r)) === 0);
+    if (inside) Object.assign(s.player, cell(inside.tx + 1, inside.ty + RUINS[inside.kind].size));
     return s;
   }
 
   return {
-    CHESTS, chestLoot, TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, hoardAt, guardsLeft, turned, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
+    CHESTS, RUINS, chestLoot, TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
+    ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, mouthAt, turned, planFloor, deepSpot, DEEP, DEEPEST, DEEP_AT, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), LEVELS,
     clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, turnable, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX, walkTo,

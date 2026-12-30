@@ -107,9 +107,10 @@ const UI = (() => {
       el.setAttribute('aria-valuemax', max);
       el.classList.toggle('low', v <= 25);
     }
-    put($('dday'), `${c.day}일째`);
-    put($('phase'), `${c.storm ? '폭풍' : c.night ? '밤' : '낮'} ${mmss(c.left)}`);
-    put($('storm'), c.storm ? '버텨라!' : c.toStorm > RE.CYCLE ? `폭풍까지 ${Math.floor(c.toStorm / RE.CYCLE)}일` : `폭풍까지 ${mmss(c.toStorm)}`);
+    const v = s.dive; // 던전에서는 층과 남은 괴물을 보여 준다
+    put($('dday'), v ? `던전 ${v.floor}층` : `${c.day}일째`);
+    put($('phase'), v ? (!v.open ? `남은 괴물 ${s.mobs.length}` : v.floor < RE.DEEPEST ? '계단 열림' : '정복') : `${c.storm ? '폭풍' : c.night ? '밤' : '낮'} ${mmss(c.left)}`);
+    put($('storm'), v ? '바깥 시간 멈춤' : c.storm ? '버텨라!' : c.toStorm > RE.CYCLE ? `폭풍까지 ${Math.floor(c.toStorm / RE.CYCLE)}일` : `폭풍까지 ${mmss(c.toStorm)}`);
     const sky = c.night ? 'moon' : 'sun';
     if ($('sky').dataset.now !== sky) {
       $('sky').dataset.now = sky;
@@ -117,11 +118,11 @@ const UI = (() => {
       $('sky').setAttribute('aria-label', c.night ? '밤' : '낮');
     }
     put($('goalText'), RE.goalText(s));
-    const foes = c.night || s.over ? '' : Object.entries(RE.forecast(s)).map(([t, n]) => `${RE.MOBS[t].name} ${n}`).join(' · ');
+    const foes = c.night || s.over || v ? '' : Object.entries(RE.forecast(s)).map(([t, n]) => `${RE.MOBS[t].name} ${n}`).join(' · ');
     $('raid').hidden = !foes;
     put($('raidText'), foes);
     const here = RE.land(s);
-    put($('land'), s.inside ? '' : `${here.name}${here.hazard ? ` · ${here.hazard}` : ''} · ${here.owned ? '개척함' : '미개척'}`);
+    put($('land'), s.inside || v ? '' : `${here.name}${here.hazard ? ` · ${here.hazard}` : ''} · ${here.owned ? '개척함' : '미개척'}`);
     document.body.classList.toggle('paused', !!s.paused);
     if ($('pause').hidden === !!s.paused) { // 멈추거나 풀리는 순간
       $('pause').hidden = !s.paused;
@@ -349,6 +350,7 @@ const UI = (() => {
     const line = document.createElement('p'), who = document.createElement('b');
     who.textContent = e.by === s.id ? '나' : e.name || '동료';
     line.append(who, ` ${e.text}`); // 글은 태그가 아닌 글자로만 넣는다
+    if (e.by === s.id) line.className = 'me';
     const log = $('chatLog');
     log.append(line);
     while (log.children.length > 6) log.firstChild.remove();
@@ -453,12 +455,27 @@ const UI = (() => {
         $('popTitle').textContent = card.title;
         const loot = Object.entries(card.loot || {});
         $('popBody').textContent = loot.length ? card.body.split('\n').filter(l => !l.startsWith('획득:')).join('\n').trim() : card.body; // 얻은 것은 아래 칸으로
-        $('popup').classList.toggle('reward', !!loot.length);
+        const chest = card.tier && ART.coffers[card.tier], art = (chest && chest.big) || ART[card.art];
+        // 상자: 일반·고급은 아래 서랍, 희귀·전설은 카드 뽑기. 상자가 아닌 보상은 금테 창(.reward)
+        const look = !chest ? '' : card.tier === 'gold' || card.tier === 'relic' ? 'draw' : 'drawer';
+        $('popup').dataset.look = look;
+        $('popup').classList.toggle('reward', !!loot.length && !look);
         $('popup').classList.toggle('note', card.art === 'note');
+        $('popup').classList.toggle('hurt', card.art === 'trap');
+        if (card.art === 'trap') { // 덫: 잃은 것과 얻은 것을 알약으로
+          const [said, cost = ''] = card.body.split('\n'), chips = document.createElement('span');
+          chips.className = 'chips';
+          for (const text of cost.split(' · ').filter(Boolean)) {
+            const chip = chips.appendChild(document.createElement('i'));
+            chip.textContent = text;
+            chip.className = text.includes('획득') ? '' : 'bad';
+          }
+          $('popBody').replaceChildren(said, chips);
+        }
         $('popLoot').hidden = !loot.length;
         $('popLoot').innerHTML = loot.map(([k, n], i) => `<li class="${RARE.includes(k) ? 'rare' : FINE.includes(k) ? 'fine' : ''}" style="--i:${i}">${icon(ART[k])}<b>+${n}</b><small>${RE.ITEMS[k]}</small></li>`).join('');
-        burst(loot.length ? 26 : 0);
-        const chest = card.tier && ART.coffers[card.tier], art = (chest && chest.big) || ART[card.art];
+        burst(loot.length && !look ? 26 : 0);
+        $('popOk').textContent = look === 'draw' ? '모두 받기' : look ? '받기' : '확인';
         $('popup').dataset.tier = card.tier || '';
         $('popGrade').hidden = !chest;
         if (chest) $('popGrade').textContent = RE.CHESTS[card.tier].grade;

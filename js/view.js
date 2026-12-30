@@ -17,7 +17,7 @@ const View = (() => {
   };
   const LINKS = new Set(['fence', 'wall', 'gate']), PATHS = new Set(['bridge']);
   const FLAT = new Set(['bridge', 'spikes', 'farm', 'rug', 'flowerbed']); // 바닥에 깔려 사람 밑에 그린다
-  const SPLIT = [0.75, 0.84, 0.75]; // 나무마다 흔들리는 윗부분의 끝
+  const SPLIT = [0.75, 0.84, 0.75, 0.84]; // 나무마다 흔들리는 윗부분의 끝
   const CH = ART.CHUNK; // 바닥 조각 (화면 좌표)
   const FOG = 128, FT = FOG / T; // 안개 조각 (땅 좌표)
   let scale = 2, ox = 0, oy = 0, shake = 0, flash = 0, fade = 0, time = 0, toastLeft = 0, bashAt = 0, parts = [];
@@ -41,7 +41,7 @@ const View = (() => {
     return list.length ? list : [1];
   };
   const zoomNow = () => {
-    const want = zoomed || shortSide() / 620;
+    const want = zoomed || shortSide() / (Math.min(innerWidth, innerHeight) < 500 ? 780 : 620); // 폰은 조금 더 멀리서 봐 지도를 넓게
     return zoomLevels().reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
   };
   function zoom(step) { // +1 가까이, -1 멀리, 0 기본값
@@ -186,12 +186,12 @@ const View = (() => {
     }
   }
 
-  // 배경음악 분위기: 곁에 적이 있으면 스산하게, 동굴은 울리게, 아니면 낮·밤
+  // 배경음악 분위기: 곁에 적이 있으면 스산하게, 던전은 울리게, 아니면 낮·밤
   function moodOf(s, c) {
     if (s.over) return '';
     const p = s.player, near = !s.inside && s.mobs.some(m => (!RE.MOBS[m.type].wild || m.angry) && Math.hypot(m.x - p.x, m.y - p.y) < 170);
-    if (near || (c.storm && c.night)) return 'danger';
-    if (!s.inside && RE.caveAt(s, p)) return 'cave';
+    if (near || (!s.dive && c.storm && c.night)) return 'danger';
+    if (s.dive) return 'cave';
     return c.dark > 0.45 ? 'night' : 'day';
   }
 
@@ -205,11 +205,11 @@ const View = (() => {
       SFX.play(s.inside ? 'step_wood' : s.water[k] === 2 ? 'step_water' : s.biome[k] === 6 ? 'step_snow' : s.biome[k] === 4 ? 'step_sand' : 'step');
     }
     const c = RE.clock(s.t), wetSky = c.rain || c.storm;
-    if (!s.inside && (chirpIn -= dt) <= 0) {
+    if (!s.inside && !s.dive && (chirpIn -= dt) <= 0) {
       chirpIn = c.night ? 1.5 + Math.random() * 2 : 7 + Math.random() * 9;
       if (!wetSky) SFX.play(c.night ? 'cricket' : 'bird');
     }
-    if (wetSky && !s.inside && (rainIn -= dt) <= 0) { rainIn = 0.4; SFX.play(c.storm ? 'gale' : 'rain'); }
+    if (wetSky && !s.inside && !s.dive && (rainIn -= dt) <= 0) { rainIn = 0.4; SFX.play(c.storm ? 'gale' : 'rain'); }
     if ((fireIn -= dt) <= 0) {
       fireIn = 0.2 + Math.random() * 0.45;
       if (!s.inside && s.builds.some(b => b.type === 'campfire' && b.fuel > 0 && Math.hypot(b.tx * T + 8 - p.x, b.ty * T + 8 - p.y) < 70)) SFX.play('fire');
@@ -217,7 +217,7 @@ const View = (() => {
   }
 
   // ── 몸에 남는 것: 상처의 피, 감는 붕대, 젖은 바지 ──
-  const WRAP = 1.1, WET = 7;
+  const WRAP = 1.5, WET = 7;
   function mark(q) {
     let m = marks.get(q);
     if (!m) marks.set(q, m = { bleed: q.bleed || 0, drip: 0, wrap: 0, wet: 0 });
@@ -265,66 +265,92 @@ const View = (() => {
     }
     return c;
   }
-  // 붕대를 감는 동안: 몸을 따라 도는 천, 다 감으면 반짝
-  function wrapping(x, y, left) {
-    const u = 1 - left / WRAP;
-    ctx.save();
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 3; i++) {
-      const k = Math.min(1, Math.max(0, u * 3.6 - i));
-      if (!k) continue;
-      const cy = y - 20 - i * 9;
-      for (const [w, color] of [[7, HD.OUT], [4, '#f6f1df']]) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        ctx.ellipse(x, cy, 13, 5, -0.18, -0.4, -0.4 + Math.PI * 1.25 * k);
-        ctx.stroke();
+  // 붕대를 감는 동안: 상처를 드러내고 → 뭉치를 세 바퀴 돌려 한 겹씩 감고 → 매듭을 짓는다. 발 기준 (x, y), tall = 앉은 사람의 상처 자리
+  function wrapping(x, y, left, side, female) {
+    const u = 1 - left / WRAP, cx = x + 11 * side, cy = y - (female ? 16 : 13);
+    const dot = (px, py, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(px), Math.round(py), w, h); };
+    const block = (px, py, w, h, c) => { dot(px - 1, py - 1, w + 2, h + 2, HD.OUT); dot(px, py, w, h, c); };
+    const turns = Math.min(3, Math.max(0, (u - 0.12) / 0.68 * 3)); // 감은 바퀴 수
+    for (const [dx, dy, w] of [[-3, -3, 5], [1, 0, 4], [-1, 3, 3]]) dot(cx + dx * side, cy + dy, w, 3, turns < 1.6 ? '#b4232a' : '#8e3a35'); // 상처
+    for (let i = 0; i < Math.ceil(turns); i++) { // 감긴 겹: 비스듬한 흰 띠
+      const bx = cx + (i - 1) * 3 * side, part = Math.min(1, turns - i);
+      for (let k = 0; k < Math.round(8 * part); k++) {
+        const px = bx + (k * 0.45 - 2) * side, py = cy - 4 + k;
+        dot(px - 1, py, 4, 1, HD.OUT);
+        dot(px, py, 2, 1, k % 4 === 3 ? '#d8cfb6' : '#f6f1df');
       }
     }
-    if (u < 0.85) { // 도는 붕대 뭉치
-      const a = u * Math.PI * 6, rx = x + Math.cos(a) * 17, ry = y - 26 + Math.sin(a) * 6;
-      ctx.fillStyle = HD.OUT;
-      ctx.fillRect(rx - 5, ry - 5, 10, 10);
-      ctx.fillStyle = '#f6f1df';
-      ctx.fillRect(rx - 3, ry - 3, 6, 6);
-    } else {
-      ctx.fillStyle = '#9dff8a';
-      for (const [dx, dy] of [[-16, -44], [15, -36], [0, -58]]) { ctx.fillRect(x + dx - 4, y + dy - 1, 9, 3); ctx.fillRect(x + dx - 1, y + dy - 4, 3, 9); }
+    if (turns > 1.6) dot(cx - side, cy, 3, 3, '#e0696b'); // 배어 나온 피
+    if (u < 0.8) { // 뭉치를 쥔 손이 상처를 돈다. 뒤로 넘어갈 때는 작게 보인다
+      const a = Math.max(0, u - 0.12) / 0.68 * Math.PI * 6 - Math.PI / 2, far = Math.sin(a) < 0;
+      const hx = cx + Math.cos(a) * 9 * side, hy = cy + Math.sin(a) * 6;
+      ctx.strokeStyle = '#f6f1df';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 3);
+      ctx.quadraticCurveTo((cx + hx) / 2, (cy + hy) / 2 - 6, hx, hy);
+      ctx.stroke();
+      const size = far ? 3 : 4;
+      block(hx - size / 2, hy - size / 2, size, size, '#f6f1df');
+      dot(hx, hy, 1, 1, '#c9bd9e');
+      block(hx - 1 + 3 * side, hy + 1, 3, 3, '#f0b88a');
+      return;
     }
-    ctx.restore();
+    const pop = Math.min(1, (u - 0.8) / 0.2); // 매듭과 반짝임
+    block(cx + 2 * side, cy - 1, 2, 2, '#f6f1df');
+    for (const k of [1, 2, 3]) { dot(cx + (3 + k) * side, cy - 1 - k, 1, 1, '#f6f1df'); dot(cx + (3 + k) * side, cy + 1 + k, 1, 1, '#f6f1df'); }
+    for (const [dx, dy] of [[-14, -20], [15, -24], [2, -34]]) {
+      const px = cx + dx, py = cy + dy - pop * 8;
+      dot(px - 4, py - 1, 9, 3, '#9dff8a');
+      dot(px - 1, py - 4, 3, 9, '#9dff8a');
+    }
   }
 
-  // ── 안개: 탐험 경계를 점묘로 부드럽게 (땅 좌표로 칠하고 비스듬히 눕혀 그린다) ──
+  // ── 안개: 탐험 경계를 넓게 흐리게 (땅 좌표로 칠하고 비스듬히 눕혀 그린다) ──
   const PAD = 6; // 지도 밖으로 안개를 이어 칠하는 칸 수 (그 너머는 늘 꽉 덮인다)
   const fogKey = (cx, cy) => (cy + 64) * 1024 + cx + 64;
+  // 둘레 5×5칸에 퍼뜨린 '가 본 정도'(0~1). 가장자리 바깥은 가장자리 칸이 이어진다고 본다
+  const TENT = [1, 2, 3, 2, 1], inMap = v => Math.max(0, Math.min(M - 1, v));
+  function soft(tx, ty) {
+    let sum = 0;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) sum += map.shown[inMap(ty + j) * M + inMap(tx + i)] * TENT[i + 2] * TENT[j + 2];
+    return sum / 81;
+  }
+  const ease = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  // 흐린 가장자리에 선 물체도 옅게 나타난다 (x, y는 화면의 발밑 자리)
+  function haze(x, y) {
+    const q = unIso(x, y), gx = q.x / T - 0.5, gy = q.y / T - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+    const v = (soft(x0, y0) * (1 - fx) + soft(x0 + 1, y0) * fx) * (1 - fy) + (soft(x0, y0 + 1) * (1 - fx) + soft(x0 + 1, y0 + 1) * fx) * fy;
+    return 0.25 + 0.75 * ease((v - 0.45) / 0.4);
+  }
   function fogTile(tx, ty) {
     const cx = Math.floor(tx / FT), cy = Math.floor(ty / FT), g = map.fog.get(fogKey(cx, cy));
     if (!g) return; // 아직 안 만든 조각은 처음 만들 때 지금 모습으로 칠한다
     const img = g.createImageData(T, T);
-    const at = (x, y) => map.shown[Math.max(0, Math.min(M - 1, y)) * M + Math.max(0, Math.min(M - 1, x))];
-    const flat = [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => at(tx + dx, ty + dy) === at(tx, ty)));
+    const near = [-1, 0, 1].map(dy => [-1, 0, 1].map(dx => soft(tx + dx, ty + dy))), mid = near[1][1];
+    const flat = (mid === 0 || mid === 1) && near.every(row => row.every(n => n === mid)); // 둘레 3칸까지 모두 같다
     for (let y = 0; y < T; y++) {
       for (let x = 0; x < T; x++) {
         const wx = tx * T + x, wy = ty * T + y, i = (y * T + x) * 4;
         // 지도 끝: 경계선이 보이지 않게 가장자리부터 안개가 들쭉날쭉 짙어진다
         const inner = Math.min(wx, wy, RE.SIZE - wx, RE.SIZE - wy);
-        if (flat && inner > 90 && at(tx, ty)) continue; // 다 가 본 곳: 투명
+        if (flat && inner > 90 && mid) continue; // 다 가 본 곳: 투명
         let cover = 1;
         if (!flat || inner <= 90) {
           const gx = (wx + 0.5) / T - 0.5, gy = (wy + 0.5) / T - 0.5;
           const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
-          const seen = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
-          const level = 1 - seen + (ART.noise(wx, wy, 7, 33) - 0.5) * 0.25;
+          const u = x0 - tx + 1, v = y0 - ty + 1;
+          const seen = (near[v][u] * (1 - fx) + near[v][u + 1] * fx) * (1 - fy) + (near[v + 1][u] * (1 - fx) + near[v + 1][u + 1] * fx) * fy;
+          const level = seen + (ART.noise(wx, wy, 14, 33) - 0.5) * 0.3; // 가장자리가 구름처럼 들쭉날쭉
           const fade = inner > 90 ? 0 : (44 - inner) / 100 + (ART.noise(wx, wy, 26, 41) - 0.5) * 0.5 + (ART.noise(wx, wy, 9, 42) - 0.5) * 0.18;
-          cover = Math.max(0, Math.min(1, Math.max(fade, (level - 0.3) / 0.45))); // 점묘는 눕혀 그리면 세로 줄무늬가 된다
+          cover = Math.max(Math.min(1, fade), ease((0.9 - level) / 0.8));
         }
         if (!cover) continue;
         const color = ART.fogColor(wx, wy);
         img.data[i] = color[0];
         img.data[i + 1] = color[1];
         img.data[i + 2] = color[2];
-        img.data[i + 3] = Math.min(255, Math.round(cover * 16) * 16);
+        img.data[i + 3] = Math.round(cover * 255);
       }
     }
     g.putImageData(img, (tx - cx * FT) * T, (ty - cy * FT) * T);
@@ -360,7 +386,7 @@ const View = (() => {
   }
   function updateFog(s) {
     const dirty = new Set();
-    const span = v => [v === 0 ? -PAD : v - 1, v === M - 1 ? M - 1 + PAD : v + 1]; // 가장자리 칸은 바깥까지 같이
+    const span = v => [v <= 3 ? -PAD : v - 3, v >= M - 4 ? M - 1 + PAD : v + 3]; // 흐림이 번지는 3칸까지, 가장자리는 바깥까지 같이
     for (let i = 0; i < M * M; i++) {
       if (s.explored[i] === map.shown[i]) continue;
       map.shown[i] = s.explored[i];
@@ -454,11 +480,13 @@ const View = (() => {
     ctx.drawImage(img, 0, 0);
     ctx.restore();
   }
-  function scene() {
+  function scene(outdoor) { // 바깥에서만 안개 가장자리의 물체를 옅게 그린다
     const items = [], shadows = [];
     return {
       add(img, x, y, ax, ay, opt = {}) {
-        items.push({ img, x: Math.round(x - (opt.flip ? img.width - ax : ax)), y: Math.round(y - ay), base: opt.base ?? y, ...opt });
+        const item = { img, x: Math.round(x - (opt.flip ? img.width - ax : ax)), y: Math.round(y - ay), base: opt.base ?? y, ...opt };
+        if (outdoor) item.alpha = (item.alpha ?? 1) * haze(x, item.base);
+        items.push(item);
       },
       shadow(x, y, rx, ry) { shadows.push([x, y, rx, ry]); },
       custom(base, fn) { items.push({ base, fn }); },
@@ -884,6 +912,19 @@ const View = (() => {
     }
     if (!calm && Math.random() < 0.08) spark(x + ox, y + oy - 16, '#f7a531', (Math.random() - 0.5) * 12, -28, 0.7, -8, 2);
   }
+  // 든 불: 사람보다 먼저 그려서, 들어 올린 손이 자루를 덮어 쥔 모습이 되게 한다
+  function holding(v, x, y, lamp, grip, busy) {
+    const torch = lamp !== 'flash' && ART.handTorch, side = v.left ? -1 : 1, hx = x + grip[0] * side, hy = y + grip[1];
+    if (!torch) return carried(lamp, hx, hy - 8, v.left);
+    if (busy) return ctx.drawImage(ART.torch[((time * 9) | 0) % 3], x - 24 * side - 16, y - 68); // 일하는 동안에는 옆 땅에 꽂아 둔다
+    const t = torch[((time * 9) | 0) % torch.length], lean = (grip[0] < 0 ? -0.3 : 0.3) * side;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(lean);
+    ctx.drawImage(t.img, -t.ax, -t.ay);
+    ctx.restore();
+    if (!calm && Math.random() < 0.05) spark(hx + ox + lean * 20, hy + oy - 22, '#f7a531', (Math.random() - 0.5) * 10, -24, 0.7, -8, 2);
+  }
   function hero(s, q, sc, wading) {
     const held = q.held && s.tools[q.held] && !(q.held === 'shovel' && s.tools.shovel > 1) ? q.held : '';
     const p = q.player, set = ART.doll(q.outfit, q.wear, s.tools.bag, held, held ? s.tools[held] : 0), [x, y] = iso(p.x, p.y);
@@ -913,16 +954,19 @@ const View = (() => {
     if (!busy && !pose && m.wet > 0) img = soaked(img);
     if (!wading) sc.shadow(x, y, 20, 8);
     const at = y + (wading ? 12 : 0);
+    const lamp = RE.lightOf(s, q), lit = lamp && lamp !== 'lamp';
+    let grip = v.up ? [-12, -31] : [-11, -28];
+    // 뒤에서 볼 때 도구를 들었으면 불은 가방 너머 손에 있다: 팔을 새로 그리지 않는다
+    if (lit && !busy && !pose && !(v.up && q.held)) ({ img, grip } = ART.lampArm ? ART.lampArm(q.outfit, v.up, img) : { img, grip });
     if (q.dash && !calm && !(time - v.ghost < 0.06)) { // 매 프레임 남기면 겹겹이 뭉개진다
       v.ghost = time;
       ghosts.push({ img, x, y: at, flip: v.left, life: 0.16 });
     }
-    const lamp = RE.lightOf(s, q); // 든 불은 도구 반대쪽 손에
-    if (lamp && lamp !== 'lamp') sc.custom(y + (v.up ? -0.5 : 0.5), () => carried(lamp, x + (v.left ? 13 : -13), at - 30, v.left));
+    if (lit) sc.custom(y - 0.5, () => holding(v, x, at, lamp, grip, busy || pose)); // 든 불은 도구 반대쪽 손에
     if (busy) return sc.custom(y, () => striking(s, q, busy, v, x, at, wading));
     if (pose) sc.add(pose.img, x, at, pose.ax, pose.ay, { flip: v.left, base: y });
     else sc.add(img, x, at, img.width / 2, 78, { flip: v.left, base: y, cut: wading ? 18 : 0 });
-    if (tying) sc.custom(y + 1, () => wrapping(x, at - (pose ? 0 : 8), m.wrap));
+    if (tying) sc.custom(y + 1, () => wrapping(x, at - (pose ? 0 : 14), m.wrap, v.left ? -1 : 1, ART.sheetOf?.(q.outfit) === 3));
   }
 
   // ── 야외 ──
@@ -1055,13 +1099,73 @@ const View = (() => {
   const camera = () => (calm ? 0 : (Math.random() - 0.5) * shake * 3);
   // 동굴: 돌벽은 내 앞을 가리면 비친다. 가운데 보물은 열 수 있으면 빛난다
   // 굴 안 장식 (칸 좌표). 지나가는 데 걸리지 않는다
-  const DECOR = [['crystal', 2, 2], ['crystal', 9, 10], ['crystal', 1, 7], ['crystal', 11, 5], ['stalagmite', 11, 4], ['stalagmite', 3, 10], ['stalagmite', 4, 1], ['bones', 11, 7], ['bones', 2, 9], ['bones', 7, 2]];
-  const caveFloors = new Map(); // 돌아앉은 방향마다 바닥 그림 한 장
-  const turnedPlan = turn => {
-    const g = Array.from({ length: RE.CAVE }, () => Array(RE.CAVE).fill('#'));
-    RE.CAVE_PLAN.forEach((row, v) => [...row].forEach((ch, u) => { const [x, y] = RE.turned({ tx: 0, ty: 0, turn }, u, v); g[y][x] = ch; }));
-    return g.map(r => r.join(''));
+  const DECOR = [['crystal', 0, 0], ['crystal', 4, 0], ['bones', 3, 4]];
+  // 지상 입구의 돌바닥은 바위 안쪽에만 깐다
+  let mouthFloor = null;
+  // ── 던전 한 층 ──
+  const deepTag = s => (s.dive ? `${s.dive.i}.${s.dive.floor}` : '');
+  const TINTS = ['', 'rgba(70,110,190,.16)', 'rgba(60,150,90,.16)', 'rgba(190,90,50,.18)', 'rgba(170,30,90,.22)']; // 층마다 다른 빛깔
+  const world = (u, v) => ({ x: (RE.DEEP_AT + u) * T + 8, y: (RE.DEEP_AT + v) * T + 8 });
+  function deepScene(s) { // 바닥 한 장, 바닥에 닿은 벽, 장식과 횃불 자리
+    const m = s.dive.map, open = (u, v) => m.plan[v]?.[u] === '.', walls = [];
+    for (let v = -1; v <= m.size; v++) {
+      for (let u = -1; u <= m.size; u++) {
+        if (open(u, v) || ![-1, 0, 1].some(b => [-1, 0, 1].some(a => open(u + a, v + b)))) continue;
+        const pick = (((u * 7 + v * 13) % 5) + 5) % 5, front = open(u - 1, v) || open(u, v - 1) || open(u - 1, v - 1); // 앞쪽 벽은 낮게
+        walls.push({ ...world(u, v), pick, kind: front ? 0 : pick < 2 ? 2 : 1 });
+      }
+    }
+    return {
+      walls,
+      floor: ART.caveFloor(m.plan, s.dive.floor, { dais: [m.stair[0] * 16 + 8, m.stair[1] * 16 + 8], pools: [], tint: TINTS[s.dive.floor - 1] }),
+      decor: m.decor.map(([art, u, v]) => ({ art, n: (u + v) % 2, ...world(u, v) })),
+      torches: m.torches.map(([u, v]) => world(u, v)),
+    };
+  }
+  const deepChest = s => {
+    const v = s.dive, c = s.surface.caves.find(c => c.i === v.i);
+    return v.floor < 3 ? 'wood' : v.floor < RE.DEEPEST ? 'iron' : s.relics.includes(c.relic) && !v.loot ? 'gold' : 'relic';
   };
+  function deepSprites(s, sc, seen, glints) {
+    const v = s.dive, d = map.deep, [px, py] = iso(s.player.x, s.player.y);
+    const put = (q, fn) => { const [x, y] = iso(q.x, q.y); if (known(q.x, q.y) && seen(x, y)) fn(x, y); };
+    for (const w of d.walls) {
+      put(w, (x, y) => {
+        const o = ART.caveWall[w.kind], front = y > py && y - py < 90 && Math.abs(x - px) < 52;
+        sc.shadow(x, y, 34, 15);
+        sc.add(o.img, x + (w.pick - 2) * 3, y + ((w.pick * 2) % 5) - 2, o.ax, o.ay, { alpha: front ? 0.4 : 1 });
+      });
+    }
+    for (const q of d.decor) {
+      const o = q.art === 'bones' ? ART.bones : q.art === 'stalagmite' ? ART.stalagmites[q.n] : ART.crystals[q.n];
+      put(q, (x, y) => sc.add(o.img, x, y, o.ax, o.ay, q.art === 'bones' ? { base: y - 1e4 } : {}));
+    }
+    for (const q of d.torches) put(q, (x, y) => sc.add(ART.torch[((time * 9 + q.x) | 0) % 3], x, y - 20, 16, 68, { base: y + 1 }));
+    const down = ART.stairDown[v.open ? 1 : 0], up = ART.stairUp;
+    put(RE.deepSpot(s, 'stair'), (x, y) => sc.add(down.img, x, y, down.ax, down.ay, { base: y - 12 }));
+    put(RE.deepSpot(s, 'entry'), (x, y) => sc.add(up.img, x, y, up.ax, up.ay, { base: y - 4 }));
+    put(RE.deepSpot(s, 'chest'), (x, y) => {
+      const tier = deepChest(s), ch = ART.coffers[tier][v.loot ? 'spent' : 'closed'] || ART.coffers[tier].open;
+      sc.shadow(x, y, Math.round(36 * RE.CHESTS[tier].size), Math.round(15 * RE.CHESTS[tier].size));
+      sc.add(ch.img, x, y, ch.ax, ch.ay);
+      if (v.open && !v.loot && (time * 1.4) % 1.6 < 0.3) glints.push([x + 12, y - 28]);
+    });
+  }
+
+  function ruinSprites(s, sc) { // 폐허와 절벽. 뒤에 서면 비쳐 보인다
+    if (!ART.ruins) return;
+    const [px, py] = iso(s.player.x, s.player.y);
+    for (const r of s.ruins) {
+      const set = !r.off && ART.ruins[r.kind];
+      if (!set) continue;
+      const half = (RE.RUINS[r.kind].size * T) / 2, cx = r.tx * T + half, cy = r.ty * T + half, [x, y] = iso(cx, cy);
+      if (x < ox - 140 || x > ox + canvas.width + 140 || y < oy - 80 || y > oy + canvas.height + 240 || !known(cx, cy)) continue;
+      const zone = s.biome[r.ty * RE.MAP + r.tx], o = set[zone === 6 ? 1 : 0];
+      const behind = py < y && py > y - o.ay && Math.abs(px - x) < o.img.width * 0.36;
+      sc.add(o.img, x, y, o.ax, o.ay, { alpha: behind ? 0.42 : 1, base: y });
+    }
+  }
+
   function caveSprites(s, sc, c, seen, glints) {
     const M = RE.MAP, [cx, cy] = [(c.tx + RE.CAVE / 2) * T, (c.ty + RE.CAVE / 2) * T], [mx, my] = iso(cx, cy);
     if (Math.abs(mx - ox - canvas.width / 2) > canvas.width / 2 + 480 || Math.abs(my - oy - canvas.height / 2) > canvas.height / 2 + 320) return;
@@ -1073,9 +1177,9 @@ const View = (() => {
         const [x, y] = iso(wx, wy);
         if (!seen(x, y)) continue;
         const front = y > py && y - py < 90 && Math.abs(x - px) < 52;
-        // 화면 앞쪽과 굴 안 기둥은 낮게, 뒤쪽은 높게 쌓아 안이 들여다보이게
-        const pick = (tx * 7 + ty * 13) % 5, toward = wx - cx + wy - cy, inner = Math.abs(wx - cx) < 56 && Math.abs(wy - cy) < 56;
-        const o = ART.caveWall[inner || toward > 40 ? 0 : toward < -40 && pick < 2 ? 2 : pick < 4 ? 1 : 0];
+        // 화면 앞쪽은 낮게, 뒤쪽은 높게 쌓아 계단이 보이게
+        const pick = (tx * 7 + ty * 13) % 5, toward = wx - cx + wy - cy;
+        const o = ART.caveWall[toward > 16 ? 0 : toward < -16 && pick < 2 ? 2 : pick < 4 ? 1 : 0];
         sc.shadow(x, y, 34, 15);
         sc.add(o.img, x + (pick - 2) * 3, y + ((pick * 2) % 5) - 2, o.ax, o.ay, { alpha: front ? 0.4 : 1 });
       }
@@ -1086,40 +1190,37 @@ const View = (() => {
       const o = art === 'bones' ? ART.bones : art === 'stalagmite' ? ART.stalagmites[(u + v) % 2] : ART.crystals[(u + v) % 2];
       sc.add(o.img, x, y, o.ax, o.ay);
     }
-    for (const u of [4, 8]) { // 입구 횃불
-      const q = RE.inCave(c, u, 12), [x, y] = iso(q.x, q.y);
+    for (const u of [0, 4]) { // 입구 횃불
+      const q = RE.inCave(c, u, 3), [x, y] = iso(q.x, q.y);
       if (known(q.x, q.y) && seen(x, y)) sc.add(ART.torch[((time * 9 + u) | 0) % 3], x, y - 20, 16, 68, { base: y + 1 });
     }
-    const q = RE.hoardAt(c), [x, y] = iso(q.x, q.y);
+    const q = RE.mouthAt(c), [x, y] = iso(q.x, q.y); // 던전 입구. 비운 곳은 돌뚜껑이 덮인다
     if (!known(q.x, q.y) || !seen(x, y)) return;
-    const d = s.delve[c.i], shut = !(d && d.taken);
-    const tier = shut ? (s.relics.includes(c.relic) ? 'gold' : 'relic') : d.tier || 'relic';
-    const ch = ART.coffers[tier][shut ? 'closed' : 'spent'] || ART.coffers[tier].open;
-    sc.shadow(x, y, Math.round(36 * RE.CHESTS[tier].size), Math.round(15 * RE.CHESTS[tier].size));
-    sc.add(ch.img, x, y, ch.ax, ch.ay);
-    if (shut && (time * 1.4 + c.i) % 1.6 < 0.3) glints.push([x + 12, y - 28]);
+    const d = s.delve[c.i], open = !(d && d.taken), o = ART.stairDown[open ? 1 : 0];
+    sc.add(o.img, x, y, o.ax, o.ay, { base: y - 12 });
+    if (open && (time * 1.4 + c.i) % 1.6 < 0.3) glints.push([x + 12, y - 20]);
   }
 
   function outdoor(s, c, dt) {
     const W = canvas.width, H = canvas.height, p = s.player, [px, py] = iso(p.x, p.y);
     ox = Math.round(px - W / 2 + camera());
     oy = Math.round(py - 30 - H / 2 + camera());
-    const snowy = c.storm ? 1 : 0;
+    const deep = s.dive, snowy = c.storm && !deep ? 1 : 0;
 
     ctx.save();
     ctx.translate(-ox, -oy);
-    mend(s);
+    if (!deep) mend(s);
     let made = 0;
     const till = performance.now() + 30; // 멀리 볼 때 조각을 한꺼번에 만들면 멈칫해서, 남은 것은 다음 프레임에 만든다
-    overView(0, (cx, cy) => {
+    if (!deep) overView(0, (cx, cy) => {
       const k = `${cx},${cy}`, kept = map.ground[snowy].get(k), ready = (kept && !kept.stale) || performance.now() < till;
       if (ready && (!kept || kept.stale)) made++;
       const img = ready ? groundChunk(s, snowy, cx, cy) : kept || map.ground[1 - snowy].get(k);
       if (img) ctx.drawImage(img, cx * CH, cy * CH);
     });
     let spare = made ? 0 : 1; // 둘레 조각은 한 프레임에 하나씩 미리 그려 걸을 때 끊기지 않게
-    overView(1, (cx, cy) => { if (spare && !map.ground[snowy].has(`${cx},${cy}`)) { spare = 0; groundChunk(s, snowy, cx, cy); } });
-    if (!snowy) water(s);
+    if (!deep) overView(1, (cx, cy) => { if (spare && !map.ground[snowy].has(`${cx},${cy}`)) { spare = 0; groundChunk(s, snowy, cx, cy); } });
+    if (!snowy && !deep) water(s);
     const seen = (x, y) => x > ox - 120 && x < ox + W + 120 && y > oy - 60 && y < oy + H + 200;
     for (const k of map.patches) {
       const [x, y] = iso((k % M) * T + 8, ((k / M) | 0) * T + 8);
@@ -1155,15 +1256,20 @@ const View = (() => {
     }
 
     for (const k of s.caves) { // 동굴의 돌바닥. 입구 방향마다 한 장씩 만들어 둔다
-      const o = caveFloors.get(k.turn) || caveFloors.set(k.turn, ART.caveFloor(turnedPlan(k.turn), k.turn)).get(k.turn);
+      const o = mouthFloor ||= ART.caveFloor(['#####', '#...#', '#...#', '#...#', '#####'], 0, { dais: [RE.CAVE * 8, RE.CAVE * 8], pools: [] });
       const [x, y] = iso(k.tx * T, k.ty * T);
+      ctx.drawImage(o.img, x - o.ax, y - o.ay);
+    }
+
+    if (deep) {
+      const o = map.deep.floor, [x, y] = iso(RE.DEEP_AT * T, RE.DEEP_AT * T);
       ctx.drawImage(o.img, x - o.ax, y - o.ay);
     }
 
     // 안개는 바닥까지만 덮는다. 그 위의 물체는 가 본 곳의 것만 그린다
     drawFog();
 
-    const sc = scene(), glints = [];
+    const sc = scene(true), glints = [];
     const acting = s.action && s.action.ref;
     for (const n of s.nodes) {
       if (n.gone < 0 || !known(n.x, n.y)) continue; // 다 캔 자원은 사라진다
@@ -1173,14 +1279,14 @@ const View = (() => {
       const zone = s.biome[((n.y / T) | 0) * RE.MAP + ((n.x / T) | 0)], frost = snowy || zone === 6 ? 1 : 0; // 설원의 것은 늘 눈을 이고 있다
       const hit = acting === n ? Math.round(Math.sin(time * 24)) : 0;
       if (n.type === 'tree' || n.type === 'oldtree') {
-        const old = n.type === 'oldtree', kind = zone === 6 || zone === 7 ? 1 : v % ART.trees.length; // 설원·폭풍골은 침엽수
+        const old = n.type === 'oldtree', kind = zone === 6 || zone === 7 ? (v % 2 ? 1 : 3) : v % ART.trees.length; // 설원·폭풍골은 침엽수
         const o = old ? ART.oldtree[frost] : ART.trees[kind][frost];
         const behind = py < y && py > y - (old ? 140 : 120) && Math.abs(px - x) < (old ? 104 : 90); // 잎에 가려지면 비쳐 보이게
         const sway = calm || !c.storm ? 0 : Math.round(Math.sin(time * 5 + n.x * 0.07 + n.y * 0.03) * 2); // 나무는 폭풍 때만 흔들린다
         sc.shadow(x + 4, y, old ? 46 : 34, old ? 18 : 14);
         sc.add(o.img, x + hit, y, o.ax, o.ay, { alpha: behind ? 0.42 : 1, sway, split: old ? 0.72 : SPLIT[kind] });
       } else if (n.type === 'rock' || n.type === 'ore') {
-        const o = n.type === 'ore' ? ART.ore[frost] : (ART.stones[zone] || ART.rocks)[v % 2][frost];
+        const stones = ART.stones[zone] || ART.rocks, o = n.type === 'ore' ? ART.ore[frost] : stones[v % stones.length][frost];
         sc.shadow(x + 3, y, 28, 11);
         sc.add(o.img, x + hit, y, o.ax, o.ay);
       } else if (n.type === 'bush') {
@@ -1188,7 +1294,7 @@ const View = (() => {
         sc.shadow(x + 2, y, 24, 9);
         sc.add(o.img, x + hit, y, o.ax, o.ay);
       } else if (!n.gone) {
-        const o = n.type === 'debris' ? ART.debris[v % ART.debris.length][frost] : ART[n.type][frost];
+        const o = n.type === 'debris' ? ART.debris[v % ART.debris.length][frost] : n.type === 'branch' && ART.logs && v % 3 === 0 ? ART.logs[frost] : ART[n.type][frost];
         if (n.type === 'debris') { // 정체 모를 상자: 숨 쉬듯 빛나고 빛 알갱이가 오른다
           sc.shadow(x, y, 34, 13);
           if ((time + v * 0.37) % 2.2 < 0.4) glints.push([x + 10, y - 30]);
@@ -1229,6 +1335,8 @@ const View = (() => {
     }
 
     for (const c of s.caves) caveSprites(s, sc, c, seen, glints);
+    ruinSprites(s, sc);
+    if (deep) deepSprites(s, sc, seen, glints);
 
     for (const q of s.builds) {
       const at = itemPos(q), [x, y] = iso(at.x, at.y);
@@ -1285,22 +1393,15 @@ const View = (() => {
       if (!h && tier === 'gold' && time % 1.2 < 0.3) glints.push([gx + 10, gy - 26]);
       if (!h && known(drop.x, drop.y)) smoke = [gx, gy];
       sc.custom(h > 0 ? 1e9 : gy, () => {
-        if (h > 0) {
-          const cy = y - 86;
+        if (h > 0) { // 낙하산 천과 줄
+          const top = y - 72;
           ctx.strokeStyle = HD.OUT;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          for (const dx of [-38, -13, 13, 38]) { ctx.moveTo(x + dx, cy); ctx.lineTo(x + dx * 0.3, y - 30); }
+          for (const dx of [-36, -13, 13, 36]) { ctx.moveTo(x + dx, top - 4); ctx.lineTo(x + dx * 0.25, y - 30); }
           ctx.stroke();
-          for (let i = 0; i < 5; i++) {
-            ctx.fillStyle = i % 2 ? '#f6f1df' : '#bd3b2e';
-            ctx.beginPath();
-            ctx.moveTo(x, cy);
-            ctx.ellipse(x, cy, 38, 30, 0, Math.PI * (1 + i / 5), Math.PI * (1 + (i + 1) / 5));
-            ctx.fill();
-            ctx.stroke();
-          }
-        }
+          ctx.drawImage(ART.chute.img, x - ART.chute.ax, top - ART.chute.ay);
+        } else ctx.drawImage(ART.folded.img, x + 2, y + 6 - ART.folded.ay); // 내려앉은 천
         ctx.drawImage(ch.img, x - ch.ax, y - ch.ay);
         if (!h && Math.sin(time * 6) > 0) { ctx.fillStyle = '#ffe27a'; ctx.fillRect(x - 3, y - 36, 6, 6); }
       });
@@ -1581,6 +1682,12 @@ const View = (() => {
       }
       if (s.inside === 'cabin' && RE.fixtures(s).includes('hearth')) light({ x: RE.fixtureX(s, 'hearth'), y: 6 }, 20, 190);
       darken([...own, ...warm], c.dark * 0.86);
+    } else if (s.dive) {
+      for (const q of map.deep.torches) light(q, 40, 130, 0.95);
+      for (const q of map.deep.decor) if (q.art === 'crystal') light(q, 14, 42, 0.55);
+      light(RE.deepSpot(s, 'entry'), 30, 90, 0.85);
+      if (s.dive.open) { light(RE.deepSpot(s, 'stair'), 10, 80, 0.9); if (!s.dive.loot) light(RE.deepSpot(s, 'chest'), 20, 90, 0.9); }
+      darken([...own, ...warm], 0.86); // 던전은 늘 어둡다
     } else {
       for (const b of s.builds) {
         if (b.type === 'campfire' && b.fuel > 0) light(itemPos(b), 12, 170);
@@ -1590,13 +1697,13 @@ const View = (() => {
         else if (b.type === 'tower') light(itemPos(b), 70, 130, 0.8);
         else if (b.type === 'streetlamp') light(itemPos(b), 30, 240);
       }
-      for (const k of s.caves) for (const u of [4, 8]) light(RE.inCave(k, u, 12), 40, 110, 0.9);
+      for (const k of s.caves) for (const u of [0, 4]) light(RE.inCave(k, u, 3), 40, 110, 0.9);
+      for (const k of s.caves) light(RE.mouthAt(k), 16, 80, 0.75); // 밤에도 입구가 보이게
       for (const k of s.caves) for (const [art, u, v] of DECOR) if (art === 'crystal') light(RE.inCave(k, u, v), 14, 42, 0.55); // 수정의 옅은 빛
-      const under = RE.caveAt(s, p) ? Math.max(c.dark, 0.94) : c.dark; // 동굴 안은 낮에도 어둡다
       if (s.cabin.stage >= 3) warm.push(at(s.cabin.x + s.cabin.w / 2, s.cabin.y + s.cabin.h, 20, 150, 0.95));
       if (s.bunker.open) warm.push(at(s.bunker.x + s.bunker.w / 2, s.bunker.y + s.bunker.h / 2, 12, 110, 0.9));
       if (s.crate) warm.push(at(s.crate.x, s.crate.y, 20, 80, 0.85));
-      darken([...own, ...warm], under * 0.95);
+      darken([...own, ...warm], c.dark * 0.95);
       if (c.dark > 0 && c.dark < 0.8) { // 노을·새벽빛
         ctx.fillStyle = `rgba(255,105,45,${0.2 * Math.sin((Math.PI * c.dark) / 0.8)})`;
         ctx.fillRect(0, 0, W, H);
@@ -1604,11 +1711,11 @@ const View = (() => {
     }
 
     ctx.globalCompositeOperation = 'lighter';
-    const strength = (0.07 + c.dark * 0.17) * (c.storm && !s.inside ? 0.45 : 1);
+    const strength = (0.07 + (s.dive ? 1 : c.dark) * 0.17) * (c.storm && !s.inside && !s.dive ? 0.45 : 1);
     for (const l of warm) glow(l.x, l.y, l.r, `rgba(255,135,40,${strength})`);
     ctx.globalCompositeOperation = 'source-over';
 
-    if (!s.inside && c.night) { // 어둠 속에서 빛나는 눈
+    if (!s.inside && (c.night || s.dive)) { // 어둠 속에서 빛나는 눈
       for (const m of s.mobs) {
         if (!known(m.x, m.y)) continue;
         const k = ART.mobs[m.type], w = k.frames[0].width, flip = mobTurns.get(m.id)?.left, [x, y] = iso(m.x, m.y);
@@ -1623,7 +1730,7 @@ const View = (() => {
   function ambient(s, c) {
     const W = canvas.width, H = canvas.height;
     const wrap = (v, n) => ((v % n) + n) % n;
-    if (!s.inside) {
+    if (!s.inside && !s.dive) {
       if (c.storm) {
         ctx.fillStyle = 'rgba(185,205,240,.1)';
         ctx.fillRect(0, 0, W, H);
@@ -1798,7 +1905,11 @@ const View = (() => {
       case 'cast': case 'drink': case 'till': case 'dig': case 'fill': return up({ x: tg.tx * T + 8, y: tg.ty * T + 8 }, 16);
       case 'tap': case 'hearth': return up({ x: RE.fixtureX(s, tg.kind === 'hearth' ? 'hearth' : RE.fixtures(s)[0]), y: 9 }, 80);
       case 'crate': return up(tg.ref, 56);
-      case 'hoard': return up(RE.hoardAt(s.caves.find(c => c.i === tg.i)), 74);
+      case 'ruin': { const r = s.ruins[tg.i], half = (RE.RUINS[r.kind].size * T) / 2; return up({ x: r.tx * T + half, y: r.ty * T + half }, 70); }
+      case 'mouth': return up(RE.mouthAt(s.caves.find(c => c.i === tg.i)), 48);
+      case 'loot': return up(RE.deepSpot(s, 'chest'), 70);
+      case 'stair': return up(RE.deepSpot(s, 'stair'), 48);
+      case 'climb': return up(RE.deepSpot(s, 'entry'), 66);
       case 'crop': return up(itemPos(tg.ref), tg.ref.type === 'quarry' ? 84 : 36);
       case 'revive': { const q = s.crew.find(q => q.down > 0 && q.inside === s.inside); return q && up(q.player, 56); }
       case 'site': if (tg.ref) return up(itemPos(tg.ref), 48); return up({ x: s[tg.where].x + s[tg.where].w / 2, y: s[tg.where].y + s[tg.where].h / 2 }, tg.where === 'cabin' ? 150 : 56);
@@ -1817,14 +1928,10 @@ const View = (() => {
       if (!f || q.inside !== s.inside) continue;
       if (time > f.until) { faces.delete(q.id); continue; }
       const [x, y] = onScreen(q.player.x, q.player.y, 102), bob = Math.round(Math.sin(time * 6) * 2);
-      ctx.fillStyle = HD.OUT;
-      ctx.fillRect(x - 17, y - 14 + bob, 34, 32);
-      ctx.fillRect(x - 5, y + 18 + bob, 10, 6);
-      ctx.fillStyle = '#fff6e4';
-      ctx.fillRect(x - 14, y - 11 + bob, 28, 26);
-      ctx.fillRect(x - 2, y + 15 + bob, 4, 6);
+      // 말풍선 상자 없이 그림만 띄운다. 처음 잠깐은 튀어 오른다
+      const age = f.until - time > 2.4 ? (time - f.until + 2.6) / 0.2 : 1, size = Math.round(30 * (0.6 + 0.4 * age));
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(ART['emote_' + f.k], x - 12, y - 10 + bob, 24, 24);
+      ctx.drawImage(ART['emote_' + f.k], x - size / 2, y - size / 2 + 2 + bob, size, size);
       ctx.imageSmoothingEnabled = false;
     }
   }
@@ -1922,7 +2029,7 @@ const View = (() => {
       ctx.stroke();
     }
     if (at) arrow(at[0] - ox, Math.round(at[1] - oy + Math.sin(time * 6) * 3), '#ffd25e');
-    if (tg && tg.kind === 'hoard' && tg.label !== '보물 열기') tag(tg.label, at[0] - ox, at[1] - oy - 14); // 왜 안 열리는지 상자 위에 보인다
+    if (tg && (tg.kind === 'stair' || (tg.kind === 'mouth' && tg.label !== '던전 들어가기'))) tag(tg.label, at[0] - ox, at[1] - oy - 14); // 왜 안 열리는지 상자 위에 보인다
     if (s.fishing && s.fishing.phase === 'bite') { // 입질 말풍선
       const [x, y] = onScreen(p.x, p.y, 112);
       ctx.fillStyle = HD.OUT;
@@ -1947,14 +2054,20 @@ const View = (() => {
       heart(x, y - 76 + Math.round(Math.sin(time * 8) * 4), '#ffd25e');
     }
     if (s.inside) return;
-    const spots = [['cabin', ART.house, 32, 32], ['bunker', ART.hatch, 32, 32]].filter(([k]) => s.known[k])
+    const spots = [['cabin', ART.house, 32, 32], ['bunker', ART.hatch, 32, 32]].filter(([k]) => s.known[k] && !s.dive)
       .map(([k, ...icon]) => [s[k].x + s[k].w / 2, s[k].y + s[k].h / 2, ...icon]);
     const mark = tier => { const img = ART.coffers[tier].closed.img; return [img, 36, Math.round((36 * img.height) / img.width)]; };
     if (s.crate) spots.push([s.crate.x, s.crate.y, ...mark(s.crate.tier || 'iron')]);
     for (const q of s.crew) spots.push([spot(q).x, spot(q).y, ART.faces[q.outfit], 32, 32, TINT[q.id]]);
-    for (const k of s.caves) { // 찾아낸, 아직 열지 않은 동굴
-      const h = RE.hoardAt(k), far = Math.hypot(h.x - s.player.x, h.y - s.player.y);
-      if (far < 560 && known(h.x, h.y) && !(s.delve[k.i] && s.delve[k.i].taken)) spots.push([h.x, h.y, ...mark(s.relics.includes(k.relic) ? 'gold' : 'relic')]);
+    const stair = [ART.stairDown[1].img, 44, 36];
+    if (s.dive && s.dive.open) { // 열린 계단과 상자 쪽
+      const at = RE.deepSpot(s, 'stair'), box = RE.deepSpot(s, 'chest');
+      spots.push([at.x, at.y, ...stair]);
+      if (!s.dive.loot) spots.push([box.x, box.y, ...mark(deepChest(s))]);
+    }
+    for (const k of s.caves) { // 찾아낸, 아직 비우지 않은 동굴
+      const h = RE.mouthAt(k), far = Math.hypot(h.x - s.player.x, h.y - s.player.y);
+      if (far < 560 && known(h.x, h.y) && !(s.delve[k.i] && s.delve[k.i].taken)) spots.push([h.x, h.y, ...stair]);
     }
     for (const [wx, wy, icon, iw, ih, tint] of spots) {
       const [sx, sy] = onScreen(wx, wy, 20), dx = sx - W / 2, dy = sy - H / 2;
@@ -1976,7 +2089,15 @@ const View = (() => {
     fade = Math.max(0, fade - dt * 1.6);
     freeze -= dt;
     if ((bannerLeft -= dt) <= 0) $('banner').classList.remove('on');
-    if (!map || map.state !== s) build(s);
+    const tag = deepTag(s);
+    if (!map || map.state !== s || map.dive !== tag) {
+      build(s);
+      map.dive = tag;
+      if (s.dive) {
+        map.deep = deepScene(s);
+        banner(`던전 ${s.dive.floor}층`, s.dive.floor === RE.DEEPEST ? '가장 깊은 곳, 주인이 기다린다' : '괴물을 모두 물리치면 아래층이 열린다');
+      }
+    }
     updateFog(s);
     consume(s);
     for (const q of people(s)) body(s, q, s.paused ? 0 : dt);
@@ -1996,9 +2117,9 @@ const View = (() => {
     if (p.walk && !s.inside && !s.dash && !s.ride && (stepAt -= dt) <= 0 && s.water[tileOf(p.x, p.y)] !== RE.FORD) {
       stepAt = 0.2;
       stepSide = -stepSide;
-      prints.push({ x: p.x - s.face[1] * stepSide * 3, y: p.y + s.face[0] * stepSide * 3, life: 5, snow: c.storm });
+      prints.push({ x: p.x - s.face[1] * stepSide * 3, y: p.y + s.face[0] * stepSide * 3, life: 5, snow: c.storm && !s.dive });
     }
-    ctx.fillStyle = '#19212f';
+    ctx.fillStyle = s.dive ? '#0d0a12' : '#19212f';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (s.inside) indoor(s, c, dt);
     else outdoor(s, c, dt);

@@ -104,6 +104,8 @@ assert.ok(watered > 190, `물 있는 지도 ${watered}/200`);
   assert.ok(RE.craft(s, 'axe3'));
   assert.strictEqual(RE.craft(s, 'ingot'), false, '화로 필요');
   assert.ok(RE.research(s, 'furnace'));
+  // 연구를 마친 설비를 제작창이 다시 그려도 터지지 않는다 (설비는 제작 비용이 없다)
+  assert.deepStrictEqual(RE.recipeState(s, 'furnace'), { known: true });
   assert.ok(RE.place(s, 'furnace', 63, 64));
   assert.ok(RE.craft(s, 'ingot'));
   assert.strictEqual(RE.craft(s, 'grilled'), false, '불 필요');
@@ -1309,55 +1311,123 @@ const box = (s, type) => { for (const [x, y] of [[63, 63], [64, 63], [65, 63], [
 console.log('OK: 생존·방어 검사 통과');
 
 
-// 동굴: 벽 미로를 지나 지키는 것을 물리치면 보물이 열리고 유물이 남는다
+// 던전: 동굴 입구로 들어서면 지도가 바뀌고, 층을 비워야 아래로 내려간다. 5층 끝에 유물
+const wipe = s => { s.mobs = []; step(s, 0.1); };
+const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
 {
-  const T = 16, s = RE.create(31);
+  const s = RE.create(31);
   assert.strictEqual(s.caves.length, 3);
-  for (const c of s.caves) { // 입구에서 보물까지 걸어갈 수 있다
-    const key = ([x, y]) => y * MAP + x, goal = key(RE.turned(c, 6, 6)), seen = new Set(), queue = [RE.turned(c, 6, 12)];
-    seen.add(key(queue[0]));
-    for (const [x, y] of queue) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const tx = x + dx, ty = y + dy, k = key([tx, ty]);
-        if (!seen.has(k) && !s.wall[k] && tx >= c.tx - 1 && ty >= c.ty - 1 && tx <= c.tx + RE.CAVE && ty <= c.ty + RE.CAVE) { seen.add(k); queue.push([tx, ty]); }
-      }
-    }
-    assert.ok(seen.has(goal), '입구에서 보물까지 길이 있다');
-    assert.strictEqual(s.water[goal], 0);
-  }
-  const c = s.caves[0], stand = (u, v) => Object.assign(s.player, RE.inCave(c, u, v));
-  stand(6, 10);
+  const c = s.caves[0], mouth = RE.mouthAt(c);
+  assert.ok(RE.placeCheck(s, 'campfire', ...RE.turned(c, 2, 3)).includes('동굴'), '동굴에는 못 짓는다');
   step(s, 0.1);
-  const guards = () => s.mobs.filter(m => m.lair === 0);
-  assert.strictEqual(guards().length, 5, '들어서면 지키는 것이 나타난다');
-  s.hp = 1e9;
-  step(s, 6);
-  assert.ok(guards().every(m => RE.caveAt(s, m) === c), '지키는 것은 동굴을 벗어나지 않는다');
-  assert.ok(!s.mobs.some(m => m.lair === undefined && !RE.MOBS[m.type].wild));
-  stand(6, 6);
-  s.mobs.length = 0;
-  s.hp = 100;
+  Object.assign(s.player, mouth);
+  assert.strictEqual(RE.nearby(s).label, '던전 들어가기');
+  const above = { builds: s.builds.length, nodes: s.nodes.length, t: s.t };
   RE.interact(s);
-  assert.deepStrictEqual([s.relics, s.inv.page], [[], 0], '지키는 것이 남으면 안 열린다');
-  s.delve[0].dead = 31;
+  assert.deepStrictEqual([s.dive.i, s.dive.floor, s.dive.open, s.nodes.length, s.caves.length], [0, 1, false, 0, 0]);
+  assert.ok(s.mobs.length >= 7 && s.mobs.every(m => m.deep), '층을 지키는 괴물');
+  assert.notStrictEqual(RE.nearby(s)?.kind, 'climb', '들어서자마자 E를 눌러도 도로 나가지 않는다');
+  assert.ok(RE.placeCheck(s, 'campfire', 64, 64).includes('던전'), '던전에는 못 짓는다');
+  s.hp = 1e9;
+  step(s, 5);
+  assert.strictEqual(s.t, above.t, '바깥 시간은 멈춘다');
+  assert.ok(s.mobs.every(m => m.type === 'bat' || !s.wall[((m.y / 16) | 0) * MAP + ((m.x / 16) | 0)]), '괴물은 벽에 안 들어간다');
+  s.hp = 100;
+  RE.interact(s, { kind: 'stair' });
+  assert.strictEqual(s.dive.floor, 1, '괴물이 남으면 못 내려간다');
+  wipe(s);
+  assert.ok(s.dive.open && s.delve[0].floor === 1);
+  to(s, 'stair');
+  assert.strictEqual(RE.nearby(s).label, '2층으로');
+  to(s, 'chest');
+  assert.strictEqual(RE.nearby(s).kind, 'loot');
   s.tools.bag = 3;
   RE.interact(s);
-  assert.deepStrictEqual([s.relics, s.inv.page, s.inv.ingot], [[c.relic], 3, 3]);
-  assert.strictEqual(s.popups[0].tier, 'relic', '처음 여는 동굴 보물은 유물함');
+  assert.strictEqual(s.popups[0].tier, 'wood');
   s.popups.length = 0;
-  assert.strictEqual(RE.lightOf(s), c.relic === 'lamp' ? 'lamp' : '');
-  const back = RE.load(RE.save(s));
-  assert.deepStrictEqual([back.relics, back.delve[0].dead, back.caves.length], [s.relics, 31, 3]);
-  stand(6, 10);
-  Object.assign(s.player, { x: s.player.x + 40 * T > RE.SIZE - 20 ? s.player.x - 40 * T : s.player.x + 40 * T });
-  step(s, 0.1);
-  assert.strictEqual(guards().length, 0, '멀어지면 물러간다');
+  RE.interact(s, { kind: 'loot' });
+  assert.strictEqual(s.popups.length, 0, '상자는 한 번만');
+  for (let floor = 2; floor <= 5; floor++) {
+    RE.interact(s, { kind: 'stair' });
+    assert.strictEqual(s.dive.floor, floor);
+    if (floor === 5) assert.ok(s.mobs.some(m => m.type === 'boss'), '5층에는 주인이 있다');
+    wipe(s);
+  }
+  to(s, 'chest');
+  RE.interact(s);
+  assert.deepStrictEqual([s.relics, s.popups[0].tier], [[c.relic], 'relic']);
+  s.popups.length = 0;
+  RE.interact(s, { kind: 'stair' });
+  assert.deepStrictEqual([s.dive, s.nodes.length, s.caves.length, s.builds.length], [null, above.nodes, 3, above.builds]);
+  assert.ok(Math.hypot(s.player.x - mouth.x, s.player.y - mouth.y) < 30, '동굴 앞으로 나온다');
+  RE.interact(s, { kind: 'mouth', i: 0 });
+  assert.strictEqual(s.dive, null, '비운 던전은 사흘 뒤에');
   s.t += RE.CYCLE * 3;
-  stand(6, 10);
+  RE.interact(s, { kind: 'mouth', i: 0 });
+  assert.strictEqual(s.dive.floor, 1);
+}
+{ // 쓰러지면 동굴 앞에서 깨고 깬 층 다음부터. 안에서 저장하면 바깥이 남고, 손님도 같은 층을 본다
+  const s = RE.create(31);
+  RE.interact(s, { kind: 'mouth', i: 1 });
+  wipe(s);
+  RE.interact(s, { kind: 'stair' });
+  s.hp = 0;
   step(s, 0.1);
-  assert.strictEqual(guards().length, 5, '사흘 뒤 다시 채워진다');
-  assert.ok(RE.placeCheck(s, 'campfire', ...RE.turned(c, 6, 9)).includes('동굴'), '동굴에는 못 짓는다');
-  console.log('OK: 동굴 검사 통과');
+  assert.ok(!s.over && !s.dive && s.hp > 0, '게임은 끝나지 않는다');
+  RE.interact(s, { kind: 'mouth', i: 1 });
+  assert.strictEqual(s.dive.floor, 2, '깬 층 다음부터');
+  const back = RE.load(RE.save(s));
+  assert.ok(back && !back.dive && back.nodes.length > 100 && back.caves.length === 3, '안에서 저장해도 바깥이 남는다');
+  assert.ok(Math.hypot(back.player.x - RE.mouthAt(back.caves[1]).x, back.player.y - RE.mouthAt(back.caves[1]).y) < 30);
+  const guest = RE.create(31), send = () => RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
+  send();
+  assert.deepStrictEqual([guest.dive.floor, guest.mobs.length, guest.wall.join('') === s.wall.join('')], [2, s.mobs.length, true]);
+  RE.interact(s, { kind: 'climb' });
+  send();
+  assert.deepStrictEqual([guest.dive, guest.caves.length, guest.nodes.length > 100], [null, 3, true]);
+}
+{ // 협동: 함께 들어가고, 모두 쓰러지면 함께 나온다
+  const s = RE.create(31);
+  RE.join(s, 1, 'guard');
+  RE.interact(s, { kind: 'mouth', i: 0 });
+  assert.ok(Math.hypot(s.crew[0].player.x - s.player.x, s.crew[0].player.y - s.player.y) < 40, '동료도 함께 들어온다');
+  s.hp = 0;
+  s.crew[0].hp = 0;
+  step(s, 0.1);
+  assert.ok(!s.over && !s.dive && !s.down && !s.crew[0].down && s.crew[0].hp > 0);
+}
+{ // 가득 차서 바닥에 남긴 것은 다음 층 들머리와 동굴 앞으로 따라온다. 안에서는 탈것을 못 탄다
+  const s = RE.create(31);
+  s.tools.bike = 1;
+  RE.command(s, 0, 'ride', 'bike');
+  RE.interact(s, { kind: 'mouth', i: 0 });
+  assert.strictEqual(s.ride, '', '들어가면 내린다');
+  assert.strictEqual(RE.command(s, 0, 'ride', 'bike'), false);
+  s.drops.push({ x: 1, y: 1, items: { stone: 3 } });
+  wipe(s);
+  RE.interact(s, { kind: 'stair' });
+  assert.deepStrictEqual([s.drops.length, s.drops[0].items.stone], [1, 3]);
+  assert.ok(Math.hypot(s.drops[0].x - RE.deepSpot(s, 'entry').x, s.drops[0].y - RE.deepSpot(s, 'entry').y) < 40);
+  RE.interact(s, { kind: 'climb' });
+  const door = RE.mouthAt(s.caves[0]);
+  assert.ok(s.drops.some(d => d.items.stone === 3 && Math.hypot(d.x - door.x, d.y - door.y) < 40));
+}
+{ // 층은 넓고, 어느 판이든 상자·계단·괴물 자리까지 걸어갈 수 있다
+  for (let seed = 1; seed <= 40; seed++) {
+    for (let floor = 1; floor <= 5; floor++) {
+      const m = RE.planFloor(seed, seed % 3, floor), seen = new Set([m.entry.join()]), queue = [m.entry];
+      for (const [x, y] of queue) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const at = [x + dx, y + dy];
+          if (!seen.has(at.join()) && m.plan[at[1]]?.[at[0]] === '.') { seen.add(at.join()); queue.push(at); }
+        }
+      }
+      assert.ok(seen.size >= 450, `${seed}/${floor}: 좁다 ${seen.size}`);
+      for (const p of [m.stair, m.chest, ...m.spots]) assert.ok(seen.has(p.join()), `${seed}/${floor}: 못 가는 곳 ${p}`);
+      assert.ok(m.spots.length >= 10, `${seed}/${floor}: 괴물 자리 ${m.spots.length}`);
+    }
+  }
+  console.log('OK: 던전 검사 통과');
 }
 
 // 감정 표현과 벙커 전용 버섯 재배상
@@ -2019,18 +2089,15 @@ console.log('OK: 놓은 가구 돌리기 검사 통과');
 }
 console.log('OK: 캐기·괴물 효과음 알림 검사 통과');
 
-{ // 굴 보물상자를 마우스로 누르면 그 상자 앞으로 걸어가서 연다 (셋째 굴까지)
+{ // 동굴 입구를 마우스로 누르면 걸어가서 들어간다 (셋째 동굴까지)
   const s = RE.create(31);
   step(s, 0.1);
-  const c = s.caves[2], h = RE.hoardAt(c), tg = { kind: 'hoard', i: c.i };
+  const c = s.caves[2], h = RE.mouthAt(c), tg = { kind: 'mouth', i: c.i };
+  assert.deepStrictEqual(RE.walkTo(s, tg), h);
   Object.assign(s.player, { x: h.x, y: h.y + 14 });
-  step(s, 0.1);
-  s.mobs = [];
-  s.delve[c.i].dead = 31;
-  RE.command(s, 0, 'goal', s.player.x, s.player.y, RE.pack(s, tg));
+  RE.command(s, 0, 'goal', h.x, h.y, RE.pack(s, tg));
   step(s, 1);
-  assert.deepStrictEqual(s.relics, [c.relic], '누른 그 굴의 상자가 열린다');
-  assert.deepStrictEqual(RE.walkTo(s, tg), h, '상자를 누르면 상자 자리로 걷는다');
+  assert.strictEqual(s.dive?.i, 2, '누른 그 동굴로 들어간다');
 }
 console.log('OK: 굴 상자 누르기 검사 통과');
 
@@ -2383,33 +2450,77 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   console.log('OK: 보물 상자 등급 검사 통과');
 }
 
-// 동굴 2: 미로가 아니라 넓은 굴, 빈 상자도 까닭을 말해 준다, 벽에 낀 저장은 꺼내 준다
+// 동굴 입구: 지상은 작은 돌문뿐, 비운 던전은 까닭을 말해 주고, 벽에 낀 저장은 꺼내 준다
 {
   const s = RE.create(31), c = s.caves[0];
   const wallAt = (u, v) => { const [tx, ty] = RE.turned(c, u, v); return s.wall[ty * MAP + tx]; };
-  let open = 0, middle = 0;
-  for (let v = 0; v < RE.CAVE; v++) {
-    for (let u = 0; u < RE.CAVE; u++) {
-      if (!wallAt(u, v)) open++;
-      else if (u >= 3 && u <= 9 && v >= 3 && v <= 9) middle++;
-    }
+  assert.ok(RE.CAVE <= 5, `지상 동굴은 입구만 (한 변 ${RE.CAVE}칸)`);
+  const last = RE.CAVE - 1, mid = (RE.CAVE - 1) / 2;
+  assert.ok([1, 2, 3].every(u => !wallAt(u, last)), '앞이 트여 걸어 들어간다');
+  assert.ok(wallAt(mid, 0) && wallAt(0, mid) && wallAt(last, mid) && !wallAt(mid, mid), '세 면은 바위, 가운데는 계단');
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = RE.create(seed);
+    assert.ok(!w.nodes.some(n => n.gone >= 0 && RE.caveAt(w, n, 3)), `입구 둘레 3칸에는 나무·바위가 없다 (씨앗 ${seed})`);
   }
-  assert.ok(open >= 95 && middle <= 4, `가운데가 트인 굴이어야 한다 (빈 칸 ${open}, 가운데 벽 ${middle})`);
+  for (let seed = 1; seed <= 12; seed++) assert.ok(RE.create(seed).caves.every(k => k.turn === 0 || k.turn === 3), '트인 쪽이 늘 화면 앞을 본다');
+  assert.ok([0, 1, 2, 3, 4].every(u => !wallAt(u, 3)), '계단 앞 양옆에는 바위가 없다');
+  Object.assign(s.player, RE.mouthAt(c));
+  s.t = RE.CYCLE * 0.1;
+  s.inv.htorch = 1;
+  RE.command(s, 0, 'light');
+  assert.ok(!s.light && s.inv.htorch === 1, '입구는 어둡지 않아 낮에는 불을 안 켠다');
 
-  Object.assign(s.player, RE.inCave(c, 6, 6));
-  s.delve[0] = { dead: 0, taken: 0 };
-  assert.ok(RE.nearby(s).label.includes('지키는 것 5'), '지키는 것이 남았으면 버튼에 보인다');
-  s.delve[0] = { dead: 31, taken: 1, tier: 'relic' };
+  Object.assign(s.player, RE.mouthAt(c));
+  s.delve[0] = { dead: 31, taken: 1 }; // 예전 저장에서 이미 연 동굴
   const empty = RE.nearby(s);
-  assert.deepStrictEqual([empty.kind, empty.label], ['hoard', '빈 상자'], '연 상자도 대상이 된다');
+  assert.deepStrictEqual([empty.kind, empty.label], ['mouth', '비어 있다'], '연 동굴도 대상이 된다');
   s.fx.length = 0;
   RE.interact(s);
-  assert.ok(s.fx.some(e => e.type === 'toast' && e.text.includes('다시 채워진다')), '비었다고 알려 준다');
+  assert.ok(!s.dive && s.fx.some(e => e.type === 'toast' && e.text.includes('다시 채워진다')), '비었다고 알려 준다');
 
-  Object.assign(s.player, RE.inCave(c, 0, 0)); // 예전 미로 자리에서 저장한 경우
-  s.mobs.push({ ...s.mobs[0], type: 'bat', lair: 0, g: 0, x: s.player.x, y: s.player.y, hp: 5 });
+  Object.assign(s.player, RE.inCave(c, 0, 2)); // 지금은 바위가 선 자리에서 저장한 경우
+  s.mobs.push({ id: 999, type: 'bat', lair: 0, g: 0, x: s.player.x, y: s.player.y, hp: 5, max: 5, cd: 1, stun: 0, kx: 0, ky: 0, walk: 0, flip: false, side: 1 });
   const back = RE.load(RE.save(s));
   assert.ok(!back.wall[((back.player.y / 16) | 0) * MAP + ((back.player.x / 16) | 0)], '벽에 끼인 채로 시작하지 않는다');
   assert.ok(back.mobs.every(m => m.lair === undefined), '지키는 것은 새 자리에서 다시 나타난다');
-  console.log('OK: 넓은 굴·빈 상자 검사 통과');
+  console.log('OK: 동굴 입구 검사 통과');
+}
+
+{ // 폐허: 씨앗으로 자리가 정해지고, 길을 막고, 한 번만 뒤질 수 있다
+  const BIG = ['gas', 'school', 'church', 'waterworks', 'tower', 'busstop', 'bus', 'heli'];
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = blank(seed);
+    for (const kind of BIG) assert.strictEqual(s.ruins.filter(r => r.kind === kind).length, 1, `seed ${seed}: ${kind}`);
+    assert.ok(s.ruins.length >= 24, `seed ${seed}: 폐허 ${s.ruins.length}`);
+    for (const r of s.ruins) {
+      const n = RE.RUINS[r.kind].size;
+      assert.ok(Math.hypot(r.tx + n / 2 - MAP / 2, r.ty + n / 2 - MAP / 2) > 9, `seed ${seed}: ${r.kind} 가 시작 자리에 붙었다`);
+      for (let y = r.ty; y < r.ty + n; y++) for (let x = r.tx; x < r.tx + n; x++) {
+        const k = y * MAP + x, node = s.at.get(k);
+        assert.ok(!s.water[k] && s.wall[k] && (!node || node.gone), `seed ${seed}: ${r.kind} 자리`);
+      }
+    }
+  }
+  const s = blank(7);
+  assert.deepStrictEqual(blank(7).ruins, s.ruins);
+  assert.ok(s.trail.some(v => v), '폐허를 잇는 길');
+  const i = s.ruins.findIndex(r => r.kind === 'gas'), r = s.ruins[i], n = RE.RUINS.gas.size;
+  Object.assign(s.player, { x: (r.tx + n / 2) * TILE, y: (r.ty + n) * TILE + 6 });
+  s.mobs = []; s.drops = [];
+  const tg = RE.nearby(s);
+  assert.deepStrictEqual([tg.kind, tg.i], ['ruin', i]);
+  const gas = s.inv.gas;
+  RE.interact(s, tg);
+  assert.ok(s.popups[0].loot.gas >= 4 && s.inv.gas > gas, '주유소는 기름');
+  assert.deepStrictEqual(s.looted, [i]);
+  s.popups.length = 0;
+  assert.notStrictEqual(RE.nearby(s)?.kind, 'ruin');
+  const back = RE.load(RE.save(s));
+  assert.deepStrictEqual([back.looted, back.ruins], [[i], s.ruins]);
+  // 예전 저장에서 그 자리에 지어 둔 것이 있으면 그 폐허는 뺀다
+  const old = blank(7), t = old.ruins[i];
+  old.builds.push({ type: 'campfire', tx: t.tx, ty: t.ty, hp: 100, rot: 0, fuel: 100 });
+  const kept = RE.load(RE.save(old));
+  assert.ok(kept.ruins[i].off && !kept.wall[t.ty * MAP + t.tx]);
+  console.log('OK: 폐허 검사 통과');
 }

@@ -1472,6 +1472,8 @@
     const bare = (x, y, kind) => { // 흙이 드러난 정도 (0.62 넘으면 흙)
       let v = kind === 4 ? 0 : noise(x, y, 70, 7) * 0.68 + noise(x, y, 24, 8) * 0.24 + noise(x, y, 7, 9) * 0.08;
       if (kind === 2) v -= 0.08;
+      const stray = (noise(x, y, 9, 91) - 0.5) * 12; // 폐허를 잇는 흙길: 가장자리를 흩뜨린다
+      if (s.trail && s.trail[tile(x + stray, y - stray)]) v = Math.max(v, 0.67 + (noise(x, y, 5, 92) - 0.5) * 0.14);
       for (const q of sites) {
         const d = Math.hypot(x - q.x, y - q.y) / q.r;
         if (d < 1.6) v = Math.max(v, 0.9 - d * 0.22 + (noise(x, y, 9, 13) - 0.5) * 0.3);
@@ -1573,13 +1575,11 @@
       }
     }
     list.sort((a, b) => a[0] - b[0]);
-    // 땅이 갈라져 빛나는 틈 (화산의 용암, 폭풍골의 번개 맞은 돌)
-    const crack = (x, y, glow, hot) => {
-      const parts = [[-11, 1, 7], [-5, -1, 6], [0, 1, 8], [7, 3, 6], [0, -4, 2], [1, -6, 6]];
-      for (const [dx, dy, w] of parts) px(OUT, x + dx - 1, y + dy - 1, w + 2, 4);
-      for (const [dx, dy, w] of parts) { px(glow, x + dx, y + dy, w, 2); px(hot, x + dx + 1, y + dy, Math.max(1, w - 3), 1); }
+    const pool = (x, y, color, shine) => { px(color, x - 5, y - 1, 11, 3); px(color, x - 3, y - 2, 7, 5); px(shine, x - 2, y - 1, 4, 1); }; // 작고 둥근 물웅덩이
+    const pebble = (x, y, w, dark, light) => { // 테를 두른 둥근 잔돌
+      px(OUT, x + 1, y - 4, w - 4, 1); px(OUT, x, y - 3, w - 2, 1); px(OUT, x - 1, y - 2, w, 2); px(OUT, x, y, w - 2, 1);
+      px(dark, x + 1, y - 3, w - 4, 1); px(dark, x, y - 2, w - 2, 2); px(light, x + 1, y - 2, 2, 1);
     };
-    const pool = (x, y, color, shine) => { px(color, x - 6, y - 2, 14, 5); px(color, x - 3, y - 4, 8, 9); px(shine, x - 2, y - 2, 6, 1); };
     const grass = (x, y, i, j, blades, { lo, hi }) => {
       for (let b = 0; b < blades; b++) {
         const bx = x + b * 3 - blades, tall = 3 + ((rnd(i + b, j, 25) * 6) | 0), lean = (b - blades / 2) * 0.35;
@@ -1597,9 +1597,9 @@
       }
       if (dirt > 0.62) {
         const [dark, light] = pal.stone || (shown === SNOW ? ['#9aa3b8', '#cbd3e2'] : ['#a48a68', '#cbb491']);
-        if (k < 0.07) { px(pal.edge || DIRT_EDGE, x, y + 1, 6, 1); px(dark, x, y - 1, 5, 2); px(dark, x + 1, y - 2, 3, 1); px(light, x + 1, y - 2, 2, 2); } // 둥근 잔돌
+        if (k < 0.07) pebble(x, y, 7, dark, light);
         else if (k < 0.2) px(pal.edge || DIRT_EDGE, x, y, 3, 1);
-        else if (shown === 7 && k > 0.94) pool(x, y, '#3a5a78', '#a9c8e0');
+        else if (shown === 7 && k > 0.985) pool(x, y, '#3a5a78', '#a9c8e0');
         else if (dirt < 0.66 && pal.tuft > 0.2) for (let b = 0; b < 4; b++) { // 흙 가장자리로 넘어온 풀
           const tall = 2 + ((rnd(i + b, j, 28) * 5) | 0);
           px(pal.lo, x + b * 2 - 4, y - tall + 1, 2, tall);
@@ -1608,8 +1608,8 @@
         continue;
       }
       const edge = dirt > 0.57; // 흙길 가장자리에는 풀이 빽빽하다
-      if (shown === 8 && k > 0.95) crack(x, y, '#e8541c', '#ffcc4a');
-      else if (shown === 7 && k > 0.978) crack(x, y, '#8a4ae0', '#d8b0ff');
+      if (shown === 8 && k > 0.975) { px('#7e2416', x - 6, y, 7, 2); px('#d9541f', x - 4, y, 4, 1); px('#7e2416', x, y - 1, 6, 2); px('#f08a2c', x + 1, y - 1, 3, 1); } // 용암이 비치는 가는 틈
+      else if (shown === 7 && k > 0.993) { px(pal.lo, x - 6, y, 6, 1); px(pal.lo, x, y - 1, 5, 1); px(pal.lo, x + 3, y + 1, 4, 1); } // 번개 맞은 틈은 어두운 실금으로
       else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && rnd(i, j, 29) < (edge ? 0.09 : 0.03)) g.drawImage(plants[k > 0.8 ? 2 : k > 0.4 ? 1 : 0], x - 22, y - 31);
       else if (k < (edge ? 0.85 : pal.tuft)) grass(x, y, i, j, 2 + ((rnd(i, j, 24) * (edge ? 4 : 3)) | 0), pal);
       else if (!snowy && (kind === 0 || kind === 1 || kind === 5) && k > 0.945) { // 작은 꽃: 초원 흰색, 숲 보라, 고원 노랑
@@ -1623,10 +1623,10 @@
         }
       } else if (shown === SNOW) {
         if (k > 0.9) { px('#a8b6cf', x - 6, y - 1, 14, 3); px('#f7faff', x - 4, y - 4, 10, 4); px('#ffffff', x - 2, y - 5, 5, 1); }
-      } else if (pal.stone && k > 0.9) { px(OUT, x - 1, y - 3, 9, 6); px(pal.stone[0], x, y - 3, 7, 4); px(pal.stone[1], x, y - 3, 4, 2); }
+      } else if (pal.stone && k > 0.9) pebble(x, y, 9, pal.stone[0], pal.stone[1]);
       else if (kind === 4 && k > 0.78) { px('#c4a268', x, y, 8, 1); px('#f8e6bb', x + 2, y - 1, 8, 1); }
       else if (kind === 3 && k > 0.93) { pool(x, y, '#3b3a52', '#7f7aa8'); if (rnd(i, j, 27) < 0.4) { px(OUT, x - 1, y, 7, 4); px('#6f8a34', x, y, 5, 2); } }
-      else if (kind === 7 && k > 0.9) pool(x, y, '#27445e', '#8fb4cc');
+      else if (kind === 7 && k > 0.975) pool(x, y, '#27445e', '#8fb4cc');
       else if (kind === 1 && k > 0.9) { px(OUT, x - 3, y - 4, 8, 4); px('#c04a38', x - 2, y - 4, 6, 3); px('#f3e8d0', x - 1, y - 3); px('#f3e8d0', x, y, 2, 3); }
       else if (kind === 1 && k > 0.6) px(k > 0.75 ? '#b07c38' : '#7a5230', x, y, 4, 2);
     }
@@ -2020,9 +2020,10 @@
     line(g, '#2f2a3a', 1.2, p(8, -2 + k * 2, 13), p(8, 1 + k * 2, 7));
   }));
   // 동굴 바닥: 고르지 않은 돌바닥 한 장. plan 의 빈 칸을 덩어리로 이어 가장자리를 울퉁불퉁하게
-  const caveFloor = (plan, k) => {
-    const N = plan.length * 16, p = (u, v) => [N * 2 + (u - v) * 2, u + v + 24];
-    const img = make(N * 4, N * 2 + 48), g = img.getContext('2d');
+  const caveFloor = (plan, k, { dais = [104, 104], pools = [[2.5, 8.5, 20], [10.2, 3.4, 15]], tint = '' } = {}) => {
+    // 모서리 칸의 얼룩이 마름모 밖으로 나가므로 좌우에 여백을 둔다. 없으면 직선으로 잘린다
+    const PAD = 24, N = plan.length * 16, p = (u, v) => [PAD + N * 2 + (u - v) * 2, u + v + 24];
+    const img = make(N * 4 + PAD * 2, N * 2 + 48), g = img.getContext('2d');
     {
       const blob = (x, y, rx, ry, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
       const cells = plan.flatMap((row, v) => [...row].map((ch, u) => ({ u, v, ch }))).filter(c => c.ch === '.');
@@ -2037,15 +2038,16 @@
           else if (r < 0.69) { blob(x, y, 7, 4, '#3b4a3c'); dot(g, '#5d7050', x - 2, y - 1, 3, 2); }
         }
       }
-      for (const [u, v, r] of [[2.5, 8.5, 20], [10.2, 3.4, 15]]) { // 고인 물
+      for (const [u, v, r] of pools) { // 고인 물
         const [x, y] = p(u * 16, v * 16);
         blob(x, y, r + 4, r * 0.5 + 2, '#2a2436'); blob(x, y, r, r * 0.5, '#27405c'); line(g, '#5d86a8', 1.4, [x - r * 0.5, y - 2], [x - r * 0.1, y - 3]);
       }
-      const [cx, cy] = p(104, 104); // 보물을 올려 둔 돌 단
+      const [cx, cy] = p(...dais); // 계단·상자를 올려 둔 돌 단
       blob(cx, cy + 3, 58, 29, '#2b2536'); blob(cx, cy, 54, 27, '#6a6078'); blob(cx, cy - 1, 42, 21, '#7b7089'); blob(cx, cy - 1, 32, 16, '#5b5169');
       for (let n = 0; n < 8; n++) { const a = (n * Math.PI) / 4; dot(g, '#9ef3ff', cx + Math.cos(a) * 48 - 1, cy + Math.sin(a) * 24 - 1, 3, 2); }
+      if (tint) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = tint; g.fillRect(0, 0, img.width, img.height); } // 깊어질수록 빛깔이 달라진다
     }
-    return { img, ax: N * 2, ay: 24 };
+    return { img, ax: PAD + N * 2, ay: 24 };
   };
   const crystals = [['#d6fbff', '#4fc6e0', '#22698f'], ['#f0dcff', '#a877e0', '#573294']].map(([hi, mid, lo]) => sprite(52, 60, 26, 48, g => {
     cel(g, oval(26, 49, 18, 7), C.coal, 2, 1.4);
@@ -2066,6 +2068,59 @@
     cel(g, oval(34, 16, 8, 7), C.bone, 2, 1.4);
     cel(g, poly([[30, 20], [38, 20], [36, 25], [31, 25]]), C.bone, 1, 1.2);
     for (const x of [31, 37]) dot(g, OUT, x - 1, 14, 3, 3);
+  });
+
+  // 아래로 가는 계단: 돌 테를 두른 구멍으로 단이 내려가고 깊을수록 어둠에 잠긴다. [닫힘(쇠살문), 열림]
+  const stairDown = [false, true].map(open => sprite(160, 112, 80, 52, g => {
+    const p = at(80, 52), U = 16, V = 10, rect = (u0, v0, u1, v1, z = 0) => [p(u0, v0, z), p(u1, v0, z), p(u1, v1, z), p(u0, v1, z)];
+    face(g, rect(-U - 5, -V - 5, U + 5, V + 5), '#2b2536', 2);
+    face(g, rect(-U - 4, -V - 4, U + 4, V + 4, 2), '#a79dba', 1.6);
+    for (const u of [-9, 1, 11]) for (const [a, b] of [[V, V + 4], [-V - 4, -V]]) line(g, '#5d5566', 1.4, p(u, a, 2), p(u, b, 2)); // 돌 이음매
+    g.save();
+    g.beginPath();
+    rect(-U, -V, U, V, 2).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+    g.clip();
+    face(g, rect(-U, -V, U, V, 2), '#0d0a12', 1);
+    face(g, [p(-U, -V, 2), p(U, -V, 2), p(U, -V, -36), p(-U, -V, -36)], '#776c8e', 1); // 건너편 벽: 밝아야 계단 옆모습이 드러난다
+    for (const z of [-7, -16, -25]) line(g, '#5d5472', 1.2, p(-U, -V, z), p(U, -V, z));
+    const TREAD = ['#ddd5e8', '#c3b9d6', '#a298b8', '#80769a'], RISER = ['#534c67', '#463f59', '#39334a', '#2c2739'];
+    const EDGE = ['#ffffff', '#e4ddf2', '#aea5c2', '#776f8c'], run = (2 * U) / 4, drop = 8;
+    for (let i = 0; i < 4; i++) { // 왼쪽 위(먼 쪽) 단부터
+      const u = -U + i * run, high = 2 - i * drop, low = high - drop;
+      face(g, [p(u, -V, high), p(u, V, high), p(u, V, low), p(u, -V, low)], RISER[i], 1);
+      face(g, rect(u, -V, u + run, V, low), TREAD[i], 1);
+      line(g, EDGE[i], 1.6, p(u + run, -V, low), p(u + run, V, low)); // 디딤판 끝
+    }
+    g.restore();
+    line(g, '#1c1824', 2, p(-U, V, 2), p(-U, -V, 2), p(U, -V, 2), p(U, V, 2), p(-U, V, 2));
+    if (!open) { // 쇠살문과 자물쇠
+      for (let v = -V + 3; v < V; v += 6) { line(g, '#14111b', 3.4, p(-U, v, 4), p(U, v, 4)); line(g, '#8d849a', 1.2, p(-U, v, 5), p(U, v, 5)); }
+      for (const u of [-8, 8]) line(g, '#14111b', 3.4, p(u, -V, 4), p(u, V, 4));
+      box(g, p, -2.5, -2.5, 2.5, 2.5, 4, 9, ['#c9a24a', '#8f6f2a', '#ffe08a'], 1.4);
+    }
+    for (const u of [-U - 2, U + 2]) box(g, p, u - 1.5, -V - 4, u + 1.5, -V - 1, 2, 18, dusk, 1.4); // 뒤쪽 난간
+    line(g, '#2b2536', 4, p(-U - 2, -V - 2.5, 17), p(U + 2, -V - 2.5, 17));
+    line(g, '#c9a878', 1.8, p(-U - 2, -V - 2.5, 17.5), p(U + 2, -V - 2.5, 17.5));
+  }));
+  // 위로 가는 계단: 뒤로 갈수록 높아지는 돌계단 끝에 바깥빛이 드는 돌문
+  const stairUp = sprite(160, 144, 64, 112, g => {
+    const p = at(64, 112), W = 10, N = 6, rise = 6, run = 5, front = 10, back = front - N * run, top = N * rise;
+    const pillar = (u0, u1) => box(g, p, u0, back - 5, u1, back, 0, top + 26, dusk, 1.4);
+    pillar(-W - 5, -W);
+    face(g, [p(-W, back - 2, top), p(W, back - 2, top), p(W, back - 2, top + 22), p(-W, back - 2, top + 22)], '#ffefb8', 1.4);
+    pillar(W, W + 5);
+    box(g, p, -W - 5, back - 5, W + 5, back, top + 22, top + 29, dusk, 1.4);
+    for (let i = N - 1; i >= 0; i--) { // 먼(높은) 단부터 그려야 앞 단의 디딤판이 보인다
+      const v = front - i * run, z = (i + 1) * rise, lit = i * 14;
+      const tone = (r, gr, b) => `rgb(${r + lit},${gr + lit},${b + lit * 0.8})`;
+      box(g, p, -W, v - run, W, v, 0, z, [tone(84, 77, 98), tone(58, 52, 72), tone(130, 121, 148)], 1.4);
+      line(g, tone(176, 168, 190), 1.8, p(-W, v, z), p(W, v, z)); // 디딤판 끝
+    }
+    g.fillStyle = 'rgba(255,236,170,.18)'; // 문에서 쏟아지는 빛
+    g.beginPath();
+    [p(-W, back, top + 20), p(W, back, top + 20), p(W, front, rise), p(-W, front, rise)].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.fill();
   });
 
   const hoard = dyed(piece(96, 88, 56, (g, p) => coffer(g, p, 9, 7, 12, 7)), '#e3ab2c');
@@ -2119,7 +2174,7 @@
   };
   Object.assign(ART, {
     CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, snare, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
-    holdBow, purifier, caveWall, caveFloor, crystals, stalagmites, bones, hoard, mushroomsUp, rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, paveTile, flag, sapling, farm, quarry, crate, coffers,
+    holdBow, purifier, caveWall, caveFloor, stairDown, stairUp, crystals, stalagmites, bones, hoard, mushroomsUp, rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, paveTile, flag, sapling, farm, quarry, crate, coffers,
     place, placed, streetlamp, lot, cat, flowerbedBloom, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
   });
 })();

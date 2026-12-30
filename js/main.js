@@ -328,9 +328,15 @@ function pick(x, y) {
   }
   const drop = s.crate;
   if (drop && drop.fall <= 0 && hit(drop.x, drop.y, 32, 46)) return { kind: 'crate', ref: drop };
+  if (s.dive) {
+    for (const [kind, what, w, h] of [['loot', 'chest', 40, 44], ['stair', 'stair', 48, 34], ['climb', 'entry', 52, 100]]) {
+      const at = RE.deepSpot(s, what);
+      if ((kind !== 'loot' || (s.dive.open && !s.dive.loot)) && hit(at.x, at.y, w, h)) return { kind };
+    }
+  }
   for (const c of s.caves) {
-    const h = RE.hoardAt(c);
-    if (hit(h.x, h.y, 34, 40)) return { kind: 'hoard', i: c.i };
+    const h = RE.mouthAt(c);
+    if (hit(h.x, h.y, 40, 32)) return { kind: 'mouth', i: c.i };
   }
   if (s.cat && hit(s.cat.x, s.cat.y, 18, 34)) return { kind: 'cat', ref: s.cat };
   if (s.trader && hit(s.trader.x, s.trader.y, 24, 84)) return { kind: 'trader', ref: s.trader };
@@ -564,16 +570,6 @@ const saved = RE.load(store.get());
 }
 for (const b of document.querySelectorAll('#startLevel button')) b.addEventListener('click', () => setLevel(Number(b.dataset.level)));
 
-// 화면 디자인: 고른 것은 이 기기에 남는다
-function setSkin(name) {
-  document.documentElement.dataset.theme = name;
-  for (const b of document.querySelectorAll('[data-skin]')) b.setAttribute('aria-pressed', b.dataset.skin === name);
-  try { localStorage.setItem('ruin-theme', name); } catch {}
-}
-let savedSkin = null;
-try { savedSkin = localStorage.getItem('ruin-theme'); } catch {}
-setSkin(['camp', 'glass', 'paper'].includes(savedSkin) ? savedSkin : 'wood');
-for (const b of document.querySelectorAll('[data-skin]')) b.addEventListener('click', () => setSkin(b.dataset.skin));
 for (const b of document.querySelectorAll('[data-sex]')) {
   const sex = Number(b.dataset.sex);
   b.firstElementChild.style.backgroundImage = `url(${ART.player[sex * 3].front.idle[0].toDataURL()})`;
@@ -600,7 +596,7 @@ new ResizeObserver(() => {
 addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
-const ACT_LABEL = { pick: '따기', hoard: '열기', enter: '들어가기', exit: '나가기', fuel: '장작', station: '제작', box: '상자', tent: '잠자기', sit: '쉬기', purify: '정수', crate: '열기', drink: '마시기', tap: '마시기', hearth: '요리' };
+const ACT_LABEL = { pick: '따기', mouth: '들어가기', loot: '열기', stair: '내려가기', climb: '올라가기', enter: '들어가기', exit: '나가기', fuel: '장작', station: '제작', box: '상자', tent: '잠자기', sit: '쉬기', purify: '정수', crate: '열기', drink: '마시기', tap: '마시기', hearth: '요리' };
 function actLabel() {
   if (UI.mode.build) return UI.mode.remove ? '치우기' : '놓기';
   const tg = RE.nearby(s);

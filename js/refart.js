@@ -31,6 +31,31 @@
     const h = !c ? 0 : max === r ? ((g - b) / c + 6) % 6 : max === g ? (b - r) / c + 2 : (r - g) / c + 4;
     return [h * 60, max ? c / max : 0];
   };
+  // 외곽선 통일: 테가 옅은 그림은 바깥 한 점을 진하게, 그 안쪽 점은 반쯤 눌러 나무·바위와 같은 선을 낸다.
+  // 크기와 기준점은 그대로다. 가는 가지처럼 안쪽이 없는 점은 색이 남게 덜 누른다.
+  const INK = [20, 12, 6];
+  function inked(src) {
+    const W = src.width, H = src.height, d = src.getContext('2d').getImageData(0, 0, W, H).data;
+    const open = (x, y) => x < 0 || y < 0 || x >= W || y >= H || d[(y * W + x) * 4 + 3] < 128;
+    const rim = (x, y) => !open(x, y) && (open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1));
+    const inner = (x, y) => !open(x, y) && !rim(x, y);
+    let edge = 0, dark = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!rim(x, y)) continue;
+        const i = (y * W + x) * 4;
+        edge++;
+        if (lumaOf(d[i], d[i + 1], d[i + 2]) < 60) dark++;
+      }
+    }
+    if (dark >= edge * 0.95) return src; // 이미 진한 테가 있다
+    return repaint(src, (r, g, b, x, y) => {
+      if (open(x, y)) return null;
+      const k = rim(x, y) ? (inner(x - 1, y) || inner(x + 1, y) || inner(x, y - 1) || inner(x, y + 1) ? 0.85 : 0.45)
+        : rim(x - 1, y) || rim(x + 1, y) || rim(x, y - 1) || rim(x, y + 1) ? 0.4 : 0;
+      return k ? [...[r, g, b].map((v, i) => Math.round(v * (1 - k) + INK[i] * k)), 255] : null;
+    });
+  }
   // 고목(단단한 목재): 같은 결의 나무에 단풍 든 잎 + 두 배 굵은 옹이 줄기. 멀리서도 한눈에 갈린다
   const AUTUMN = [[52, [96, 36, 30]], [82, [150, 58, 30]], [118, [204, 100, 32]], [999, [244, 164, 50]]];
   function elder(src) {
@@ -72,8 +97,8 @@
   };
   // 손 자리(발 기준)와 도구를 돌리는 각도(도). 도구 아이콘은 오른쪽 위를 향해 그려져 있다
   const HANDS = {
-    front: { idle: [13, -27, 0], raise: [-10, -66, -70], strike: [20, -28, 88], crouch: [14, -6, 95] },
-    back: { idle: [13, -28, 0], raise: [-17, -66, -55], strike: [19, -24, 70], crouch: [14, -8, 90] },
+    front: { idle: [13, -27, 0], raise: [6, -71, -70], strike: [20, -28, 88], crouch: [14, -6, 95] },
+    back: { idle: [13, -28, 0], raise: [-7, -74, -55], strike: [19, -24, 70], crouch: [14, -8, 90] },
   };
   let sheets;
   const dressed = new Map(), dolls = new Map();
@@ -112,6 +137,57 @@
     return repaint(img, (r, g, b, x, y) => (y > 80 && lumaOf(r, g, b) > 30 ? shade([r, g, b], x < at ? 128 : 74) : null));
   };
 
+  // 시트의 치켜들기 장면은 두 팔을 만세처럼 벌린 자세다.
+  // 목 위는 팔이 없는 서 있는 장면의 머리를 얹고, 머리 위에서 두 손을 모아 쥔 팔을 새로 그린다
+  const TONES = [ // 시트마다 등진 치켜들기 칸에서 소매·살갗·장갑 색을 뽑는 자리
+    [[33, 52], [32, 43], [36, 36]], [[33, 47], [31, 36], [33, 31]], [[34, 50], [37, 38], [37, 36]], [[39, 48], [36, 42], [34, 36]],
+  ];
+  function limb(g, parts) { // 외곽선을 먼저 다 깔고 속을 채운다. 점 단위라 도트 그림과 결이 같다
+    for (const edge of [1.3, 0]) {
+      for (const [[ax, ay], [bx, by], r, [cr, cg, cb]] of parts) {
+        const dx = bx - ax, dy = by - ay, span = dx * dx + dy * dy || 1, grow = r + edge;
+        for (let y = Math.floor(Math.min(ay, by) - grow); y <= Math.max(ay, by) + grow; y++) {
+          for (let x = Math.floor(Math.min(ax, bx) - grow); x <= Math.max(ax, bx) + grow; x++) {
+            const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / span)), ox = x - ax - dx * t, oy = y - ay - dy * t;
+            if (Math.hypot(ox, oy) > grow) continue;
+            const light = ox + oy < -r * 0.5 ? 1.18 : ox + oy > r * 0.5 ? 0.76 : 1; // 왼쪽 위에서 비추는 빛
+            g.fillStyle = edge ? '#1d1012' : `rgb(${Math.min(255, cr * light) | 0},${Math.min(255, cg * light) | 0},${Math.min(255, cb * light) | 0})`;
+            g.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    }
+  }
+  function gather(src, n, back) {
+    const i = back ? 10 : 8, rest = back ? 4 : 0, [hx, hy] = BODY[i], [ix, iy] = BODY[rest], cut = hy + 15;
+    const tone = cell(src, 10).getContext('2d');
+    const [sleeve, skin, glove] = TONES[n].map(([x, y]) => [...tone.getImageData(x, y, 1, 1).data]);
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const arms = g => {
+      for (const side of [-1, 1]) {
+        const shoulder = [hx + side * 11, hy + 15], elbow = [hx + side * 17, hy + 1], hand = [hx + side * 4, hy - 16], wrist = mix(elbow, hand, 0.55);
+        limb(g, [[shoulder, elbow, 4.4, sleeve], [elbow, wrist, 3.8, sleeve], [wrist, hand, 3, skin], [hand, hand, 4.2, glove]]);
+      }
+    };
+    const body = cell(src, i), head = cell(src, rest);
+    const torso = make(112, 112, t => {
+      t.drawImage(body, 0, cut, 112, 112 - cut, 0, cut, 112, 112 - cut);
+      t.drawImage(body, hx - 9, hy, 18, cut - hy, hx - 9, hy, 18, cut - hy); // 목과 가슴 (벌린 팔은 이 너비 밖)
+      const d = t.getImageData(0, cut - 1, 112, 2).data; // 잘린 윗변에 외곽선을 둘러 그림처럼 닫는다
+      t.fillStyle = '#1d1012';
+      for (let x = 0; x < 112; x++) if (!d[x * 4 + 3] && d[(112 + x) * 4 + 3]) t.fillRect(x, cut - 1, 1, 1);
+    });
+    return make(112, 112, g => {
+      if (!back) arms(g); // 앞에서 보면 두 팔이 머리 뒤로 넘어간다
+      g.drawImage(torso, 0, 0);
+      for (let y = -17; y <= 17; y++) { // 머리는 타원으로 오려 얹는다: 직선으로 자르면 자국이 남는다
+        const half = Math.round(18 * Math.sqrt(1 - (y / 17.5) ** 2));
+        g.drawImage(head, ix - half, iy + y, half * 2, 1, hx - half, hy + y, half * 2, 1);
+      }
+      if (back) arms(g);
+    });
+  }
+
   // 도구를 쥔 손에 아이콘의 자루 끝(10, 38)을 맞춘다
   function grip(g, icon, x, y, deg, size) {
     g.save();
@@ -130,7 +206,8 @@
     const still = step(cell(src, at)), feet = cell(src, at), stride = cell(src, at + 1);
     const walk = [step(stride), step(lifted(feet, true)), step(swapped(stride)), step(lifted(feet, false))];
     const pose = (i, ay = 102) => ({ img: cell(src, i), ax: 56, ay });
-    const poses = { idle: pose(at), raise: pose(back ? 10 : 8), strike: pose(back ? 11 : 9), crouch: pose(14) };
+    const raise = { img: gather(src, (LOOKS[look] || LOOKS[0])[0], back), ax: 56, ay: 102 };
+    const poses = { idle: pose(at), raise, strike: pose(back ? 11 : 9), crouch: pose(14) };
     return {
       walk, idle: [still, still], blink: still, work: still, bare: still,
       sit: pose(back ? 13 : 12, 72), lie: pose(15), wrap: pose(14),
@@ -173,7 +250,7 @@
     const prop = {};
     await Promise.all(Object.keys(meta).map(async name => {
       const i = await load(name), m = meta[name];
-      prop[name] = { img: make(m.w, m.h, g => g.drawImage(i, 0, 0)), ax: m.ax, ay: m.ay };
+      prop[name] = { img: inked(make(m.w, m.h, g => g.drawImage(i, 0, 0))), ax: m.ax, ay: m.ay };
     }));
     const [turf, soil, items, chests] = await Promise.all([load('turf'), load('soil'), load('items'), load('chests')]);
     // 등급 상자: 152px 칸에 4등급 × 3줄(닫힘·열림·보상 창), 칸 아래에 붙여 그려 두었다
@@ -188,61 +265,68 @@
     });
 
     ART.doll = doll;
+    ART.sheetOf = look => (LOOKS[look] || LOOKS[0])[0]; // 그림 시트 번호 (3 = 포니테일)
     ART.player = LOOKS.map((_, i) => doll(i));
     ART.faces = ART.backFaces = ART.player.map(p => make(40, 40, g => g.drawImage(p.front.idle[0], 14, 0, 36, 36, 2, 2, 36, 36)));
 
     const both = o => [o, { ...o, img: snowy(o.img) }]; // [평소, 눈 덮임]
     const grown = (o, w, h) => ({ img: make(w, h, g => g.drawImage(o.img, 0, 0, w, h)), ax: Math.round((o.ax * w) / o.img.width), ay: Math.round((o.ay * h) / o.img.height) });
-    const tree = both(prop.tree), pine = both(prop.pine), rock = both(prop.rock);
-    ART.trees = [tree, pine, tree];
+    const tree = both(prop.tree), pine = both(prop.pine);
+    ART.trees = [tree, pine, prop.oak ? both(prop.oak) : tree, prop.fir ? both(prop.fir) : pine];
+    if (prop.logs) ART.logs = both(prop.logs);
+    ART.ruins = Object.fromEntries(Object.keys(RE.RUINS).filter(k => prop[k]).map(k => [k, both(prop[k])])); // 폐허·절벽 [평소, 눈]
     ART.oldtree = both({ img: elder(prop.tree.img), ax: Math.round((prop.tree.ax * 136) / prop.tree.img.width), ay: Math.round((prop.tree.ay * 166) / prop.tree.img.height) });
-    ART.rocks = [rock, rock];
     ART.stones = {};
     ART.ore = both(prop.ore);
 
-    // 동굴 바위벽: 들판 바위를 어둡게 물들여 크기 셋으로 (0 앞줄과 기둥, 1 옆, 2 뒷줄)
-    const stone = { ...prop.rock, img: make(prop.rock.img.width, prop.rock.img.height, g => {
-      g.drawImage(prop.rock.img, 0, 0);
+    ART.rocks = [prop.rock, prop.boulder, prop.rocktall, prop.rockflat, prop.rockmoss].filter(Boolean).map(both);
+
+    // 동굴 바위벽: 들판 바위를 어둡게 물들여 모양 셋으로 (0 앞줄과 기둥, 1 옆, 2 뒷줄)
+    const dim = o => ({ ...o, img: make(o.img.width, o.img.height, g => {
+      g.drawImage(o.img, 0, 0);
       g.globalCompositeOperation = 'source-atop';
       g.fillStyle = 'rgba(52,34,92,.3)';
-      g.fillRect(0, 0, prop.rock.img.width, prop.rock.img.height);
-    }) };
-    const sized = k => grown(stone, Math.round(stone.img.width * k), Math.round(stone.img.height * k));
-    const low = sized(0.9), wide = sized(1.2), cap = sized(0.82), rise = 28;
-    const pile = { ax: wide.ax, ay: wide.ay + rise, img: make(wide.img.width, wide.img.height + rise, g => {
-      g.drawImage(wide.img, 0, rise);
-      g.drawImage(cap.img, (wide.img.width - cap.img.width) >> 1, 0);
-    }) };
-    ART.caveWall = [low, wide, pile];
+      g.fillRect(0, 0, o.img.width, o.img.height);
+    }) });
+    const bigger = (o, k) => grown(o, Math.round(o.img.width * k), Math.round(o.img.height * k));
+    ART.caveWall = [dim(prop.rockmoss || prop.rock), dim(bigger(prop.boulder || prop.rock, 1.2)), dim(bigger(prop.rocktall || prop.rock, 1.15))];
 
-    // 정체 모를 상자: 상자를 흙에 반쯤 묻고 해골과 뼈를 곁들인다
-    const mystery = (o, k) => {
-      const w = Math.round(o.img.width * k), h = Math.round(o.img.height * k), shown = Math.round(h * 0.84);
-      const W = 92, H = shown + 22, cx = W / 2, floor = H - 11;
-      return { ax: cx, ay: floor, img: make(W, H, g => {
-        const oval = (x, y, rx, ry, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
-        oval(cx, floor, w * 0.76, 10, '#24170f');
-        oval(cx, floor - 1, w * 0.68, 8, '#5a3d27');
-        g.drawImage(o.img, 0, 0, o.img.width, o.img.height * 0.84, cx - (w >> 1), floor - shown, w, shown);
-        for (const [dx, rx] of [[-0.38, 10], [-0.12, 13], [0.18, 11], [0.42, 8]]) { // 앞에 덮인 흙
-          oval(cx + w * dx, floor + 1, rx, 5, '#24170f');
-          oval(cx + w * dx - 1, floor, rx - 2, 3, '#7a5536');
-        }
-        const sx = cx - w * 0.6, sy = floor - 2; // 해골
-        oval(sx, sy, 8, 7, '#24170f'); oval(sx, sy - 1, 7, 6, '#e8e0c6');
-        g.fillStyle = '#e8e0c6'; g.fillRect(sx - 3, sy + 3, 7, 4);
-        g.fillStyle = '#24170f'; g.fillRect(sx - 4, sy - 2, 3, 3); g.fillRect(sx + 2, sy - 2, 3, 3); g.fillRect(sx - 1, sy + 5, 1, 2); g.fillRect(sx + 1, sy + 5, 1, 2);
-        g.strokeStyle = '#24170f'; g.lineWidth = 5; g.lineCap = 'round';
-        g.beginPath(); g.moveTo(cx + w * 0.46, floor + 5); g.lineTo(cx + w * 0.74, floor - 1); g.stroke();
-        g.strokeStyle = '#e8e0c6'; g.lineWidth = 3; g.stroke();
-        for (const [x, y] of [[cx + w * 0.46, floor + 5], [cx + w * 0.74, floor - 1]]) oval(x, y, 3, 3, '#e8e0c6');
+    // 던전: 계단, 수정, 석순, 깨진 항아리 더미
+    if (prop.stairpit && prop.stairgrate) ART.stairDown = [prop.stairgrate, prop.stairpit]; // [닫힘, 열림]
+    if (prop.stairup) ART.stairUp = prop.stairup;
+    const twin = o => { // 같은 그림을 좌우로 뒤집고 조금 작게
+      const w = Math.round(o.img.width * 0.8), h = Math.round(o.img.height * 0.8);
+      return { ax: w - Math.round(o.ax * 0.8), ay: Math.round(o.ay * 0.8), img: make(w, h, g => {
+        g.translate(w, 0);
+        g.scale(-1, 1);
+        g.drawImage(o.img, 0, 0, w, h);
       }) };
     };
+    if (prop.crystal) ART.crystals = [prop.crystal, twin(prop.crystal)];
+    if (prop.stalag) ART.stalagmites = [prop.stalag, twin(prop.stalag)];
+    if (prop.rubble) ART.bones = prop.rubble;
+
     for (const c of Object.values(ART.coffers)) {
       const o = c.open;
       c.spent = { ...o, img: make(o.img.width, o.img.height, g => { g.filter = 'grayscale(.85) brightness(.55)'; g.drawImage(o.img, 0, 0); }) };
     }
-    ART.debris = [mystery(ART.coffers.iron.closed, 1.15), mystery(ART.coffers.wood.closed, 1.3)].map(both);
+    // 정체 모를 상자: 흙에 묻힘, 뿌리에 감김, 웅덩이에 잠김, 잔해에 깔림
+    ART.debris = [0, 1, 2, 3].map(i => prop['debris' + i]).filter(Boolean).map(both);
+    if (prop.chute) { ART.chute = prop.chute; ART.folded = prop.folded; } // 보급 낙하산: 펼친 것, 내려앉은 것
+    if (prop.branch) ART.branch = both(prop.branch);
+    if (prop.rockflat) ART.pebble = both(grown(prop.rockflat, 30, 22));
+    if (prop.catsit) { // 고양이는 한 장이라 걸을 때는 폴짝
+      const hop = { img: prop.catsit.img, ax: prop.catsit.ax, ay: prop.catsit.ay + 2 };
+      ART.cat = { sit: prop.catsit.img, walk: [prop.catsit.img, make(hop.img.width, hop.img.height, g => g.drawImage(hop.img, 0, -2))], ax: prop.catsit.ax, ay: prop.catsit.ay };
+    }
+    if (prop.snare) { // 덫: 벌어진 것, 닫힌 것(뒤쪽 턱을 세워 두 겹)
+      const o = prop.snare, w = o.img.width, half = Math.round(o.img.height * 0.4);
+      ART.snare = [o, { ax: o.ax, ay: half - 2, img: make(w, half, g => {
+        g.drawImage(o.img, 0, 0, w, half, 3, 0, w, half);
+        g.drawImage(o.img, 0, 0, w, half, 0, 0, w, half);
+      }) }];
+    }
+    if (prop.trap) ART.trap = make(100, 100, g => g.drawImage(prop.trap.img, (100 - prop.trap.img.width) >> 1, (100 - prop.trap.img.height) >> 1)); // 덫에 걸린 창의 그림
     const bush = prop.bush;
     for (const [kind, color] of [['berry', null], ['grape', [150, 84, 196]], ['ember', [255, 170, 44]]]) {
       const full = color ? { ...bush, img: berries(bush.img, color) } : bush;
@@ -315,6 +399,170 @@
         return { ...ART.excavator[i], ...view, img: [p.img, p.img], ax: p.ax, ay: p.ay };
       }), { art: true });
     }
+
+    // 설비·가구: 그림이 있는 것은 코드 그림 대신 쓴다. 불·물·엔진처럼 움직이는 것은 그림을 조금 바꿔 만든다
+    for (const k of Object.keys(ART.place)) {
+      if (!prop[k]) continue;
+      ART.place[k] = { ...prop[k] };
+      ART.build[k] = prop[k].img;
+    }
+    const flame = (r, g, b) => r > 190 && g > 70 && r > b + 90; // 밝은 주황·노랑
+    // 불꽃 층만 떼어 키를 바꾸고 좌우로 흔들어 그 위에 다시 그린다
+    const burning = (img, n, floor) => {
+      const hot = make(img.width, img.height, g => {
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, img.width, img.height), p = d.data;
+        for (let i = 0; i < p.length; i += 4) if (i / 4 / img.width >= floor || !flame(p[i], p[i + 1], p[i + 2])) p[i + 3] = 0;
+        g.putImageData(d, 0, 0);
+      });
+      return Array.from({ length: n }, (_, f) => make(img.width, img.height, g => {
+        g.drawImage(img, 0, 0);
+        const tall = 1 + 0.1 * Math.sin((f / n) * Math.PI * 4);
+        for (let y = 0; y < floor; y++) {
+          const up = 1 - y / floor, sway = Math.round(Math.sin((f / n) * Math.PI * 2 + y * 0.4) * 2 * up);
+          g.drawImage(hot, 0, y, img.width, 1, sway, floor - (floor - y) * tall, img.width, 1.6);
+        }
+      }));
+    };
+    if (prop.campfire) {
+      const { img } = prop.campfire, floor = Math.round(img.height * 0.66);
+      ART.fire = burning(img, 8, floor);
+      ART.embers = make(img.width, img.height, g => { // 꺼진 불: 불꽃은 지우고 바닥에는 죽은 재를 남긴다
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, img.width, img.height), p = d.data;
+        for (let i = 0; i < p.length; i += 4) {
+          if (!flame(p[i], p[i + 1], p[i + 2])) continue;
+          if (i / 4 / img.width < floor * 0.72) p[i + 3] = 0;
+          else p.set([92, 62, 54], i);
+        }
+        g.putImageData(d, 0, 0);
+      });
+    }
+    if (prop.torch) { // 횃불은 32×80 판에 밑동을 (16, 70)에 맞춘다 (동굴 횃불이 같은 기준을 쓴다)
+      const { img, ax, ay } = prop.torch;
+      ART.torch = burning(img, 3, Math.round(img.height * 0.34)).map(f => make(32, 80, g => g.drawImage(f, 16 - ax, 70 - ay)));
+      ART.place.torch = { img: ART.torch[0], ax: 16, ay: 70 };
+    }
+    if (prop.furnace) ART.furnace = burning(prop.furnace.img, 2, Math.round(prop.furnace.img.height * 0.75));
+    if (prop.bench) ART.bench = prop.bench.img;
+    if (prop.solar) ART.solar = ART.place.solar;
+    if (prop.robot) ART.robotDock = ART.place.robot;
+    if (prop.generator) { // 돌아갈 때는 몸통이 한 점 떤다
+      const { img } = prop.generator;
+      ART.generator = [ART.place.generator, { ...ART.place.generator, img: make(img.width, img.height, g => { g.drawImage(img, 0, -1); }) }];
+    }
+    if (prop.streetlamp) {
+      const { img } = prop.streetlamp;
+      ART.streetlamp = [ART.place.streetlamp, { ...ART.place.streetlamp, img: make(img.width, img.height, g => {
+        g.drawImage(img, 0, 0);
+        const x = img.width * 0.82, y = img.height * 0.19, glow = g.createRadialGradient(x, y, 1, x, y, 13);
+        glow.addColorStop(0, 'rgba(255,244,190,.95)');
+        glow.addColorStop(1, 'rgba(255,214,110,0)');
+        g.fillStyle = glow;
+        g.fillRect(x - 13, y - 13, 26, 26);
+      }) }];
+    }
+    if (prop.purifier) { // 다 쓴 정수기: 병의 물이 비어 흐려진다
+      const { img } = prop.purifier;
+      ART.purifier = [img, repaint(img, (r, g, b) => (b > r + 25 && b > 110 ? shade([150, 132, 110], (r + g + b) / 3, 160) : null))];
+    }
+    if (prop.tank) { // 거품만 오르내린다
+      const { img, ax, ay } = prop.tank;
+      ART.tank = [0, 1].map(f => ({ ax, ay, img: make(img.width, img.height, g => {
+        g.drawImage(img, 0, 0);
+        g.fillStyle = '#eafaff';
+        for (const [x, y] of [[0.34, 0.44], [0.4, 0.3], [0.62, 0.38]]) g.fillRect(Math.round(img.width * x), Math.round(img.height * y) - f * 4, 2, 2);
+      }) }));
+    }
+
+    // 두 모습을 오가는 것(버섯·꽃)은 키를 맞춰 기준점을 같게 둔다
+    const padTop = (o, h) => ({ ax: o.ax, ay: o.ay + h - o.img.height, img: make(o.img.width, h, g => g.drawImage(o.img, 0, h - o.img.height)) });
+    for (const [bed, full, key] of [['mushbed', 'mushup', 'mushroomsUp'], ['flowerbed', 'bloom', 'flowerbedBloom']]) {
+      if (!prop[bed] || !prop[full]) continue;
+      ART.place[bed] = padTop(prop[bed], prop[full].img.height);
+      ART[key] = prop[full].img;
+    }
+    if (prop.mushbed && prop.flowerbed && prop.garden) { // 밭: 빈 흙 → 싹 → 다 자란 채소
+      ART.farm = [prop.mushbed, prop.flowerbed, prop.garden].map(o => make(72, 56, g => g.drawImage(o.img, 36 - o.ax, 34 - o.ay)));
+      ART.place.farm = { img: ART.farm[2], ax: 36, ay: 34 };
+      ART.build.farm = prop.garden.img;
+    }
+    if (prop.garden) ART.garden = prop.garden.img;
+    if (prop.cellar) ART.cellar = both(prop.cellar);
+    if (prop.sapling) {
+      const { img } = prop.sapling, w = img.width, h = img.height;
+      ART.sapling = [make(w, h, g => g.drawImage(img, w * 0.2, h * 0.4, w * 0.6, h * 0.6)), img];
+    }
+
+    // 울타리·돌벽·문: 가로 한 칸 그림 하나를 반으로 잘라 이웃이 있는 쪽으로 팔을 낸다 (세로는 좌우로 뒤집는다)
+    const mirror = img => make(img.width, img.height, g => {
+      g.translate(img.width, 0);
+      g.scale(-1, 1);
+      g.drawImage(img, 0, 0);
+    });
+    const joined = ({ img, ax, ay }, cx, cy) => {
+      const turned = mirror(img), tx = img.width - ax;
+      return Array.from({ length: 16 }, (_, mask) => make(84, 72, g => {
+        const half = (src, sx, right) => {
+          const x = right ? sx - 1 : 0, w = right ? src.width - x : sx + 1;
+          g.drawImage(src, x, 0, w, src.height, cx - sx + x, cy - ay, w, src.height);
+        };
+        if (!mask) return g.drawImage(img, cx - ax, cy - ay);
+        if (mask & 8) half(img, ax, 0);
+        if (mask & 1) half(turned, tx, 1);
+        if (mask & 2) half(img, ax, 1);
+        if (mask & 4) half(turned, tx, 0);
+      }));
+    };
+    for (const [name, key, cx, cy] of [['fence', 'rails', 42, 48], ['wall', 'wall', 42, 46]]) {
+      if (!prop[name]) continue;
+      ART[key] = joined(prop[name], cx, cy);
+      ART.place[name] = { img: ART[key][10], ax: cx, ay: cy };
+      ART.build[name] = prop[name].img;
+    }
+    if (prop.gate) { // 열리면 양쪽 기둥만 남는다
+      const { img, ax, ay } = prop.gate, w = img.width, h = img.height, post = Math.round(w * 0.24);
+      const closed = make(84, 72, g => g.drawImage(img, 42 - ax, 48 - ay));
+      const open = make(84, 72, g => {
+        for (const x of [0, w - post]) g.drawImage(img, x, 0, post, h, 42 - ax + x, 48 - ay, post, h);
+      });
+      ART.gate = [[closed, open], [mirror(closed), mirror(open)]];
+      ART.place.gate = { img: closed, ax: 42, ay: 48 };
+      ART.build.gate = img;
+    }
+    if (prop.flag) { // 깃대 오른쪽 천만 물결친다
+      const { img } = prop.flag, pole = prop.flag.ax + 2;
+      ART.flag = [0, 1].map(f => make(img.width, img.height, g => {
+        g.drawImage(img, 0, 0, pole, img.height, 0, 0, pole, img.height);
+        for (let x = pole; x < img.width; x++) g.drawImage(img, x, 0, 1, img.height, x, Math.round(Math.sin(x * 0.3 + f * Math.PI) * 1.5 * Math.min(1, (x - pole) / 12)), 1, img.height);
+      }));
+    }
+    for (const k of ['tower', 'ballista', 'firepot']) if (prop[k]) ART[k] = prop[k].img;
+    if (prop.quarry) { // 캘 돌이 없으면 매달린 돌을 지운다
+      const { img } = prop.quarry, w = img.width, h = img.height;
+      ART.quarry = [repaint(img, (r, g, b, x, y) => (x > w * 0.68 && y > h * 0.45 && Math.max(r, g, b) - Math.min(r, g, b) < 36 && r > 60 ? [0, 0, 0, 0] : null)), img];
+      ART.place.quarry = { ...prop.quarry };
+    }
+    for (const k of ['pump', 'barrel', 'hearth']) if (prop[k]) ART.fixtures[k] = { ...prop[k] };
+
+    if (prop.handtorch) { // 손에 드는 횃불 (기준점 = 쥐는 자리)
+      const { img, ax, ay } = prop.handtorch;
+      ART.handTorch = burning(img, 6, 13).map(f => ({ img: f, ax, ay }));
+    }
+    // 불 든 팔: 늘어뜨린 손은 소매색으로 지우고, 팔을 몸 옆으로 들어 새로 그린다. grip = 쥔 자리(발 기준)
+    const raised = new Map();
+    ART.lampArm = (look, back, img) => {
+      let c = raised.get(img);
+      if (c) return c;
+      const female = (LOOKS[look] || LOOKS[0])[0] === 3, side = back ? 1 : -1, cx = img.width / 2, cy = 78;
+      const [hx, hy] = back ? [12, -31] : female ? [-7, -26] : [-11, -28], [sx, sy] = back ? [9, -38] : [female ? -6 : -9, -36];
+      const sleeve = [...img.getContext('2d').getImageData(cx + sx, cy + sy, 1, 1).data];
+      const shoulder = [cx + sx, cy + sy - 1], elbow = [cx + hx + side * 2, cy + hy - 3], hand = [cx + hx + side * 9, cy + hy - 7];
+      const out = repaint(img, (r, g, b, x, y) => (Math.hypot(x - cx - hx, y - cy - hy) < 6 && r > 150 && g > 90 && r > b + 40 ? sleeve.slice(0, 3) : null));
+      limb(out.getContext('2d'), [[shoulder, elbow, 3.4, sleeve], [elbow, hand, 2.6, sleeve], [hand, hand, 3, [240, 184, 138]]]);
+      raised.set(img, c = { img: out, grip: [hand[0] - cx, hand[1] - cy] });
+      return c;
+    };
 
     // 바닥: 원래 조각에서 풀빛·흙빛 점만 새 무늬로 바꾼다. 무늬는 화면 좌표에 고정
     const pixels = img => make(img.width, img.height, g => g.drawImage(img, 0, 0)).getContext('2d').getImageData(0, 0, img.width, img.height).data;
