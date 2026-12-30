@@ -5,7 +5,10 @@ const cheatKey = new URLSearchParams(location.search).get('cheat');
 const CHEAT = cheatKey !== null; // ?cheat 화면은 저장 칸이 따로다. 치트 버튼은 열쇠가 맞을 때만 나온다
 const CHEAT_PRINT = 'ea4e14ef11c956894fa2a1f8048b192e3a976e0f719fe0f3b4b8434f68a2eef0';
 let cheating = false;
-const SAVE_KEY = 'ruin-ember-save4' + (CHEAT ? '-cheat' : ''), LOOK_KEY = 'ruin-ember-look', LEVEL_KEY = 'ruin-ember-level';
+const SAVE_KEY = 'shell-of-a-life-save4' + (CHEAT ? '-cheat' : ''), LOOK_KEY = 'shell-of-a-life-look', LEVEL_KEY = 'shell-of-a-life-level';
+// 이름을 바꾸기 전(ruin-ember-)에 저장한 기록은 새 열쇠로 한 번 옮겨 쓴다
+for (const k of ['save4', 'save4-cheat', 'save4-1', 'save4-2', 'save4-3', 'save4-cheat-1', 'save4-cheat-2', 'save4-cheat-3', 'look', 'level', 'job'])
+  try { if (localStorage.getItem('shell-of-a-life-' + k) === null) { const v = localStorage.getItem('ruin-ember-' + k); if (v !== null) localStorage.setItem('shell-of-a-life-' + k, v); } } catch { /* 저장 없이 진행 */ }
 const store = { // 저장이 막힌 환경(시크릿 창 등)에서도 게임은 돌아간다
   get() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } },
   set(v) { try { localStorage.setItem(SAVE_KEY, v); } catch { /* 저장 없이 진행 */ } },
@@ -53,7 +56,7 @@ function setLook(i) {
 }
 
 // 고른 직업. 옷(모습)과 달리 시작할 때 정한다
-const JOB_KEY = 'ruin-ember-job';
+const JOB_KEY = 'shell-of-a-life-job';
 let job = 'guard';
 function setJob(id) {
   job = Object.hasOwn(RE.JOBS, id) ? id : 'guard';
@@ -705,7 +708,7 @@ addEventListener('error', e => {
   const text = `${e.message} (${String(e.filename).split('/').pop()}:${e.lineno})`;
   if (text === reported) return;
   reported = text;
-  try { localStorage.setItem('ruin-ember-error', `${new Date().toISOString()} ${text}`); } catch { /* 저장 없이 진행 */ }
+  try { localStorage.setItem('shell-of-a-life-error', `${new Date().toISOString()} ${text}`); } catch { /* 저장 없이 진행 */ }
   note(`오류가 났습니다: ${text}`);
 });
 // 창이 가려지면 화면 갱신이 멈춘다. 둘이 할 때는 워커 타이머가 이어받아 상대가 멈추지 않게 한다

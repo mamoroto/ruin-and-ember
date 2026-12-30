@@ -352,7 +352,7 @@ const SFX = (() => {
   const TRACKS = { day: ['day', 0.1], night: ['night', 0.07], danger: ['danger', 0.025], cave: ['danger', 0.015] }; // [곡, 크기] 곡마다 녹음 크기가 달라 값이 제각각이다
   const players = {};
   let quiet = false, last = 0;
-  try { quiet = localStorage.getItem('ruin-bgm') === 'off'; } catch {}
+  try { if (localStorage.getItem('shell-of-a-life-bgm') === null) { const v = localStorage.getItem('ruin-bgm'); if (v !== null) localStorage.setItem('shell-of-a-life-bgm', v); } quiet = localStorage.getItem('shell-of-a-life-bgm') === 'off'; } catch {}
   function player(name) {
     const el = new Audio(`assets/music/${name}.mp3`), gain = ac.createGain(); // 게인으로 줄여야 아이폰에서도 크기가 먹는다
     el.loop = true;
@@ -381,7 +381,7 @@ const SFX = (() => {
     get musicOn() { return !quiet; },
     setMusic(on) {
       quiet = !on;
-      try { localStorage.setItem('ruin-bgm', on ? 'on' : 'off'); } catch {}
+      try { localStorage.setItem('shell-of-a-life-bgm', on ? 'on' : 'off'); } catch {}
     },
     unlock() {
       const Ctx = window.AudioContext || window.webkitAudioContext;

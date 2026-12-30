@@ -32,9 +32,9 @@ const View = (() => {
   const mobTurns = new Map();
 
   // 확대 단계 = 그림 1픽셀이 기기 화면 몇 픽셀인가. scale = CSS 픽셀로 환산한 값
-  const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6], ZOOM_KEY = 'ruin-ember-zoom';
+  const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6], ZOOM_KEY = 'shell-of-a-life-zoom';
   let zoomed = 0; // 0 = 화면에 맞춘 기본값
-  try { zoomed = Number(localStorage.getItem(ZOOM_KEY)) || 0; } catch { /* 기본값 */ }
+  try { if (localStorage.getItem(ZOOM_KEY) === null) { const v = localStorage.getItem('ruin-ember-zoom'); if (v !== null) localStorage.setItem(ZOOM_KEY, v); } zoomed = Number(localStorage.getItem(ZOOM_KEY)) || 0; } catch { /* 기본값 */ }
   const shortSide = () => Math.min(innerWidth, innerHeight) * (window.devicePixelRatio || 1);
   const zoomLevels = () => { // 짧은 쪽에 그림 240~1200픽셀이 보이는 단계만
     const list = ZOOMS.filter(z => shortSide() / z >= 240 && shortSide() / z <= 1200);

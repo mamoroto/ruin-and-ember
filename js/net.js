@@ -4,7 +4,7 @@
 const Net = (() => {
   const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
-  const PREFIX = 'ruin-ember-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
+  const PREFIX = 'shell-of-a-life-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
   const PROTO = 12, SILENT = 12000, GUESTS = 3; // 이만큼 소식이 없으면 끊긴 것으로 본다
   let peer = null, conn = null, role = null, code = '', on = {}, drop = () => {};
   const links = new Map(); // 방장: 연결 → { c, id, input, outfit, job, sent, queue, heard }. conn 은 손님이 방장에게 건 것
