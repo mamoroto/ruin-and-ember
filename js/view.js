@@ -486,7 +486,7 @@ const View = (() => {
     return {
       add(img, x, y, ax, ay, opt = {}) {
         const item = { img, x: Math.round(x - (opt.flip ? img.width - ax : ax)), y: Math.round(y - ay), base: opt.base ?? y, ...opt };
-        if (outdoor) item.alpha = (item.alpha ?? 1) * haze(x, item.base);
+        if (outdoor) item.alpha = (item.alpha ?? 1) * haze(x, y); // 발밑 자리로 잰다. base 는 그리는 순서일 뿐이다
         items.push(item);
       },
       shadow(x, y, rx, ry) { shadows.push([x, y, rx, ry]); },
