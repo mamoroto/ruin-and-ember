@@ -559,6 +559,7 @@ const View = (() => {
     if (a.kind === 'work' && a.site.kind === 'raise' && !a.site.base) return { name: 'dig', tool: 'shovel', u }; // 터 다지기
     if (a.kind === 'dig' || a.kind === 'fill') return RE.digger(s) ? { name: 'reach', tool: null, u, digger: true } : { name: 'dig', tool: 'shovel', u };
     if (RE.POWERED[a.tool]) return { name: 'cut', tool: a.tool, u: (time * 9) % 1 };
+    if (a.kind === 'raze') return { name: 'chop', tool: 'axe', u }; // 건물 해체
     const need = a.ref && a.ref.type in RE.NODES && RE.NODES[a.ref.type].tool;
     const tool = a.kind === 'revive' || a.kind === 'crop' ? null : !a.ref ? 'hammer' : need || null;
     return { name: !tool ? 'reach' : tool === 'hammer' ? 'hammer' : 'chop', tool, u };
@@ -1152,10 +1153,10 @@ const View = (() => {
     });
   }
 
-  function ruinSprites(s, sc) { // 폐허와 절벽. 뒤에 서면 비쳐 보인다
+  function ruinSprites(s, sc, glints) { // 폐허와 절벽. 뒤에 서면 비쳐 보인다. 아직 안 뒤진 곳은 반짝인다
     if (!ART.ruins) return;
     const [px, py] = iso(s.player.x, s.player.y);
-    for (const r of s.ruins) {
+    for (const [i, r] of s.ruins.entries()) {
       const set = !r.off && ART.ruins[r.kind];
       if (!set) continue;
       const half = (RE.RUINS[r.kind].size * T) / 2, cx = r.tx * T + half, cy = r.ty * T + half, [x, y] = iso(cx, cy);
@@ -1163,6 +1164,7 @@ const View = (() => {
       const zone = s.biome[r.ty * RE.MAP + r.tx], o = set[zone === 6 ? 1 : 0];
       const behind = py < y && py > y - o.ay && Math.abs(px - x) < o.img.width * 0.36;
       sc.add(o.img, x, y, o.ax, o.ay, { alpha: behind ? 0.42 : 1, base: y });
+      if (RE.ruinJob(s, i) === 'search' && (time * 1.4 + i * 0.6) % 2.2 < 0.45) glints.push([x, y - Math.round(o.ay * 0.7)]);
     }
   }
 
@@ -1335,7 +1337,7 @@ const View = (() => {
     }
 
     for (const c of s.caves) caveSprites(s, sc, c, seen, glints);
-    ruinSprites(s, sc);
+    ruinSprites(s, sc, glints);
     if (deep) deepSprites(s, sc, seen, glints);
 
     for (const q of s.builds) {

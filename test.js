@@ -2514,13 +2514,140 @@ console.log('OK: 굴 상자 누르기 검사 통과');
   assert.ok(s.popups[0].loot.gas >= 4 && s.inv.gas > gas, '주유소는 기름');
   assert.deepStrictEqual(s.looted, [i]);
   s.popups.length = 0;
-  assert.notStrictEqual(RE.nearby(s)?.kind, 'ruin');
+  assert.notStrictEqual(RE.nearby(s)?.label, '뒤지기', '뒤지기는 한 번');
   const back = RE.load(RE.save(s));
   assert.deepStrictEqual([back.looted, back.ruins], [[i], s.ruins]);
   // 예전 저장에서 그 자리에 지어 둔 것이 있으면 그 폐허는 뺀다
   const old = blank(7), t = old.ruins[i];
   old.builds.push({ type: 'campfire', tx: t.tx, ty: t.ty, hp: 100, rot: 0, fuel: 100 });
-  const kept = RE.load(RE.save(old));
+  const was = JSON.parse(RE.save(old));
+  delete was.razed; delete was.looted;
+  const kept = RE.load(JSON.stringify(was));
   assert.ok(kept.ruins[i].off && !kept.wall[t.ty * MAP + t.tx]);
   console.log('OK: 폐허 검사 통과');
+}
+
+{ // 시설 혜택: 첫 방문은 뒤지기, 그 뒤에는 시설마다 다른 일
+  const visit = (s, kind) => { // 그 건물 앞에 세우고 뒤진다
+    const i = s.ruins.findIndex(r => r.kind === kind), r = s.ruins[i], n = RE.RUINS[kind].size;
+    Object.assign(s.player, { x: (r.tx + n / 2) * TILE, y: (r.ty + n) * TILE + 6 });
+    s.mobs = []; s.drops = []; s.popups.length = 0;
+    for (const n of s.nodes) n.gone = -1;
+    if (RE.RUINS[kind].loot) { RE.interact(s, { kind: 'ruin', i }); assert.ok(s.looted.includes(i), kind + ' 뒤지기'); s.popups.length = 0; }
+    return i;
+  };
+  const use = (s, i) => RE.interact(s, { kind: 'ruin', i });
+  const offered = (s, i) => { const tg = RE.nearby(s); return tg?.kind === 'ruin' && tg.i === i ? tg.label : ''; };
+  const fresh = () => { const s = blank(7); s.t = 10; return s; };
+
+  { // 주유소: 하루 한 번 기름 2통
+    const s = fresh(), i = visit(s, 'gas');
+    assert.strictEqual(offered(s, i), '기름 받기');
+    const had = s.inv.gas;
+    use(s, i);
+    assert.strictEqual(s.inv.gas, had + 2);
+    assert.strictEqual(offered(s, i), '', '오늘은 끝');
+    use(s, i);
+    assert.strictEqual(s.inv.gas, had + 2);
+    assert.strictEqual(offered(RE.load(RE.save(s)), i), '', '저장해도 오늘은 끝');
+    s.t += RE.CYCLE;
+    assert.strictEqual(offered(s, i), '기름 받기');
+  }
+  { // 학교: 이틀에 한 번 설계도 조각
+    const s = fresh(), i = visit(s, 'school');
+    const had = s.inv.page;
+    use(s, i); s.t += RE.CYCLE; use(s, i);
+    assert.strictEqual(s.inv.page, had + 1);
+    s.t += RE.CYCLE; use(s, i);
+    assert.strictEqual(s.inv.page, had + 2);
+  }
+  { // 교회: 앉아 쉬면 체력·체온
+    const s = fresh(), i = visit(s, 'church');
+    assert.strictEqual(offered(s, i), '', '멀쩡하면 권하지 않는다');
+    s.hp = 40; s.temp = 50;
+    assert.strictEqual(offered(s, i), '앉아 쉬기');
+    use(s, i);
+    step(s, 5);
+    assert.ok(s.hp > 55 && s.temp > 65, `쉬기 hp ${s.hp} temp ${s.temp}`);
+  }
+  { // 정수장: 깨끗한 물
+    const s = fresh(), i = visit(s, 'waterworks');
+    s.hydration = 20;
+    assert.strictEqual(offered(s, i), '물 마시기');
+    use(s, i);
+    assert.strictEqual(s.hydration, 80);
+  }
+  { // 스쿨버스: 밤에 잠자고 아침. 지붕이 있으니 온전히 낫는다
+    const s = fresh(), i = visit(s, 'bus');
+    assert.strictEqual(offered(s, i), '', '낮에는 못 잔다');
+    s.t = RE.DAY + 10; s.hp = 30;
+    assert.strictEqual(offered(s, i), '잠자기');
+    use(s, i);
+    assert.strictEqual(s.t, RE.CYCLE);
+    assert.strictEqual(s.hp, RE.maxHp(s));
+  }
+  { // 버스 정류장: 상인. 하루 한 번, 낮에만
+    const s = fresh(), i = visit(s, 'busstop');
+    assert.strictEqual(offered(s, i), '상인 찾기');
+    use(s, i);
+    assert.ok(s.trader && Math.hypot(s.trader.x - s.player.x, s.trader.y - s.player.y) <= 40, '상인이 거래할 거리에 선다');
+    s.trader = null; use(s, i);
+    assert.strictEqual(s.trader, null, '하루 한 번');
+    s.t = RE.CYCLE + RE.DAY + 10; use(s, i);
+    assert.strictEqual(s.trader, null, '밤에는 안 온다');
+  }
+  { // 헬기: 보급 상자 호출, 3일에 한 번
+    const s = fresh(), i = visit(s, 'heli');
+    use(s, i);
+    assert.ok(s.crate, '보급 상자');
+    s.crate = null; s.t += 2 * RE.CYCLE; use(s, i);
+    assert.strictEqual(s.crate, null);
+    s.t += RE.CYCLE; use(s, i);
+    assert.ok(s.crate);
+  }
+  { // 급수탑: 주변 지도를 한 번 밝힌다
+    const s = fresh(), i = visit(s, 'tower');
+    const seen = () => s.explored.reduce((a, v) => a + v, 0), had = seen();
+    use(s, i);
+    assert.ok(seen() > had + 500, `지도 ${had} → ${seen()}`);
+    assert.strictEqual(offered(s, i), '');
+  }
+  console.log('OK: 시설 혜택 검사 통과');
+
+  { // 해체: 작은 건물은 뒤진 뒤 도끼로. 자리는 빈터가 된다
+    const s = fresh(), i = visit(s, 'shack'), r = s.ruins[i], k = r.ty * MAP + r.tx;
+    assert.strictEqual(offered(s, i), '', '도끼가 없으면 권하지 않는다');
+    use(s, i);
+    assert.ok(!s.action && s.wall[k], '도끼가 없으면 못 한다');
+    s.tools.axe = 1;
+    assert.strictEqual(offered(s, i), '해체');
+    const wood = s.inv.wood;
+    use(s, i);
+    assert.strictEqual(s.action.kind, 'raze');
+    step(s, 8);
+    assert.ok(r.off && !s.wall[k] && !s.wall[k + MAP + 1], '빈터');
+    assert.ok(s.inv.wood > wood, '목재');
+    assert.deepStrictEqual(s.razed, [i]);
+    const back = RE.load(RE.save(s));
+    assert.ok(back.ruins[i].off && !back.wall[k], '저장 뒤에도 빈터');
+    const guest = blank(7);
+    RE.apply(guest, JSON.parse(JSON.stringify(RE.snapshot(s))));
+    assert.ok(guest.ruins[i].off && !guest.wall[k], '손님 화면도 빈터');
+  }
+  { // 철조망은 뒤질 것 없이 바로 해체. 큰 시설은 해체하지 않는다
+    const s = fresh();
+    s.tools.axe = 1;
+    const i = visit(s, 'barbed');
+    assert.strictEqual(offered(s, i), '해체');
+    const big = visit(s, 'gas');
+    use(s, big);
+    use(s, big);
+    assert.ok(!s.action && !s.ruins[big].off, '주유소는 남는다');
+  }
+  { // 시설 곁에 지어도 저장 뒤에 시설이 사라지지 않는다
+    const s = fresh(), i = s.ruins.findIndex(r => r.kind === 'church'), r = s.ruins[i];
+    s.builds.push({ type: 'campfire', tx: r.tx + 1, ty: r.ty + RE.RUINS.church.size + 1, hp: 100, rot: 0, fuel: 100 });
+    assert.ok(!RE.load(RE.save(s)).ruins[i].off, '곁의 모닥불');
+  }
+  console.log('OK: 해체 검사 통과');
 }

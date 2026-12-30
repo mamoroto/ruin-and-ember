@@ -353,6 +353,13 @@ function pick(x, y) {
     .filter(n => !n.gone && hit(n.x, n.y, ...(size[n.type] || [20, 22]), 12) && explored(n.x, n.y))
     .sort((a, b) => b.x + b.y - a.x - a.y)[0];
   if (node) return { kind: 'node', ref: node };
+  const wreck = s.ruins.findIndex((r, i) => { // 할 일이 있는 건물(뒤지기·혜택·해체)은 그림 어디를 눌러도 된다
+    const o = RE.ruinJob(s, i) && ART.ruins?.[r.kind]?.[0];
+    if (!o) return false;
+    const half = (RE.RUINS[r.kind].size * T) / 2, cx = r.tx * T + half, cy = r.ty * T + half, top = cx + cy - o.ay;
+    return explored(cx, cy) && Math.abs(sx - (cx - cy) * 2) < o.img.width * 0.4 && sy > top && sy < top + o.img.height;
+  });
+  if (wreck >= 0) return { kind: 'ruin', i: wreck };
   for (const where of ['cabin', 'bunker']) {
     if (!s.known[where]) continue;
     const r = s[where], cx = (r.x + r.w / 2 - r.y - r.h / 2) * 2, cy = r.x + r.w / 2 + r.y + r.h / 2, dx = Math.abs(sx - cx);
