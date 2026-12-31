@@ -733,6 +733,87 @@ const run = (s, sec, move, mateMove) => { for (let i = 0; i < sec * 20 && !s.ove
   assert.ok(!none && share >= (few >> 1) && share < many, `거든 사람도 제 몫을 받는다: ${share}/${many}`);
 }
 
+{ // 같이 하는 일은 따로 쌓지 않고 한 게이지에 더한다
+  // 한 사람이 0.4초 먼저 시작하고, together 면 다른 사람이 붙는다. 끝날 때까지 걸린 시간을 잰다
+  const race = (s, first, join, done, together) => {
+    first();
+    run(s, 0.4);
+    if (together) join();
+    let sec = 0.4;
+    while (!done() && sec < 30) {
+      run(s, 0.05);
+      sec += 0.05;
+      if (together && s.action && s.crew[0].action) assert.ok(Math.abs(s.action.left / s.action.total - s.crew[0].action.left / s.crew[0].action.total) < 1e-6, '같은 게이지');
+    }
+    assert.ok(done(), '끝난다');
+    return sec - 0.4; // 붙은 뒤에 남은 시간
+  };
+  const halves = (name, fast, slow) => assert.ok(fast < slow * 0.62, `${name}: ${fast.toFixed(2)} / ${slow.toFixed(2)}`);
+
+  const mine = together => { // 바위 양쪽: 곁에서 거드는 거리 밖이어도 더해진다
+    const s = pair();
+    s.tools.pick = s.crew[0].tools.pick = 1;
+    s.inv.stone = s.crew[0].inv.stone = 0;
+    const n = s.nodes.find(v => v.type === 'rock');
+    Object.assign(n, { x: s.player.x + 18, y: s.player.y, gone: 0, dug: 0 });
+    Object.assign(s.crew[0].player, { x: n.x + 18, y: n.y });
+    const go = who => RE.command(s, who, 'goal', n.x, n.y, RE.pack(s, { kind: 'node', ref: n }));
+    const left = race(s, () => go(0), () => go(1), () => !!n.gone, together);
+    return [left, s.inv.stone, s.crew[0].inv.stone];
+  };
+  const [slowRock, soloStone, none] = mine(false), [fastRock, a, b] = mine(true);
+  halves('바위', fastRock, slowRock);
+  assert.ok(!none && b > 0 && a + b === soloStone + 1, `캔 것은 나눠 갖는다: ${a} + ${b} (혼자 ${soloStone})`);
+
+  const till = together => { // 같은 땅 파기
+    const s = pair();
+    s.tools.shovel = s.crew[0].tools.shovel = 1;
+    s.held = s.crew[0].held = 'shovel';
+    at(s, 64, 64);
+    at(s.crew[0], 66, 64);
+    const k = 64 * MAP + 65, tg = { kind: 'dig', tx: 65, ty: 64 };
+    s.biome[k] = 0;
+    return race(s, () => RE.interact(s, tg), () => RE.command(s, 1, 'goal', 65 * TILE + 8, 64 * TILE + 8, RE.pack(s, tg)), () => !!s.soil[k], together);
+  };
+  halves('땅', till(true), till(false));
+
+  const raise = (together, bare) => { // 집 올리기: 집 양쪽에서 (bare = 거드는 사람은 빈 가방)
+    const s = pair();
+    rich(s);
+    if (bare) for (const k in s.crew[0].inv) s.crew[0].inv[k] = 0;
+    s.cabin.stage = 2;
+    s.cabin.hp = RE.HOUSE_HP[2];
+    const r = s.cabin, mid = r.y + r.h / 2;
+    Object.assign(s.player, { x: r.x - 10, y: mid });
+    Object.assign(s.crew[0].player, { x: r.x + r.w + 10, y: mid });
+    const wood = s.inv.wood;
+    const left = race(s, () => RE.command(s, 0, 'repair'), () => RE.command(s, 1, 'repair'), () => s.cabin.stage === 3, together);
+    assert.ok(s.inv.wood < wood && !s.action && !s.crew[0].action, '값은 한 번, 손은 둘 다 멈춘다');
+    if (bare) assert.ok(Object.values(s.crew[0].inv).every(v => !v), '빈손은 그대로');
+    return left;
+  };
+  halves('집', raise(true), raise(false));
+  halves('빈손으로 거들기', raise(true, true), raise(false));
+
+  const raze = together => { // 해체: 나온 것도 나눈다
+    const s = pair();
+    s.tools.axe = s.crew[0].tools.axe = 1;
+    s.inv.iron = s.crew[0].inv.iron = 0;
+    const i = s.ruins.findIndex(r => r.kind === 'gas'), r = s.ruins[i], side = r.tx * TILE;
+    s.looted.push(i);
+    s.mobs = [];
+    Object.assign(s.player, { x: side - 8, y: r.ty * TILE + 24 });
+    Object.assign(s.crew[0].player, { x: side - 8, y: r.ty * TILE + 40 });
+    if (!together) s.crew[0].player.x -= 200; // 곁에 서 있기만 해도 1.5배라서, 혼자일 때는 멀리 둔다
+    const left = race(s, () => RE.command(s, 0, 'raze', i), () => RE.command(s, 1, 'raze', i), () => !!r.off, together);
+    return [left, s.inv.iron, s.crew[0].inv.iron];
+  };
+  const [slowRaze, allIron] = raze(false), [fastRaze, c, d] = raze(true);
+  halves('해체', fastRaze, slowRaze);
+  assert.ok(d > 0 && c + d === allIron, `헌 것은 나눠 갖는다: ${c} + ${d} (혼자 ${allIron})`);
+  console.log('OK: 협동 합산 검사 통과');
+}
+
 { // 협공, 그리고 적은 가까운 사람을 노린다
   const s = pair();
   const wolf = { id: 1, type: 'wolf', x: s.player.x + 16, y: s.player.y, hp: 500, max: 500, cd: 99, stun: 99, kx: 0, ky: 0, walk: 0, flip: false, side: 1 };
@@ -1729,6 +1810,34 @@ const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
     for (const [name, file] of Object.entries(made)) assert.ok(hear(name).startsWith(file), `${name} 새 소리 아님: ${hear(name)}`);
     assert.strictEqual(hear('bird'), '', '새소리는 합성음 그대로');
     assert.ok((await open(true))('tree').includes('synth'), '파일을 못 불러오면 합성음');
+    // 빗소리: 녹음 하나를 이어 틀고, 비가 그치면 서서히 줄여 멈춘다. 효과음을 끄면 안 난다
+    {
+      const made = [], ctx = Object.assign({}, fake, {
+        state: 'running', currentTime: 0,
+        decodeAudioData: (name, done) => done({ name, duration: 30 }),
+        createBufferSource: () => { const n = node(); n.playbackRate = param(); n.stopped = false; n.stop = () => { n.stopped = true; }; made.push(n); return n; },
+      });
+      const fetch = url => Promise.resolve({ ok: fs.existsSync(`${__dirname}/${url}`), arrayBuffer: () => Promise.resolve(url.split('/').pop().replace('.mp3', '')) });
+      const sfx = new Function('window', 'Audio', 'Math', 'fetch', code)({ AudioContext: function () { return ctx; } }, Audio, still, fetch);
+      sfx.unlock();
+      await new Promise(r => setTimeout(r, 20));
+      const live = () => made.filter(n => n.buffer && n.buffer.name === 'rain_loop' && !n.stopped);
+      const run = on => { for (let i = 0; i < 40; i++) { ctx.currentTime += 0.1; sfx.rain(on); } };
+      run(false);
+      assert.strictEqual(made.length, 0, '비가 안 오면 아무것도 안 튼다');
+      run(true);
+      assert.strictEqual(live().length, 1, '빗소리는 하나만 이어 튼다');
+      assert.ok(live()[0].loop && live()[0].loopEnd > live()[0].loopStart, '끊기지 않게 되풀이');
+      const before = made.length;
+      sfx.play('rain');
+      assert.strictEqual(made.length, before, '녹음이 있으면 합성 빗소리는 안 겹친다');
+      run(false);
+      assert.strictEqual(live().length, 0, '비가 그치면 멈춘다');
+      sfx.setSound(false);
+      run(true);
+      assert.strictEqual(live().length, 0, '효과음을 끄면 빗소리도 안 난다');
+      sfx.setSound(true);
+    }
     console.log('OK: 녹음 효과음 검사 통과');
   })();
 }
@@ -3506,6 +3615,38 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
 }
 
 // 대기실: 가짜 접속으로 방장과 손님을 잇는다. 시작 전에는 아무도 게임에 안 들어가고, 모두 준비해야 시작한다
+{ // 아이템 그림 시트: 아이템·도구마다 칸이 있고, 그림 크기가 목록과 맞는다
+  const fs = require('node:fs');
+  const code = fs.readFileSync(`${__dirname}/js/refart.js`, 'utf8').match(/const ITEM_ART = \[([\s\S]*?)\]/);
+  const names = code ? [...code[1].matchAll(/'([^']*)'/g)].flatMap(m => m[1].split(' ')) : [];
+  const need = [...Object.keys(RE.ITEMS), ...Object.entries(RE.TOOLS).flatMap(([k, v]) => v.map((n, i) => i && n && k + i).filter(Boolean))];
+  assert.deepStrictEqual(need.filter(k => !names.includes(k)), []);
+  const png = fs.readFileSync(`${__dirname}/assets/ref/items.png`);
+  assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [960, Math.ceil(names.length / 10) * 96]);
+  console.log('OK: 아이템 그림 시트 검사 통과');
+}
+
+{ // 미니맵 틀: 제미나이 SVG 를 쓰고, 지도 마름모가 틀 안쪽 마름모(8,8 부터 192x96)에 맞는다
+  const fs = require('node:fs');
+  const read = f => fs.readFileSync(`${__dirname}/${f}`, 'utf8');
+  const svg = read('assets/ui/d-minimap.svg');
+  assert.match(svg, /viewBox="0 0 208 112"/);
+  assert.match(svg, /points="104,8 200,56 104,104 8,56"/);
+  assert.doesNotMatch(svg, /<script|<foreignObject|href=|\son\w+=/);
+  assert.match(read('style.css'), /#minimap \{[^}]*d-minimap\.svg/);
+  assert.doesNotMatch(read('index.html'), /id="minimap" class="panel"/);
+  console.log('OK: 미니맵 틀 검사 통과');
+}
+
+{ // 비 그림 시트: 빗줄기 40x90 여섯, 튀는 물 40x30 넷, 물결 44x22 넷. 게임이 불러와 그린다
+  const fs = require('node:fs');
+  const png = fs.readFileSync(`${__dirname}/assets/ref/rain.png`);
+  assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [240, 142]);
+  assert.match(fs.readFileSync(`${__dirname}/js/refart.js`, 'utf8'), /ART\.rain = /);
+  assert.match(fs.readFileSync(`${__dirname}/js/view.js`, 'utf8'), /drawImage\(ART\.rain,/);
+  console.log('OK: 비 그림 검사 통과');
+}
+
 (async () => {
   const src = require('node:fs').readFileSync('./js/net.js', 'utf8'), peers = new Map();
   class FakePeer {

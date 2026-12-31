@@ -247,7 +247,7 @@
 
   async function swap() {
     // 큰 그림은 한꺼번에 받기 시작한다 (차례로 기다리면 통신 왕복만큼 첫 화면이 늦는다)
-    const looks = Promise.all([0, 1, 2, 3].map(n => load('look' + n))), big = Promise.all(['turf', 'soil', 'items', 'chests'].map(load));
+    const looks = Promise.all([0, 1, 2, 3].map(n => load('look' + n))), big = Promise.all(['turf', 'soil', 'items', 'chests', 'rain'].map(load));
     const meta = await (await fetch(DIR + 'meta.json')).json();
     sheets = (await looks).map(i => make(i.width, i.height, g => g.drawImage(i, 0, 0)));
     const prop = {};
@@ -255,16 +255,22 @@
       const i = await load(name), m = meta[name];
       prop[name] = { img: inked(make(m.w, m.h, g => g.drawImage(i, 0, 0))), ax: m.ax, ay: m.ay };
     }));
-    const [turf, soil, items, chests] = await big;
+    const [turf, soil, items, chests, rain] = await big;
+    ART.rain = rain; // 빗줄기 40x90 여섯(y 0), 튀는 물 40x30 넷(y 90), 물결 44x22 넷(y 120)
     // 등급 상자: 152px 칸에 4등급 × 3줄(닫힘·열림·보상 창), 칸 아래에 붙여 그려 두었다
     const CELL = 152, part = (t, row, w, h) => make(w, h, g => g.drawImage(chests, t * CELL + ((CELL - w) >> 1), row * CELL + CELL - h, w, h, 0, 0, w, h));
     const stand = img => ({ img, ax: img.width >> 1, ay: img.height - Math.round(img.width * 0.24) }); // 바닥 가운데
     ART.coffers = Object.fromEntries([['wood', 36, 34, 38, 45, 100], ['iron', 45, 43, 48, 54, 118], ['gold', 56, 55, 60, 65, 134], ['relic', 68, 65, 69, 75, 150]]
       .map(([tier, w, h, ow, oh, big], t) => [tier, { closed: stand(part(t, 0, w, h)), open: stand(part(t, 1, ow, oh)), big: part(t, 2, big, big) }]));
-    // 아이템 그림: 96px 칸 6×6, 아래 순서대로. 아이템은 칸 가운데 48, 뒤의 둘(보상 창 그림)은 칸 전체
-    'wood stone grass iron berry grape ember fish hide hardwood rope ingot steel page cooked grilled stew bandage dirt arrow farrow parrow bullet htorch wire board cell tire motor battery chain bar frame circuit treasure note'.split(' ').forEach((k, i) => {
-      const s = i < 34 ? 48 : 96, pad = (96 - s) / 2;
-      ART[k] = make(s, s, g => g.drawImage(items, (i % 6) * 96 + pad, ((i / 6) | 0) * 96 + pad, s, s, 0, 0, s, s));
+    // 아이템·도구 그림: 96px 칸, 한 줄에 10개, 목록 순서대로. 아이템은 칸 가운데 48, treasure·note(보상 창 그림)는 칸 전체
+    const ITEM_ART = [
+      'wood stone grass iron hardwood dirt rope ingot steel hide page bandage wire board cell tire gas motor battery chain bar frame circuit htorch arrow farrow parrow bullet treasure note bag1 bag2 bag3 kit flash1 drill1',
+      'berry grape ember fish mushroom meat cooked grilled bbq jerky stew soup juice hotpot coat1 armor1 raincoat1 overalls1 saw1 hammer1 rod1 rod2 bike1 moto1 truck1',
+      'axe1 axe2 axe3 pick1 pick2 pick3 sword1 sword2 sword3 dagger1 dagger2 twin1 twin2 long1 long2 spear1 spear2 mace1 mace2 bow1 bow2 gun1 hoe1 shovel1 shovel2',
+    ].join(' ').split(' ');
+    ITEM_ART.forEach((k, i) => {
+      const s = k === 'treasure' || k === 'note' ? 96 : 48, pad = (96 - s) / 2;
+      ART[k] = make(s, s, g => g.drawImage(items, (i % 10) * 96 + pad, ((i / 10) | 0) * 96 + pad, s, s, 0, 0, s, s));
     });
 
     ART.doll = doll;

@@ -1093,13 +1093,13 @@ const RE = (() => {
     }
   }
 
-  function reap(s, b) {
+  function reap(s, b, mates = []) {
     // 채석장은 담을 수 있는 만큼만 가져가고 나머지는 남는다
     const n = b.type === 'quarry' ? Math.min(b.stock, Math.max(0, cap(s) - s.inv.stone)) : b.stock;
     if (!n) return;
     const loot = BUILDS[b.type].get(n), plot = ZONES[1];
     if (b.type === 'farm' && plot.ground(s, key(b.tx, b.ty)) && inZone(s, 'plot', itemPos(b))) for (const k in loot) loot[k]++;
-    gain(s, loot, itemPos(b));
+    spread(s, loot, itemPos(b), mates);
     earn(s, 3);
     b.stock -= n;
     if (!b.stock) Object.assign(b, { grow: 0, half: 0 });
@@ -1454,7 +1454,7 @@ const RE = (() => {
     for (let y = r.ty; y < r.ty + n; y++) for (let x = r.tx; x < r.tx + n; x++) s.wall[key(x, y)] = 0;
   }
   const onRect = (p, r) => ({ x: clamp(p.x, r.x, r.x + r.w), y: clamp(p.y, r.y, r.y + r.h) });
-  function finishRaze(s, a) {
+  function finishRaze(s, a, mates) {
     const r = s.ruins[a.ruin], d = RUINS[r.kind], at = onRect(s.player, ruinRect(r));
     flatten(s, a.ruin);
     s.razed.push(a.ruin);
@@ -1462,7 +1462,7 @@ const RE = (() => {
     if (POWERED[a.tool]) spendPower(s, POWERED[a.tool].use);
     emit(s, 'rubble', at);
     tell(s, `${d.name} 해체 완료 · 빈터가 생겼다`);
-    gain(s, d.razes, at);
+    spread(s, d.razes, at, mates);
   }
   function planCaves(seed) { // 씨앗만으로 정해지므로 저장하지 않는다. 손님도 같은 자리를 안다
     const gen = rng((seed ^ 0xca7e5) >>> 0), turn = gen() * Math.PI * 2;
@@ -1731,7 +1731,7 @@ const RE = (() => {
   }
   const workTime = (s, kind, tx, ty) => (kind === 'fill' ? (digger(s) ? 1.5 : 2)
     : (kind === 'till' ? 1.2 : s.tools.shovel > 1 ? 1.6 : 2) * (s.biome[key(tx, ty)] === SAND ? 1.5 : 1)); // 모래는 자꾸 흘러내린다
-  function reshape(s, kind, tx, ty) {
+  function reshape(s, kind, tx, ty, mates) {
     if (groundCheck(s, kind, tx, ty)) return;
     const k = key(tx, ty), at = cell(tx, ty);
     wearDown(s, kind === 'till' ? 'hoe' : 'shovel');
@@ -1748,7 +1748,7 @@ const RE = (() => {
     const n = s.at.get(k);
     if (n) n.gone = -1; // 간 땅에는 다시 안 생긴다
     emit(s, 'till', at);
-    if (kind === 'dig' && s.biome[k] === ROCKY) return gain(s, { dirt: digger(s) ? 8 : 2 }, at);
+    if (kind === 'dig' && s.biome[k] === ROCKY) return spread(s, { dirt: digger(s) ? 8 : 2 }, at, mates);
     toast(s, '비옥한 땅이 되었다. 밭과 묘목이 두 배 빨리 자란다');
   }
 
@@ -1995,7 +1995,8 @@ const RE = (() => {
       if (!floor) return deny(s, '아래 단추로 바닥을 고르자: 나무 · 콘크리트');
       site = { ...site, ...floor, name: `2/3 ${floor.label} 깔기`, options: undefined };
     }
-    if (!has(s, site.cost)) return deny(s, `필요: ${costText(site.cost)}`);
+    const joining = s.crew.some(q => q.action && sameJob(q.action, { kind: 'work', site }));
+    if (!joining && !has(s, site.cost)) return deny(s, `필요: ${costText(site.cost)}`);
     const time = site.kind === 'cabin' ? 2.4 : site.kind === 'raise' ? (site.base ? 5 : s.tools.shovel ? 4 : 7) : 0.8; // 삽이 있으면 빨리 다진다
     faceTo(s, site.ref ? itemPos(site.ref) : center(s[site.where]));
     s.action = { kind: 'work', site, left: time, total: time, tick: 0.2 };
@@ -2012,10 +2013,7 @@ const RE = (() => {
       return;
     }
     pay(s, site.cost);
-    for (const q of s.crew) { // 같은 일을 하던 동료는 손을 멈춘다
-      const other = q.action && q.action.site;
-      if (other && other.kind === site.kind && site.kind !== 'house') q.action = null;
-    }
+    for (const q of s.crew) if (q.action && sameJob(q.action, { kind: 'work', site })) q.action = null; // 같은 일을 하던 동료는 손을 멈춘다
     const r = s[site.where];
     emit(s, site.kind === 'house' || site.kind === 'raise' ? 'built' : 'upgrade', center(r));
     if (site.kind === 'house') {
@@ -2044,6 +2042,17 @@ const RE = (() => {
     }
   }
 
+  // 같은 일: 같은 자원·시설·땅·폐허를 같은 방법으로
+  const jobOn = a => a.ref || a.build || (a.site ? a.site.ref || a.site.kind + (a.site.base || '') : a.ruin ?? `${a.tx},${a.ty}`);
+  const sameJob = (x, y) => x.kind === y.kind && jobOn(x) === jobOn(y);
+  // 함께 한 일에서 얻은 것은 똑같이 나눈다 (가방이 각자라서)
+  function spread(s, got, at, mates) {
+    const mine = { ...got }, part = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, (v / (mates.length + 1)) | 0]).filter(([, v]) => v));
+    for (const k in part) mine[k] -= part[k] * mates.length;
+    for (const q of mates) as(s, q.id, () => gain(s, { ...part }, at));
+    gain(s, mine, at);
+  }
+
   function work(s, dt) {
     const a = s.action;
     if (!a) return;
@@ -2064,10 +2073,12 @@ const RE = (() => {
     const m = reviving ? beside(s, 26, q => q.id === a.who && q.down > 0) : null;
     if (reviving ? !m : stale) { s.action = null; return; } // 동료가 먼저 끝냈다
     const helpers = reviving ? [] : s.crew.filter(q => !q.down && q.inside === s.inside && dist(q.player, s.player) < HELP);
-    const same = helpers.filter(q => { const t = q.action; return t && (a.ref ? t.ref === a.ref : raze ? t.ruin === a.ruin : !!a.site && !!t.site && t.site.kind === a.site.kind); }).length;
-    const both = same > 0, job = jobOf(s);
-    a.left -= dt * (reviving ? (job.revive || 1) * (1 + 0.3 * rank(s, 'rescue')) : (1 + helpers.length * 0.5 + same * 0.5) * (job.work || 1) * (1 + 0.08 * rank(s, 'swift')) * (knack(s, 'maker', 0) ? 1.15 : 1) * (aura(s, s, 'maker') ? 1.25 : 1) * (s.relics.includes('glove') ? 1.25 : 1)
-      * (weak(s) ? 0.7 : 1) * (s.wear === 'overalls' && !broken(s, 'overalls') ? 1.35 : 1)); // 곁에서 거들면 빠르고, 같은 일을 함께 하면 더 빠르다
+    const mates = reviving ? [] : s.crew.filter(q => !q.down && q.action && sameJob(q.action, a)); // 같은 일을 하는 사람: 거리와 상관없이 한 게이지에 더한다
+    const job = jobOf(s), idle = helpers.filter(q => !mates.includes(q)).length;
+    for (const q of mates) a.left = Math.min(a.left, a.total * q.action.left / q.action.total); // 먼저 하던 진행을 이어 받는다
+    a.left -= dt * (reviving ? (job.revive || 1) * (1 + 0.3 * rank(s, 'rescue')) : (1 + idle * 0.5) * (job.work || 1) * (1 + 0.08 * rank(s, 'swift')) * (knack(s, 'maker', 0) ? 1.15 : 1) * (aura(s, s, 'maker') ? 1.25 : 1) * (s.relics.includes('glove') ? 1.25 : 1)
+      * (weak(s) ? 0.7 : 1) * (s.wear === 'overalls' && !broken(s, 'overalls') ? 1.35 : 1)); // 곁에서 거들면 빠르다
+    for (const q of mates) q.action.left = q.action.total * a.left / a.total;
     if (a.kind === 'node') a.ref.dug = Math.max(a.ref.dug || 0, Math.min(1, 1 - a.left / a.total)); // 손을 떼도 자원에 남는다
     a.tick += dt;
     if (a.tick >= 0.35) {
@@ -2084,13 +2095,13 @@ const RE = (() => {
     s.action = null;
     if (s.wear === 'overalls' && (a.kind === 'node' || a.kind === 'crop')) wearDown(s, 'overalls');
     if (reviving) standUp(s, m);
-    else if (raze) finishRaze(s, a);
-    else if (ground) reshape(s, a.kind, a.tx, a.ty);
+    else if (raze) finishRaze(s, a, mates);
+    else if (ground) reshape(s, a.kind, a.tx, a.ty, mates);
     else if (a.kind === 'node') {
-      harvest(s, a.ref, both, a.tool);
+      harvest(s, a.ref, mates, a.tool);
       if (POWERED[a.tool]) chain(s, a);
     }
-    else if (a.kind === 'crop') reap(s, a.build);
+    else if (a.kind === 'crop') reap(s, a.build, mates);
     else if (a.kind === 'water') sprinkle(s, a.build);
     else applyRepair(s, a.site);
   }
@@ -2110,7 +2121,7 @@ const RE = (() => {
     const sound = { tree: 'fell', oldtree: 'fell', rock: 'rubble', ore: 'orebreak' }[n.type];
     if (sound) emit(s, sound, { x: n.x, y: n.y });
   }
-  function harvest(s, n, both, tool = NODES[n.type].tool) {
+  function harvest(s, n, mates = [], tool = NODES[n.type].tool) {
     if (n.gone) return;
     const d = NODES[n.type], tier = !d.tool ? 0 : POWERED[tool] ? 4 : s.tools[tool];
     n.gone = regrowTime(s, d);
@@ -2119,20 +2130,15 @@ const RE = (() => {
     if (POWERED[tool]) spendPower(s, POWERED[tool].use);
     const xp = n.type === 'debris' ? 4 : !d.tool ? 2 : n.type === 'oldtree' ? 8 : 4;
     earn(s, xp);
-    if (n.type === 'debris') { gain(s, salvageOf(n), n); return discover(s); }
+    if (n.type === 'debris') { spread(s, salvageOf(n), n, mates); return discover(s); }
     broke(s, n);
-    const got = yieldOf(n, tier), mate = both && s.crew.find(q => q.action && q.action.ref === n);
+    const got = yieldOf(n, tier);
     const more = 0.1 * rank(s, 'bounty') + (knack(s, 'maker', 2) ? 0.25 : 0);
     if (more && rand(s) < more) got[Object.keys(got)[0]]++;
-    if (mate) as(s, mate.id, () => earn(s, xp));
-    if (both) { got[Object.keys(got)[0]]++; tell(s, '함께 해서 덤을 얻었다'); }
+    for (const q of mates) as(s, q.id, () => earn(s, xp));
+    if (mates.length) { got[Object.keys(got)[0]]++; tell(s, '함께 해서 덤을 얻었다'); }
     if (got.hardwood) s.stats.hardwood += got.hardwood;
-    if (mate) { // 가방이 각자라서 거든 사람 몫을 따로 준다
-      const share = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v >> 1]).filter(([, v]) => v));
-      for (const k in share) got[k] -= share[k];
-      as(s, mate.id, () => gain(s, share, n));
-    }
-    gain(s, got, n);
+    spread(s, got, n, mates);
   }
 
   // ── 발견 이벤트 ───────────────────────────────────────

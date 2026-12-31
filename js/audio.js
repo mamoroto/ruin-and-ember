@@ -88,7 +88,7 @@ const SFX = (() => {
       else if (kind === 1) for (let i = 0; i < 12; i++) say(f * (i % 2 ? 1.22 : 1) * (1 - i * 0.008), f * (i % 2 ? 1.18 : 1.05), 0.032, i * 0.038, 0.032);
       else for (const late of [0, 0.95]) { say(f * 0.33, f * 0.325, 0.2, late, 0.06); say(f * 0.264, f * 0.258, 0.36, late + 0.3, 0.06); }
     },
-    rain: () => { noise(0.55, { freq: 5200, vol: 0.05, kind: 'highpass', attack: 0.2 }); crackle(6, 0.4, { freq: 3600, vol: 0.05 }); },
+    rain: () => { if (buffers.rain_loop) return; noise(0.55, { freq: 5200, vol: 0.05, kind: 'highpass', attack: 0.2 }); crackle(6, 0.4, { freq: 3600, vol: 0.05 }); },
     gale: () => { noise(0.7, { freq: vary(400, 0.4), to: vary(900, 0.4), q: 1.2, vol: 0.16, attack: 0.3 }); noise(0.5, { freq: 4800, vol: 0.07, kind: 'highpass', attack: 0.2 }); },
     fire: () => crackle(2, 0.1, { freq: 1700, vol: 0.12 }), // 장작 '타닥'
     // ── 불·덫·보상·단추 ──
@@ -400,7 +400,7 @@ const SFX = (() => {
   const buffers = {};
   function load() {
     if (typeof fetch !== 'function' || !ac.decodeAudioData) return;
-    const files = new Set(Object.values(SAMPLES).flat().flatMap(([list]) => list.split(' ')));
+    const files = new Set([...Object.values(SAMPLES).flat().flatMap(([list]) => list.split(' ')), 'rain_loop']);
     for (const file of files) {
       fetch(`assets/sfx/${file}.mp3`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
         .then(data => new Promise((done, fail) => ac.decodeAudioData(data, done, fail)))
@@ -420,6 +420,27 @@ const SFX = (() => {
       src.start(ac.currentTime + delay);
     }
     return true;
+  }
+
+  // ── 빗소리: Gemini 로 만든 녹음을 이어 튼다. 못 불러오면 위의 합성음 ──
+  // 파일 앞뒤 1초는 되풀이에서 뺀다 (안쪽이 고리라 mp3 앞뒤 빈칸이 안 들린다)
+  let pour = null, pourAt = 0;
+  const hush = () => { if (pour) pour.src.stop(); pour = null; };
+  function rain(on) { // 화면을 그릴 때마다 부른다. 1.5초쯤에 걸쳐 커지고 잦아든다
+    const buffer = buffers.rain_loop;
+    if (!buffer || ac.state !== 'running') return;
+    const step = Math.min(0.1, ac.currentTime - pourAt) * 0.3, goal = on && !muted ? 0.45 : 0;
+    pourAt = ac.currentTime;
+    if (goal && !pour) {
+      pour = { src: ac.createBufferSource(), gain: ac.createGain(), vol: 0 };
+      pour.gain.gain.value = 0;
+      Object.assign(pour.src, { buffer, loop: true, loopStart: 1, loopEnd: buffer.duration - 1 });
+      pour.src.connect(pour.gain).connect(bus);
+      pour.src.start(ac.currentTime, 1);
+    }
+    if (!pour) return;
+    pour.gain.gain.value = pour.vol += Math.max(-step, Math.min(step, goal - pour.vol));
+    if (!goal && pour.vol <= 0) hush();
   }
 
   // ── 배경음악: assets/music 의 곡(CC0·Gemini 생성)을 조용히 튼다 (출처는 assets/music/CREDITS.txt) ──
@@ -450,10 +471,11 @@ const SFX = (() => {
       else if (!goal && p.vol <= 0 && !p.el.paused) p.el.pause();
     }
   }
-  if (typeof document === 'object') document.addEventListener('visibilitychange', () => { if (document.hidden) for (const p of Object.values(players)) p.el.pause(); });
+  if (typeof document === 'object') document.addEventListener('visibilitychange', () => { if (!document.hidden) return; hush(); for (const p of Object.values(players)) p.el.pause(); });
 
   return {
     music,
+    rain,
     get musicOn() { return !quiet; },
     setMusic(on) {
       quiet = !on;

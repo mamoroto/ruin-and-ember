@@ -4,8 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>삶은 계란으로 바위치기</title>
+  <meta name="description" content="낮에는 집을 짓고, 밤에는 적을 막아요. 설치 없이 바로, 넷까지 함께.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="삶은 계란으로 바위치기">
+  <meta property="og:description" content="낮에는 집을 짓고, 밤에는 적을 막아요. 설치 없이 바로, 넷까지 함께.">
+  <meta property="og:image" content="https://mamoroto.github.io/ruin-and-ember/assets/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <!-- og:url은 일부러 뺐다: 초대 주소(?room=코드)가 기본 주소로 바뀌지 않게 -->
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=0101a">
+  <link rel="stylesheet" href="style.css?v=0101b">
 </head>
 <body class="loading">
   <canvas id="game" aria-label="게임 화면. 클릭하거나 탭하면 이동하고 행동합니다."></canvas>
@@ -33,7 +41,7 @@
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <div id="minimap" class="panel" hidden><canvas id="mapView" width="256" height="128" role="img" aria-label="미니맵"></canvas></div>
+    <div id="minimap" hidden><canvas id="mapView" width="256" height="128" role="img" aria-label="미니맵"></canvas></div>
 
     <div id="banner" aria-live="polite"><b></b><span></span></div>
 
@@ -241,7 +249,7 @@
           <dt>잠</dt><dd>집 안 침대에서 밤을 넘긴다. 함께할 때는 모두 들어와야 한다</dd>
           <dt>돌리기</dt><dd>건설(B) 중에 놓인 물건을 다시 누르면 방향이 바뀐다. 놓기 전 방향은 우클릭이나 R</dd>
           <dt>직업</dt><dd>파수꾼은 튼튼하고, 사냥꾼은 빠르고, 의무병은 잘 고치고, 기술자는 일이 빠르다. 곁의 동료에게도 힘을 나눈다</dd>
-          <dt>함께</dt><dd>붙어 있으면 몸이 녹고, 여럿이 거들수록 일이 빠르다. 같은 것을 함께 캐면 덤, 번갈아 때리면 협공, 보급은 둘이면 두 배, 셋이면 세 배</dd>
+          <dt>함께</dt><dd>붙어 있으면 몸이 녹고, 곁에 있으면 일이 빠르다. 같은 것을 함께 캐고 짓고 헐면 한 게이지에 더해지고(짓기는 재료 없이도 거든다) 나온 것은 똑같이 나눈다. 번갈아 때리면 협공, 보급은 둘이면 두 배, 셋이면 세 배</dd>
           <dt>연계</dt><dd>적이 동료를 보는 사이 반대쪽에서 치면 뒤치기. 동료의 불에 탄 적을 철퇴로 치면 폭파, 동료가 기절시킨 적을 칼로 치면 처형, 동료의 독이 든 적에게 불화살을 쏘면 독 폭발</dd>
           <dt>구조</dt><dd>쓰러진 동료 곁에서 E를 눌러 45초 안에 살린다. 늦거나 모두 쓰러지면 거점에서 깬다. 어려움은 쓰러지면 끝. Q로 부른다</dd>
         </dl>
@@ -373,19 +381,19 @@
     </div>
   </div>
 
-  <script src="js/en.js?v=0101a"></script>
-  <script src="js/i18n.js?v=0101a"></script>
-  <script src="js/sprites.js?v=0101a"></script>
-  <script src="js/art.js?v=0101a"></script>
-  <script src="js/pose.js?v=0101a"></script>
-  <script src="js/world.js?v=0101a"></script>
-  <script src="js/icons.js?v=0101a"></script>
-  <script src="js/title.js?v=0101a"></script>
-  <script src="js/audio.js?v=0101a"></script>
-  <script src="js/game.js?v=0101a"></script>
-  <script src="js/view.js?v=0101a"></script>
-  <script src="js/ui.js?v=0101a"></script>
-  <script src="js/net.js?v=0101a"></script>
-  <script src="js/refart.js?v=0101a"></script>
+  <script src="js/en.js?v=0101b"></script>
+  <script src="js/i18n.js?v=0101b"></script>
+  <script src="js/sprites.js?v=0101b"></script>
+  <script src="js/art.js?v=0101b"></script>
+  <script src="js/pose.js?v=0101b"></script>
+  <script src="js/world.js?v=0101b"></script>
+  <script src="js/icons.js?v=0101b"></script>
+  <script src="js/title.js?v=0101b"></script>
+  <script src="js/audio.js?v=0101b"></script>
+  <script src="js/game.js?v=0101b"></script>
+  <script src="js/view.js?v=0101b"></script>
+  <script src="js/ui.js?v=0101b"></script>
+  <script src="js/net.js?v=0101b"></script>
+  <script src="js/refart.js?v=0101b"></script>
 </body>
 </html>

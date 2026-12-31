@@ -380,10 +380,11 @@ button .doll { pointer-events: none; }
 #pause .card { padding-top: 18px; max-height: 100%; overflow-y: auto; }
 #pause .chips { justify-content: center; margin-top: 8px; }
 #pause .pair, #pauseInvite, #quitBtn { margin-top: 8px; }
-#minimap { position: fixed; z-index: 4; right: 10px; bottom: calc(var(--bottom) + 146px + env(safe-area-inset-bottom)); padding: 2px; line-height: 0; pointer-events: none; }
+/* 틀은 제미나이 그림. 지도 마름모(--mw)가 틀 안쪽 마름모에 맞게 208x112 비율로 둔다 */
+#minimap { --mw: 192px; position: fixed; z-index: 4; right: 10px; bottom: calc(var(--bottom) + 146px + env(safe-area-inset-bottom)); width: calc(var(--mw) * 208 / 192); padding: calc(var(--mw) * 8 / 192); background: url(assets/ui/d-minimap.svg) center / 100% 100% no-repeat; line-height: 0; pointer-events: none; }
 #minimap[hidden] { display: none; }
-#mapView { width: 192px; height: 96px; }
-@media (max-width: 700px), (max-height: 520px) { #mapView { width: 128px; height: 64px; } }
+#mapView { width: var(--mw); height: calc(var(--mw) / 2); opacity: .82; }
+@media (max-width: 700px), (max-height: 520px) { #minimap { --mw: 128px; } }
 #zoom #mapBtn, #zoom #growBtn { flex: none; padding: 0 5px; font-size: 11px; font-weight: 800; white-space: nowrap; color: var(--ink); }
 #mapBtn[aria-pressed="false"] { opacity: .45; }
 #quitBtn { width: 100%; }

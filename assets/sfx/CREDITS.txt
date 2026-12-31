@@ -1,7 +1,10 @@
-효과음. 모두 CC0 (출처 표시 없이 쓸 수 있음), OpenGameArt.org 에서 2026-12-31 에 받음.
+효과음. rain_loop 말고는 모두 CC0 (출처 표시 없이 쓸 수 있음), OpenGameArt.org 에서 2026-12-31 에 받음.
 쓰는 파일만 골라 mp3(모노)로 바꾸고 앞 무음을 잘라 음량을 맞췄다.
 50 RPG sound effects (Kenney)   https://opengameart.org/content/50-rpg-sound-effects
 80 CC0 RPG SFX (rubberduck)     https://opengameart.org/content/80-cc0-rpg-sfx
 
 도끼질·캐기·철괴·대시·상자·돌 줍기·집 짓기·업그레이드 소리(chop_ mine_ mineore_ smelt_ dash_ chest_ pickup_ hammer_ built_ upgrade_)는
 위 두 묶음의 녹음에 직접 만든 합성음을 겹쳐 2026-12-31 에 만들었다.
+
+rain_loop (빗소리) 는 2027-01-01 에 Google Gemini(음악 만들기)로 만든 "Under the Overhang" 에서 북·가락이 없는
+짧은 틈만 모아 26초 고리로 다듬었다. CC0 아님, 이용 조건은 Google 약관.

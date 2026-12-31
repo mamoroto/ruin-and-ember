@@ -118,9 +118,7 @@ const UI = (() => {
     const { MAP, TILE } = RE, g = mapTiles.getContext('2d'), tile = p => [(p.x / TILE) | 0, (p.y / TILE) | 0];
     const [px, py] = tile(s.player), ox = px - MAP_R, oy = py - MAP_R, n = MAP_R * 2; // 내 둘레만 크게
     if (mapTiles.width !== n) mapTiles.width = mapTiles.height = n;
-    g.fillStyle = 'rgba(10, 12, 20, .75)';
-    g.clearRect(0, 0, n, n);
-    g.fillRect(0, 0, n, n);
+    g.clearRect(0, 0, n, n); // 안 가 본 곳은 비워 둔다: 틀의 유리가 비친다
     for (let ty = Math.max(0, oy); ty < Math.min(MAP, oy + n); ty++) {
       for (let tx = Math.max(0, ox); tx < Math.min(MAP, ox + n); tx++) {
         const k = ty * MAP + tx;

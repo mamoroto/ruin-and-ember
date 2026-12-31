@@ -1796,17 +1796,24 @@ const View = (() => {
         for (let i = 0; i < 16; i++) {
           ctx.fillRect(wrap(ART.rnd(i, 1, 92) * W * 2 + time * 660, W + 80) - 80 | 0, wrap(ART.rnd(i, 2, 92) * H + time * 80, H) | 0, 30, 2);
         }
-      } else if (c.rain) {
-        ctx.fillStyle = 'rgba(165,200,255,.55)';
-        for (let i = 0, n = 150 * Math.max(1, (W * H) / 4e5); i < n; i++) {
-          const x = wrap(ART.rnd(i, 1, 93) * W * 2 + time * 120 - ox, W) | 0, y = wrap(ART.rnd(i, 2, 93) * H * 2 + time * 580 - oy, H) | 0;
-          ctx.fillRect(x, y, 2, 6);
-          ctx.fillRect(x + 2, y + 6, 2, 6);
+      } else if (c.rain && ART.rain) { // 제미나이 비: 반투명하게 겹친다
+        const area = Math.max(1, (W * H) / 4e5);
+        // 바닥의 물결(44x22)과 튀는 물(40x30): 땅에 붙어 있고, 네 장을 넘긴 뒤 다른 자리로 간다
+        for (const [count, rate, w, h, sy, seed] of [[14, 1.6, 44, 22, 120, 97], [22, 3, 40, 30, 90, 94]]) {
+          ctx.globalAlpha = 0.55;
+          for (let i = 0; i < count * area; i++) {
+            const t = time * rate + i * 0.37, k = t | 0;
+            const x = wrap(ART.rnd(i, k, seed) * W - ox, W) | 0, y = wrap(ART.rnd(i, k, seed + 1) * H - oy, H) | 0;
+            ctx.drawImage(ART.rain, ((t - k) * 4 | 0) * w, sy, w, h, x - (w >> 1), y - (h >> 1), w, h);
+          }
         }
-        for (let i = 0; i < 26; i++) { // 빗방울 튀김
-          const k = (time * 7 + i * 0.37) | 0;
-          ctx.fillRect((ART.rnd(i, k, 94) * W) | 0, (ART.rnd(i, k, 95) * H) | 0, 6, 2);
+        ctx.globalAlpha = 0.6; // 빗줄기: 그림 기운 그대로 왼쪽 아래로
+        for (let i = 0; i < 80 * area; i++) {
+          const x = (wrap(ART.rnd(i, 1, 93) * (W + 40) - time * 232 - ox, W + 40) | 0) - 40;
+          const y = (wrap(ART.rnd(i, 2, 93) * (H + 90) + time * 580 - oy, H + 90) | 0) - 90;
+          ctx.drawImage(ART.rain, (i % 6) * 40, 0, 40, 90, x, y, 40, 90);
         }
+        ctx.globalAlpha = 1;
       } else if (c.dark > 0.55) { // 반딧불이
         for (let i = 0; i < 22; i++) {
           if (Math.sin(time * 2.2 + i * 1.9) < -0.1) continue;
@@ -2156,7 +2163,9 @@ const View = (() => {
     for (const q of people(s)) body(s, q, s.paused ? 0 : dt);
     snares = snares.filter(q => (q.t += dt) < 6);
     if (playing && !s.paused && !s.popups.length && !s.over) ambience(s, dt);
-    SFX.music(moodOf(s, RE.clock(s.t)));
+    const sky = RE.clock(s.t);
+    SFX.music(moodOf(s, sky));
+    SFX.rain(playing && !s.paused && !s.over && !s.inside && !s.dive && (sky.rain || sky.storm));
     // 피가 나면 처음에 한 번 크게, 그 뒤로 똑·두근을 되풀이한다. 상태만 보므로 함께하는 손님에게도 들린다
     if (!playing || !(s.bleed > 0) || s.over) dripIn = 0;
     else if (!dripIn) { SFX.play('bleed'); dripIn = 1.8; }
