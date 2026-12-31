@@ -1,5 +1,5 @@
 'use strict';
-// 효과음은 Web Audio 로 합성. 브라우저 정책상 첫 클릭에서 unlock() 해야 소리가 난다.
+// 효과음은 녹음 파일(SAMPLES)과 Web Audio 합성(SOUNDS). 브라우저 정책상 첫 클릭에서 unlock() 해야 소리가 난다.
 const SFX = (() => {
   let ac = null, bus = null, hiss = null;
 
@@ -348,7 +348,70 @@ const SFX = (() => {
     lose: () => jingle([392, 330, 262, 196], 0.22, { type: 'triangle', vol: 0.15 }),
   };
 
-  // ── 배경음악: assets/music 의 CC0 곡을 조용히 튼다 (출처는 assets/music/CREDITS.txt) ──
+  // ── 녹음 효과음: assets/sfx (CC0). 못 불러오면 위 SOUNDS 의 합성음이 대신 난다 ──
+  // 소리 이름: 겹쳐 트는 층들. 층 = [파일들(하나를 골라 튼다), 크기, 늦추기(초), 빠르기]
+  const SAMPLES = {
+    step_wood: [['footstep00 footstep01 footstep09', 0.3]],
+    tree: [['chop', 0.8], ['wood_01 wood_02', 0.3, 0.02]],
+    oldtree: [['chop', 0.85, 0, 0.75], ['wood_05', 0.35, 0.02, 0.7]],
+    rock: [['stones_04', 0.6, 0, 0.9], ['item_stone_02', 0.3]],
+    ore: [['metal_03', 0.45], ['item_stone_03', 0.3]],
+    pebble: [['item_stone_02 item_stone_03 item_stone_04', 0.35, 0, 1.2]],
+    branch: [['wood_01 wood_02', 0.5, 0, 1.15]],
+    rubble: [['stones_03', 0.7], ['stones_01', 0.4, 0.2]],
+    orebreak: [['item_gem_04', 0.55], ['stones_04', 0.4]],
+    debris: [['item_wood_02 item_wood_03', 0.45]],
+    break: [['wood_04', 0.65]],
+    bash: [['wood_03 wood_05', 0.5, 0, 0.8]],
+    build: [['wood_03 wood_05 item_wood_01', 0.5]],
+    place: [['bookPlace1 bookPlace2 bookPlace3', 0.6, 0, 0.9]],
+    craft: [['item_misc_01 item_misc_04', 0.55], ['metalLatch', 0.3, 0.18]],
+    gain: [['handleSmallLeather handleSmallLeather2', 0.3]],
+    open: [['creak3', 0.55], ['item_coins_01 item_coins_02', 0.45, 0.25]],
+    enter: [['doorOpen_1', 0.55]],
+    trapped: [['lock_01', 0.85, 0, 0.8], ['chain_01 chain_02', 0.55, 0.05]],
+    snap: [['wood_01', 0.7, 0, 0.8], ['metal_01', 0.35, 0.03]],
+    light: [['spell_fire_07', 0.5]],
+    bandage: [['cloth1', 0.7], ['cloth2', 0.6, 0.35], ['clothBelt', 0.35, 0.65]],
+    slash: [['blade_01 blade_02 blade_03', 0.55]],
+    stab: [['knifeSlice knifeSlice2', 0.55]],
+    die_wolf: [['creature_hurt_01', 0.7, 0, 1.15]],
+    die_boar: [['creature_monster_01', 0.7, 0, 0.85]],
+    die_deer: [['creature_misc_03', 0.6, 0, 1.2]],
+    die_ghoul: [['creature_die_01', 0.8]],
+    die_golem: [['stones_03', 0.8, 0, 0.75], ['stones_01', 0.6, 0.3, 0.7]],
+    die_boss: [['creature_roar_03', 0.9, 0, 0.85], ['stones_03', 0.6, 0.7, 0.7]],
+    die_bat: [['creature_misc_02', 0.55, 0, 1.6]],
+    die_archer: [['item_wood_01', 0.65, 0, 1.2], ['item_wood_02', 0.55, 0.12, 1.3], ['item_wood_03', 0.45, 0.24, 1.1]],
+    die_bomber: [['creature_slime_01 creature_slime_02', 0.8]],
+    die_spider: [['creature_slime_04', 0.7, 0, 1.2]],
+  };
+  const buffers = {};
+  function load() {
+    if (typeof fetch !== 'function' || !ac.decodeAudioData) return;
+    const files = new Set(Object.values(SAMPLES).flat().flatMap(([list]) => list.split(' ')));
+    for (const file of files) {
+      fetch(`assets/sfx/${file}.mp3`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+        .then(data => new Promise((done, fail) => ac.decodeAudioData(data, done, fail)))
+        .then(buffer => { buffers[file] = buffer; })
+        .catch(() => {}); // 합성음이 대신 난다
+    }
+  }
+  function sample(name) {
+    const layers = SAMPLES[name];
+    if (!layers || !layers.every(([list]) => list.split(' ').every(f => buffers[f]))) return false;
+    for (const [list, vol, delay = 0, rate = 1] of layers) {
+      const files = list.split(' '), src = ac.createBufferSource(), gain = ac.createGain();
+      src.buffer = buffers[files[(Math.random() * files.length) | 0]];
+      src.playbackRate.value = vary(rate, 0.06);
+      gain.gain.value = vol;
+      src.connect(gain).connect(bus);
+      src.start(ac.currentTime + delay);
+    }
+    return true;
+  }
+
+  // ── 배경음악: assets/music 의 곡(CC0·Gemini 생성)을 조용히 튼다 (출처는 assets/music/CREDITS.txt) ──
   const TRACKS = { day: ['day', 0.1], night: ['night', 0.07], danger: ['danger', 0.025], cave: ['danger', 0.015] }; // [곡, 크기] 곡마다 녹음 크기가 달라 값이 제각각이다
   const players = {};
   let quiet = false, last = 0;
@@ -412,10 +475,11 @@ const SFX = (() => {
         hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); // 1초짜리 잡음 하나를 돌려 쓴다
         const data = hiss.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        load();
       }
       ac.resume();
     },
-    play(name) { if (ac && !muted && SOUNDS[name]) SOUNDS[name](); },
+    play(name) { if (ac && !muted && SOUNDS[name] && !sample(name)) SOUNDS[name](); },
     get soundOn() { return !muted; },
     setSound(on) {
       muted = !on;

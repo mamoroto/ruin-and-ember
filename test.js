@@ -1526,6 +1526,33 @@ const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
   SFX.music('day');
   assert.ok(started === silent && !SFX.musicOn);
   console.log('OK: 배경음악 검사 통과');
+
+  // 녹음 효과음: 불러오면 파일 소리가, 못 불러오면 합성음이 난다. 새소리는 예전 그대로
+  (async () => {
+    const fs = require('node:fs'), code = fs.readFileSync(`${__dirname}/js/audio.js`, 'utf8') + '; return SFX;';
+    const still = Object.assign(Object.create(Math), { random: () => 0.5 });
+    const open = async broken => {
+      const played = [], ctx = Object.assign({}, fake, {
+        decodeAudioData: (name, done) => done({ name, duration: 1 }),
+        createBufferSource: () => { const n = node(), start = n.start; n.playbackRate = param(); n.start = (t, from) => { played.push(n.buffer.name ? `${n.buffer.name}@${n.playbackRate.value}` : 'synth'); start(t, from); }; return n; },
+      });
+      const fetch = url => Promise.resolve({ ok: !broken && fs.existsSync(`${__dirname}/${url}`), arrayBuffer: () => Promise.resolve(url.split('/').pop().replace('.mp3', '')) });
+      const sfx = new Function('window', 'Audio', 'Math', 'fetch', code)({ AudioContext: function () { return ctx; } }, Audio, still, fetch);
+      sfx.unlock();
+      await new Promise(r => setTimeout(r, 20));
+      return name => { played.length = 0; sfx.play(name); return played.join(); };
+    };
+    const hear = await open(false);
+    const mined = ['rock', 'ore', 'pebble', 'branch', 'rubble', 'orebreak'];
+    for (const name of [...mined, ...deaths, 'tree', 'oldtree', 'debris', 'break', 'bash', 'build', 'place', 'craft', 'gain', 'open', 'enter', 'trapped', 'snap', 'light', 'bandage', 'slash', 'stab', 'step_wood']) {
+      const got = hear(name);
+      assert.ok(got && !got.includes('synth'), `${name} 녹음 소리 없음: ${got}`);
+    }
+    assert.strictEqual(new Set([...mined, ...deaths].map(hear)).size, mined.length + deaths.length, '녹음 효과음도 서로 달라야 한다');
+    assert.strictEqual(hear('bird'), '', '새소리는 합성음 그대로');
+    assert.ok((await open(true))('tree').includes('synth'), '파일을 못 불러오면 합성음');
+    console.log('OK: 녹음 효과음 검사 통과');
+  })();
 }
 
 // 팔 자세: 어느 순간에도 뼈 길이가 같고, 맞는 순간에 내려쳐져 있으며, 손이 뚝뚝 끊기지 않는다

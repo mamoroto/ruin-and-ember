@@ -1,5 +1,4 @@
-배경음악(피아노). 셋 다 CC0 (누구나 출처 표시 없이 쓸 수 있음), OpenGameArt.org 에서 2026-12-30 에 받음.
-
-day.mp3     JRPG Piano (Joth)              https://opengameart.org/content/jrpg-piano
-night.mp3   JRPG2 Piano (Joth)             https://opengameart.org/content/jrpg2-piano
-danger.mp3  skeleton chamber piano (Bobjt) https://opengameart.org/content/skeleton-chamber-piano
+배경음악. 게임에 넣을 때 원래 음량에 맞춰 줄였다.
+day.mp3     Quiet Morning Harvest. 2026-12-31 에 Google Gemini(음악 만들기)로 생성. CC0 아님, 이용 조건은 Google 약관.
+night.mp3   Waltz for a Distant Sun. 2026-12-31 에 Google Gemini(음악 만들기)로 생성. CC0 아님, 이용 조건은 Google 약관.
+danger.mp3  skeleton chamber piano (Bobjt), CC0, 2026-12-30 에 받음. https://opengameart.org/content/skeleton-chamber-piano
