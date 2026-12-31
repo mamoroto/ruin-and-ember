@@ -1130,8 +1130,8 @@ const View = (() => {
     if (!docked) sc.shadow(x, y, 14, 6);
     sc.custom(y + 1, () => {
       const frame = off ? 2 : calm || docked ? 0 : ((time * 14) | 0) % 2;
-      ctx.drawImage(ART.drone[frame].img, x - ART.drone[frame].ax, y - lift - ART.drone[frame].ay + 4);
-      if (bot.state === 'back') { ctx.fillStyle = HD.OUT; ctx.fillRect(x - 7, y - lift + 16, 14, 11); ctx.fillStyle = '#c3a472'; ctx.fillRect(x - 5, y - lift + 18, 10, 7); }
+      const pose = bot.state === 'back' && ART.drone[3] ? 3 : frame; // 돌아올 때는 상자를 든 그림
+      ctx.drawImage(ART.drone[pose].img, x - ART.drone[pose].ax, y - lift - ART.drone[pose].ay + 4);
       if (bot.state === 'work' && !calm && Math.random() < 0.3) spark(x + (Math.random() - 0.5) * 12, y - 12, '#ffd25e', (Math.random() - 0.5) * 80, -30 - Math.random() * 60, 0.3, 400, 3);
     });
   }

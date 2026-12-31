@@ -2215,6 +2215,25 @@ const RE = (() => {
     if (!has(s, cost)) return { known: true, why: SALVAGE.some(k => cost[k] > s.inv[k]) ? '재료 부족 · 전선·기판·셀·타이어는 잔해와 보급 상자에서 나온다' : '재료 부족' };
     return { known: true, ok: true };
   }
+  // 끝난 것: 이미 가진 도구·옷·탈것(윗단계를 가졌으면 아랫단계도), 연구를 마친 설비
+  const craftDone = (s, id) => {
+    const t = RECIPES[id]?.tool;
+    return t ? s.tools[t[0]] >= t[1] : !RECIPES[id] && isKnown(s, id);
+  };
+  // 제작창 차례: 0 지금 만들거나 연구한다, 1 시설 곁에만 가면 된다, 2 재료를 모은다, 3 연구 재료를 모은다, 4 앞 단계에 막혔다, 5 끝났다
+  function craftRank(s, id) {
+    if (craftDone(s, id)) return 5;
+    const r = RECIPES[id] || BUILDS[id], st = recipeState(s, id), known = isKnown(s, id);
+    if (st.ok || st.learn) return 0;
+    if ((!known && r.pages && s.inv.page < r.pages) || (known && ((r.tool && s.tools[r.tool[0]] < r.tool[1] - 1) || (r.need && !s.learned[r.need]) || (r.give && full(s, r.give))))) return 4;
+    if (has(s, known ? craftCost(s, id) : r.study)) return 1;
+    return known ? 2 : 3;
+  }
+  // 같은 차례 안에서는 낮은 단계 먼저, 그다음 목록 차례. 화로는 철괴를 여는 열쇠라 맨 앞
+  const craftOrder = (s, ids) => {
+    const weight = id => (id === 'furnace' ? 0 : RECIPES[id]?.tool?.[1] ?? 1);
+    return [...ids].sort((a, b) => craftRank(s, a) - craftRank(s, b) || weight(a) - weight(b));
+  };
 
   // 치트: 미리 해 보기. 주소에 ?cheat 를 붙인 화면만 부른다 (COMMANDS 에 없어 손님은 못 쓴다)
   function cheat(s, what) {
@@ -4075,7 +4094,7 @@ const RE = (() => {
     CHESTS, RUINS, ruinJob, chestLoot, TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
     ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, mouthAt, turned, planFloor, deepSpot, DEEP, DEEPEST, DEEP_AT, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, arrange, swapTool, stepsTo, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), foesLeft, LEVELS,
-    clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
+    clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, craftDone, craftOrder, isKnown, eat, nearby,
     place, placeCheck, removeAt, turnable, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX, walkTo,
     comfort, maxHp, LOT, attackPower, goalText, keepGoing, save, load, has, costText, rectDist, dodge,
     join, part, command, pack, snapshot, apply, follow, JOBS, MELEE, ARROWS, nameOf, aimed,

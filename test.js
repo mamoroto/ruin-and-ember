@@ -23,6 +23,23 @@ const clearing = (s, tx = 64, ty = 64, r = 4) => {
 };
 const door = (s, where) => Object.assign(s.player, RE.doorOut(s, where));
 
+{ // 제작창 차례: 지금 되는 것 → 작업대에만 가면 되는 것 → 모으면 되는 것 → 연구 → 잠긴 것 → 끝난 것
+  const s = blank(1);
+  clearing(s);
+  for (const k in s.inv) s.inv[k] = 0;
+  Object.assign(s.inv, { wood: 8, stone: 5 });
+  s.tools.axe = 1;
+  const ids = ['axe1', 'axe3', 'axe2', 'bow1', 'sword1', 'pick1', 'dagger2', 'hammer'];
+  assert.deepStrictEqual(RE.craftOrder(s, ids), ['pick1', 'hammer', 'sword1', 'bow1', 'axe2', 'dagger2', 'axe3', 'axe1']);
+  assert.deepStrictEqual(ids[0], 'axe1', '받은 목록은 건드리지 않는다');
+  s.builds.push({ type: 'bench', tx: 65, ty: 64, hp: 100, cd: 0 });
+  assert.deepStrictEqual(RE.craftOrder(s, ['pick1', 'bow1', 'sword1']), ['pick1', 'sword1', 'bow1'], '작업대 곁이면 연구할 수 있다');
+  s.learned.wall = true;
+  assert.deepStrictEqual(RE.craftOrder(s, ['wall', 'streetlamp', 'furnace']), ['furnace', 'streetlamp', 'wall'], '연구를 마친 설비는 아래, 화로는 맨 앞');
+  assert.deepStrictEqual(['axe1', 'pick1', 'wall', 'streetlamp', 'rope'].filter(id => RE.craftDone(s, id)), ['axe1', 'wall']);
+  console.log('OK: 제작창 차례 검사 통과');
+}
+
 // 단축칸 순서: 끌어서 바꾸고, 모르는 것·겹친 것은 버리고, 새 도구는 원래 차례로 뒤에 붙는다
 assert.deepStrictEqual(RE.arrange(null), RE.HAND);
 assert.deepStrictEqual(RE.arrange(['pick', 'axe', 'nope', 'pick']), ['pick', 'axe', ...RE.HAND.filter(k => k !== 'pick' && k !== 'axe')]);
@@ -3683,6 +3700,17 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
   assert.ok(JSON.parse(fs.readFileSync(`${__dirname}/assets/ref/meta.json`, 'utf8')).myhouse);
   assert.match(fs.readFileSync(`${__dirname}/js/refart.js`, 'utf8'), /ART\.house = prop\.myhouse\.img/);
   console.log('OK: 내 집 아이콘 검사 통과');
+}
+
+{ // 채집 드론: Gemini 그림 4장(날개 A·B, 꺼짐, 상자 운반) 59×47 을 가로로 붙였다
+  const fs = require('node:fs');
+  const png = fs.readFileSync(`${__dirname}/assets/ref/drone.png`);
+  const meta = JSON.parse(fs.readFileSync(`${__dirname}/assets/ref/meta.json`, 'utf8')).drone;
+  assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [236, 47, 6], 'RGBA');
+  assert.deepStrictEqual([meta.w, meta.h], [236, 47]);
+  assert.match(fs.readFileSync(`${__dirname}/js/refart.js`, 'utf8'), /ART\.drone = \[0, 1, 2, 3\]/);
+  assert.match(fs.readFileSync(`${__dirname}/js/view.js`, 'utf8'), /ART\.drone\[pose\]/);
+  console.log('OK: 드론 그림 검사 통과');
 }
 
 { // 비 그림 시트: 빗줄기 40x90 여섯, 튀는 물 40x30 넷, 물결 44x22 넷. 게임이 불러와 그린다

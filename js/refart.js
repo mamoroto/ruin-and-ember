@@ -469,6 +469,10 @@
     if (prop.bench) ART.bench = prop.bench.img;
     if (prop.solar) ART.solar = ART.place.solar;
     if (prop.robot) ART.robotDock = ART.place.robot;
+    if (prop.drone) { // 가로 4장: 날개 A·B, 꺼짐, 상자 운반
+      const { img, ax, ay } = prop.drone, w = img.width / 4;
+      ART.drone = [0, 1, 2, 3].map(i => ({ img: make(w, img.height, g => g.drawImage(img, i * w, 0, w, img.height, 0, 0, w, img.height)), ax, ay }));
+    }
     if (prop.generator) { // 돌아갈 때는 몸통이 한 점 떤다
       const { img } = prop.generator;
       ART.generator = [ART.place.generator, { ...ART.place.generator, img: make(img.width, img.height, g => { g.drawImage(img, 0, -1); }) }];

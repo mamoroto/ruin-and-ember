@@ -327,14 +327,21 @@ const UI = (() => {
     const kind = build ? id : r.tool ? r.tool[0] : r.give;
     return `<li class="${got ? 'got' : ''}" ${tip(kind, r.name)}>${icon(img, 'thumb')}<div class="what"><strong>${r.name}</strong><small class="desc">${RE.DESC[kind] || r.hint}</small>${lines}</div>${button}</li>`;
   }
-  function craftList(s) {
+  // 창을 연 동안은 차례를 붙잡아 둔다(만들 때마다 줄이 움직이면 잘못 누른다). 새로 끝났거나 급해진 것이 생기면 다시 세운다
+  let ranked = null;
+  function craftIds(s) {
     const urgent = id => { // 거의 닳은 것은 맨 위로
       const t = RE.RECIPES[id]?.tool;
       return !!t && !!RE.LIFE[t[0]] && t[1] === s.tools[t[0]] && percent(s, t[0]) <= 25;
     };
+    const key = `${tab}:${TABS[tab].filter(id => RE.craftDone(s, id))}:${TABS[tab].filter(urgent)}`;
+    if (ranked?.key !== key) ranked = { key, ids: RE.craftOrder(s, TABS[tab]).sort((a, b) => urgent(b) - urgent(a)) };
+    return ranked.ids;
+  }
+  function craftList(s) {
     const all = RE.mendPlan(s);
     const top = all.count ? `<li>${icon(ART.hammer1, 'thumb')}<div class="what"><strong>전체 수리</strong><div class="costs">${costs(s, all.cost)}</div><small class="why">닳거나 부서진 것 ${all.count}개</small></div><button type="button" data-mendall${all.ok ? '' : ' disabled'}>수리</button></li>` : '';
-    html($('craftList'), top + [...TABS[tab]].sort((a, b) => urgent(b) - urgent(a)).map(id => row(s, id)).join(''));
+    html($('craftList'), top + craftIds(s).map(id => row(s, id)).join(''));
     for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
   }
 
@@ -510,7 +517,7 @@ const UI = (() => {
     if (name === 'box') boxAt = { tx: at.tx, ty: at.ty };
     $(name).hidden = false;
     const s = state();
-    if (name === 'craft') craftList(s);
+    if (name === 'craft') { ranked = null; craftList(s); }
     else if (name === 'bag') { bagBody(s); $(name).querySelector('.scroller').scrollTop = 0; } // 저장 버튼이 맨 위에 있다
     else if (name === 'box') { boxBody(s); if (!panel) return; }
     else if (name === 'trade') { tradeBody(s); if (!panel) return; }
