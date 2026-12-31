@@ -5,7 +5,7 @@ const Net = (() => {
   const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
   const PREFIX = 'shell-of-a-life-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
-  const PROTO = 13, SILENT = 12000, GUESTS = 3, TRIES = 24; // 이만큼 소식이 없으면 끊긴 것으로 본다. 다시 잇기는 2분쯤 (방장이 다른 앱에 다녀오는 동안)
+  const PROTO = 15, SILENT = 12000, GUESTS = 3, TRIES = 24; // 이만큼 소식이 없으면 끊긴 것으로 본다. 다시 잇기는 2분쯤 (방장이 다른 앱에 다녀오는 동안)
   // 직접 연결이 막힌 망(휴대폰 데이터, 회사 와이파이)은 중계(TURN)가 있어야 붙는다. PeerJS 기본 TURN 은 없어진 주소라 쓰지 않는다
   const TURN = []; // 가입해서 받은 값을 넣는다: { urls: ['turn:…:443?transport=tcp'], username: '…', credential: '…' }
   const OPTIONS = { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...TURN] } };
@@ -27,10 +27,6 @@ const Net = (() => {
   // 상대가 보낸 글자는 태그가 되지 못하게 바꾼다
   const read = text => { try { return JSON.parse(text, (k, v) => (typeof v === 'string' ? v.replace(/</g, '‹') : v)); } catch { return null; } };
   const axis = v => Math.max(-1, Math.min(1, Number(v) || 0));
-  // 중계 서버와 잠깐 끊긴 것. revive 가 다시 잇는다
-  const BLIP = ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected', 'unavailable-id'];
-  // 손님: 방장과 이미 이어져 있으면 넘긴다
-  const harmless = e => !!conn?.open && BLIP.includes(e.type);
   const revive = me => me.on('disconnected', () => setTimeout(() => { if (peer === me && !me.destroyed && me.disconnected) me.reconnect(); }, 2000));
 
   // 알리고 끊는다: 받은 쪽은 다시 붙지 않는다
@@ -98,8 +94,8 @@ const Net = (() => {
       c.on('close', () => lose(c));
     });
     me.on('error', e => {
-      // 열린 방은 친구가 아직 없어도 잠깐 끊긴 것에 없애지 않는다 (휴대폰에서 코드를 보내려 앱을 넘기면 끊긴다)
-      if (peer !== me || e.type === 'peer-unavailable' || (code && BLIP.includes(e.type))) return;
+      // 열린 방은 오류 하나로 없애지 않는다: 친구 한 명의 접속 실패(webrtc), 휴대폰에서 앱을 넘길 때의 잠깐 끊김. 접속 도구가 아예 닫혔을 때만
+      if (peer !== me || e.type === 'peer-unavailable' || (code && !me.destroyed)) return;
       stop();
       on.lost(`방을 열지 못했습니다 (${e.type})`);
     });
@@ -209,7 +205,7 @@ const Net = (() => {
     // 게임 중이나 대기실에서 끊기면 같은 방에 다시 붙는다. 몇 번 해도 안 되면 알려 준다
     function redial() {
       if (peer !== me) return;
-      if ((!state && !lobby) || tries >= TRIES) return fail('방장과 연결이 끊겼습니다');
+      if ((!state && !lobby) || tries >= TRIES || me.destroyed) return fail('방장과 연결이 끊겼습니다');
       tries++;
       const old = conn;
       conn = null;
@@ -224,7 +220,7 @@ const Net = (() => {
       }, 1000);
     }
     me.on('open', () => { if (peer === me && !conn && !tries) dial(); });
-    me.on('error', e => { if (!tries && !harmless(e)) fail(e.type === 'peer-unavailable' ? '그 코드의 방이 없습니다. 방장이 게임 화면을 켜 두었는지 확인해 주세요' : `연결에 문제가 생겼습니다 (${e.type})`); });
+    me.on('error', e => { if (!tries && !conn?.open) fail(e.type === 'peer-unavailable' ? '그 코드의 방이 없습니다. 방장이 게임 화면을 켜 두었는지 확인해 주세요' : `연결에 문제가 생겼습니다 (${e.type})`); });
     revive(me);
   }
   function beat(dt) { // 손님: 대기실에서는 조작이 없으니 살아 있다고 알린다

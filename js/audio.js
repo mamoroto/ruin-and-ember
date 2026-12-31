@@ -225,6 +225,11 @@ const SFX = (() => {
       crackle(8, 0.28, { freq: 3000, vol: 0.22, delay: 0.2 });
       noise(0.1, { freq: 500, vol: 0.34, kind: 'lowpass', delay: 0.42 });
     },
+    die_frog: () => { // 개골… 하고 찰박
+      const p = vary(1, 0.1);
+      for (const delay of [0, 0.11]) tone(310 * p, 0.08, { type: 'square', vol: 0.12, to: 190 * p, cut: 1100, delay });
+      noise(0.14, { freq: 900, to: 300, q: 1.6, vol: 0.35, delay: 0.2 });
+    },
     // ── 다침·피·치료 ──
     hurt: () => { // 맞는 충격 + '윽'
       const p = vary(1, 0.1);
@@ -287,6 +292,8 @@ const SFX = (() => {
     },
     wolf: () => { tone(300, 0.12, { type: 'sawtooth', to: 150 }); noise(0.08, { freq: 800 }); },
     craft: () => jingle([440, 554, 659], 0.07),
+    smelt: () => { for (const d of [0, 0.21, 0.44]) for (const f of [842, 1348, 2215]) tone(f, 0.3, { type: 'sine', vol: 0.07, delay: d }); noise(0.6, { freq: 5000, vol: 0.08, kind: 'highpass', delay: 0.72 }); },
+    upgrade: () => jingle([523, 659, 784, 1047], 0.12, { type: 'triangle', vol: 0.14 }),
     built: () => jingle([330, 440, 554, 880], 0.09, { vol: 0.08 }),
     gain: () => tone(880, 0.07, { vol: 0.04, to: 1320 }),
     deny: () => tone(120, 0.12, { vol: 0.06 }),
@@ -340,7 +347,6 @@ const SFX = (() => {
     miss: () => tone(900, 0.08, { type: 'sine', vol: 0.08, to: 1400 }),
     drop: () => tone(1500, 0.9, { type: 'sine', vol: 0.09, to: 320 }),
     thud: () => { noise(0.2, { freq: 400, vol: 0.45 }); tone(90, 0.24, { type: 'triangle', vol: 0.3, to: 45 }); },
-    open: () => jingle([659, 831, 988, 1319], 0.07, { type: 'square', vol: 0.08 }),
     revive: () => jingle([523, 784, 1047, 1568], 0.08, { type: 'triangle', vol: 0.14 }),
     down: () => jingle([392, 294, 220], 0.14, { type: 'sawtooth', vol: 0.1 }),
     ping: () => jingle([1175, 1568], 0.09, { type: 'sine', vol: 0.16 }),
@@ -352,22 +358,26 @@ const SFX = (() => {
   // 소리 이름: 겹쳐 트는 층들. 층 = [파일들(하나를 골라 튼다), 크기, 늦추기(초), 빠르기]
   const SAMPLES = {
     step_wood: [['footstep00 footstep01 footstep09', 0.3]],
-    tree: [['chop', 0.8], ['wood_01 wood_02', 0.3, 0.02]],
-    oldtree: [['chop', 0.85, 0, 0.75], ['wood_05', 0.35, 0.02, 0.7]],
-    rock: [['stones_04', 0.6, 0, 0.9], ['item_stone_02', 0.3]],
-    ore: [['metal_03', 0.45], ['item_stone_03', 0.3]],
-    pebble: [['item_stone_02 item_stone_03 item_stone_04', 0.35, 0, 1.2]],
+    tree: [['chop_a1 chop_a2 chop_a3', 0.65]],
+    oldtree: [['chop_a1 chop_a2 chop_a3', 0.7, 0, 0.78]],
+    rock: [['mine_a1 mine_a2 mine_a3', 0.6]],
+    ore: [['mineore_a1 mineore_a2 mineore_a3', 0.55]],
+    pebble: [['pickup_a1 pickup_a2 pickup_a3', 0.45]],
     branch: [['wood_01 wood_02', 0.5, 0, 1.15]],
     rubble: [['stones_03', 0.7], ['stones_01', 0.4, 0.2]],
     orebreak: [['item_gem_04', 0.55], ['stones_04', 0.4]],
     debris: [['item_wood_02 item_wood_03', 0.45]],
     break: [['wood_04', 0.65]],
     bash: [['wood_03 wood_05', 0.5, 0, 0.8]],
-    build: [['wood_03 wood_05 item_wood_01', 0.5]],
+    build: [['hammer_a1 hammer_a2 hammer_a3', 0.5]],
+    built: [['built_a', 0.55]],
+    upgrade: [['upgrade_a', 0.7]],
+    smelt: [['smelt_a', 0.65]],
+    dodge: [['dash_a', 0.3]],
+    reward: [['chest_a', 0.65]], // 상자: 자물쇠 → 삐걱 → 동전 → 종소리
     place: [['bookPlace1 bookPlace2 bookPlace3', 0.6, 0, 0.9]],
     craft: [['item_misc_01 item_misc_04', 0.55], ['metalLatch', 0.3, 0.18]],
     gain: [['handleSmallLeather handleSmallLeather2', 0.3]],
-    open: [['creak3', 0.55], ['item_coins_01 item_coins_02', 0.45, 0.25]],
     enter: [['doorOpen_1', 0.55]],
     trapped: [['lock_01', 0.85, 0, 0.8], ['chain_01 chain_02', 0.55, 0.05]],
     snap: [['wood_01', 0.7, 0, 0.8], ['metal_01', 0.35, 0.03]],
@@ -385,6 +395,7 @@ const SFX = (() => {
     die_archer: [['item_wood_01', 0.65, 0, 1.2], ['item_wood_02', 0.55, 0.12, 1.3], ['item_wood_03', 0.45, 0.24, 1.1]],
     die_bomber: [['creature_slime_01 creature_slime_02', 0.8]],
     die_spider: [['creature_slime_04', 0.7, 0, 1.2]],
+    die_frog: [['creature_slime_04', 0.5, 0, 1.7]],
   };
   const buffers = {};
   function load() {

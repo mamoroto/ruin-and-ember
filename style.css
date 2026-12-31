@@ -34,10 +34,10 @@ ul { list-style: none; }
 /* 나무 테두리 판 */
 .panel { background: var(--panel); border: 3px solid var(--wood); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge), inset 0 0 0 2px var(--edge), 0 6px 0 rgba(0, 0, 0, .35); }
 /* 나무 버튼: 모든 보조 버튼이 같은 모양 */
-#actions button, #bbList button, #roomTools button, .head button, .tabs button, #craftList button, #boxList button, #tradeList button, #emotes button, .secondary, .close, #outfits button {
+#actions button, #bbList button, #roomTools button, .head button, .tabs button, #craftList button, #boxList button, #tradeList button, #growList button, #emotes button, .secondary, .close, #outfits button {
   background: var(--btn); border: 2px solid var(--edge); border-radius: 2px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 3px 0 var(--edge); font-weight: 800; text-shadow: 0 1px 0 var(--edge); }
-is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits) button:hover:not(:disabled), .secondary:hover, .close:hover { background: var(--btn-hover); }
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits) button:active:not(:disabled), .secondary:active, .close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 1px 0 var(--edge); }
+is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits) button:hover:not(:disabled), .secondary:hover, .close:hover { background: var(--btn-hover); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits) button:active:not(:disabled), .secondary:active, .close:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), 0 1px 0 var(--edge); }
 
 /* 상단 */
 #top { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr) auto; grid-template-areas: "stats . clock" "inv inv inv" "goal goal goal" "raid raid raid" "toast toast toast"; align-items: start; gap: 8px; pointer-events: none; }
@@ -91,6 +91,7 @@ body.touch #zoom button { height: 28px; }
 #land { color: #c5e59a; }
 #goal { grid-area: goal; justify-self: center; display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 12px; font-size: 13px; font-weight: 700; line-height: 1.4; word-break: keep-all; background: rgba(26, 19, 23, .88); border: 2px solid var(--wood-lo); border-radius: 3px; box-shadow: 0 0 0 2px var(--edge); }
 #goal b { flex: none; color: var(--gold); font-weight: 800; }
+#goal { pointer-events: auto; text-align: left; }
 #hud.building :is(#goal, #raid) { visibility: hidden; }
 #raid { grid-area: raid; justify-self: center; display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 4px 12px; font-size: 12px; font-weight: 700; line-height: 1.4; word-break: keep-all; background: rgba(60, 20, 26, .9); border: 2px solid var(--edge); border-radius: 3px; }
 #raid b { flex: none; color: #ff9a6b; font-weight: 800; }
@@ -378,7 +379,13 @@ button .doll { pointer-events: none; }
 #pause .card, #popup.hurt .card { width: min(320px, 100%); padding: 8px 8px 6px; }
 #pause .card { padding-top: 18px; max-height: 100%; overflow-y: auto; }
 #pause .chips { justify-content: center; margin-top: 8px; }
-#pause .pair, #quitBtn { margin-top: 8px; }
+#pause .pair, #pauseInvite, #quitBtn { margin-top: 8px; }
+#minimap { position: fixed; z-index: 4; right: 10px; bottom: calc(var(--bottom) + 146px + env(safe-area-inset-bottom)); padding: 2px; line-height: 0; pointer-events: none; }
+#minimap[hidden] { display: none; }
+#mapView { width: 192px; height: 96px; }
+@media (max-width: 700px), (max-height: 520px) { #mapView { width: 128px; height: 64px; } }
+#zoom #mapBtn, #zoom #growBtn { flex: none; padding: 0 5px; font-size: 11px; font-weight: 800; white-space: nowrap; color: var(--ink); }
+#mapBtn[aria-pressed="false"] { opacity: .45; }
 #quitBtn { width: 100%; }
 #pause h2, #popup.hurt h2 { margin: 0 0 6px; font-size: 21px; }
 #pause .card p { font-size: 13px; color: var(--dim); }
@@ -443,6 +450,21 @@ button .doll { pointer-events: none; }
 #tradeList .what { min-width: 0; }
 #tradeList strong { font-size: 14px; font-weight: 800; }
 #tradeList button { min-width: 56px; min-height: 36px; padding: 8px; font-size: 13px; }
+/* 일지·성장 창: 상인 창의 모양을 그대로 쓴다 */
+.rows, .todo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.rows li, .todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px; text-align: left; background: var(--slot); }
+.rows strong, .rows small { display: block; }
+.rows strong { font-size: 14px; font-weight: 800; }
+.rows small { font-size: 12px; color: var(--dim); }
+.rows button { min-width: 56px; min-height: 36px; padding: 8px; font-size: 13px; }
+.rows i, .todo i { font-style: normal; font-size: 12px; font-weight: 800; color: var(--gold); }
+.rows li.locked { opacity: .5; }
+.todo li { font-size: 13px; }
+#journalBody { text-align: left; word-break: keep-all; }
+.sheet #journalBody p { margin: 0; font-size: 13px; line-height: 1.6; }
+#journalBody article { margin-bottom: 6px; padding: 8px; background: var(--slot); }
+#journalBody article strong { font-size: 14px; color: var(--gold); }
+#zoom #growBtn.has { box-shadow: 0 0 0 2px var(--gold); }
 
 .tool.fuel { cursor: default; }
 .tool.fuel.broken { opacity: .5; }
@@ -601,7 +623,7 @@ button .doll { pointer-events: none; }
   --title-ink: #fff3d8; --title-shadow: none; --primary-ink: #ffd25e; --slot-r: 8px;
   --rule: linear-gradient(var(--wood) 0 50%, var(--wood-lo) 50%) center / 100% 2px no-repeat;
 }
-.card, .panel, #toast, #tip, #goal, #raid, #emotes, #chatLog p, #chatText, button, .slot, .chip, .card dl, #craftList li, #boxList li, #tradeList li, #slotList li, #need, #popLoot li, #popLoot .ico, #popBody, #joy, #joy i { image-rendering: pixelated; }
+.card, .panel, #toast, #tip, #goal, #raid, #emotes, #chatLog p, #chatText, button, .slot, .chip, .card dl, #craftList li, #boxList li, #tradeList li, .rows li, .todo li, #journalBody article, #slotList li, #need, #popLoot li, #popLoot .ico, #popBody, #joy, #joy i { image-rendering: pixelated; }
 button, .bar { text-shadow: none; }
 
 .card { border: 8px solid transparent; border-image: var(--f-card); border-radius: 0; background: none; box-shadow: none; }
@@ -611,11 +633,11 @@ button, .bar { text-shadow: none; }
 #raid { filter: drop-shadow(0 0 4px rgba(255, 72, 72, .8)); }
 .track { height: 9px; border: 1px solid rgba(0, 0, 0, .75); border-radius: 5px; box-shadow: none; background: rgba(0, 0, 0, .5); overflow: hidden; }
 
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button, .secondary, .close {
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button, .secondary, .close {
   border: 2px solid transparent; border-image: var(--f-btn); border-radius: 0; background: none; box-shadow: none; color: var(--ink); }
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:hover:not(:disabled), .secondary:hover:not(:disabled), .close:hover { background: none; filter: brightness(1.25); }
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:active:not(:disabled), .secondary:active:not(:disabled), .close:active { box-shadow: none; transform: translateY(2px); }
-:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #emotes, #outfits, #cheat) button:disabled, .secondary:disabled { background: none; filter: grayscale(.65) brightness(.62); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button:hover:not(:disabled), .secondary:hover:not(:disabled), .close:hover { background: none; filter: brightness(1.25); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button:active:not(:disabled), .secondary:active:not(:disabled), .close:active { box-shadow: none; transform: translateY(2px); }
+:is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button:disabled, .secondary:disabled { background: none; filter: grayscale(.65) brightness(.62); }
 /* 고른 상태와 주 버튼: 노란 한 줄 */
 :is(#actions, #bbList, #roomTools, .head, .tabs, #emotes, #outfits, #cheat) button[aria-pressed="true"], .tabs button[aria-selected="true"], .secondary[aria-pressed="true"], #bbList button.sel, :is(.sheet, #pause) button.chip[aria-pressed="true"] {
   background: none; box-shadow: none; outline: 2px solid var(--gold); outline-offset: -2px; }
@@ -624,7 +646,7 @@ button, .bar { text-shadow: none; }
 
 .slot, .chip { border: 2px solid transparent; border-image: var(--f-slot); border-radius: 0; background: none; box-shadow: none; }
 .chip { border-image: var(--f-btn); }
-.card dl, #craftList li, #boxList li, #tradeList li, #slotList li, #need { border: 2px solid transparent; border-image: var(--f-panel); border-radius: 0; background: none; box-shadow: none; }
+.card dl, #craftList li, #boxList li, #tradeList li, .rows li, .todo li, #journalBody article, #slotList li, #need { border: 2px solid transparent; border-image: var(--f-panel); border-radius: 0; background: none; box-shadow: none; }
 .slot.none { opacity: .55; }
 
 /* 위쪽 재료와 도구 칸: 네모 없이 그림만 */
@@ -697,6 +719,7 @@ body.coop #chat.open ~ #chatBtn { display: none; }
   body.touch #zoom button, #zoom #mendBtn { flex: none; width: 26px; min-width: 26px; height: 24px; }
   body.touch :is(#zoomIn, #zoomOut) { display: none; } /* 두 손가락으로 벌려 확대 */
   #zoom #mendBtn:disabled { display: none; }
+  #zoom #growBtn { width: 26px; height: auto; min-height: 24px; padding: 1px 0; font-size: 9px; line-height: 1.15; white-space: normal; } /* 레벨과 남은 점을 두 줄로 */
   #inv { flex-wrap: nowrap; justify-content: safe center; gap: 0; padding: 0 2px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
   #inv .slot { flex: none; min-width: 0; min-height: 20px; gap: 1px; padding: 0 4px 0 1px; }
   #inv .slot.none { display: none; } /* 없는 재료는 소지품에서 본다 */

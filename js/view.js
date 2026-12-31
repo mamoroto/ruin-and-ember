@@ -155,7 +155,7 @@ const View = (() => {
           break;
         }
         case 'dawn': banner(`${RE.clock(s.t).day}일째 아침`, '살아남았다'); break;
-        case 'built': burst(e.x, e.y, CHIPS.build, 48); break;
+        case 'built': case 'upgrade': burst(e.x, e.y, CHIPS.build, 48); break;
         case 'craft': burst(e.x, e.y, ['#f6f1df', '#ffd25e'], 16); break;
         case 'water': burst(e.x, e.y, ['#9fdcff', '#d8f3f9', '#5fb4e0'], 26, 0.6, 18); break;
         case 'purr': burst(e.x, e.y, ['#ff8fb0', '#ffd0dc'], 8, 0.4, 30); floatText('♥', e.x, e.y, '', 36); break;
@@ -183,7 +183,7 @@ const View = (() => {
         case 'enter': fade = 0.45; parts = []; prints = []; ghosts = []; snares = []; break;
         default:
       }
-      SFX.play(e.type);
+      SFX.play(e.sound || e.type);
     }
   }
 
@@ -568,7 +568,8 @@ const View = (() => {
     if (!v) turns.set(q, v = { x: p.x, y: p.y, left: false, up: false, face: '', shift: [0, 0], dp: 0 });
     const dx = p.x - v.x, dy = p.y - v.y, step = Math.hypot(dx, dy), ref = q.action && q.action.ref;
     let to = null;
-    if (ref) { const at = ref.tx === undefined ? ref : itemPos(ref); to = [at.x - p.x, at.y - p.y]; }
+    if (q.action?.kind === 'sit') to = face; // 앉으면 의자가 향한 쪽
+    else if (ref) { const at = ref.tx === undefined ? ref : itemPos(ref); to = [at.x - p.x, at.y - p.y]; }
     else if (step > 12) v.face = ''; // 문을 드나들 때처럼 순간 이동
     else if (step > 0.05) to = [dx, dy];
     if (!to && v.face !== `${face}`) to = face;
@@ -584,8 +585,8 @@ const View = (() => {
   function working(s, q) {
     if (q.swing > 0 && q.shooting) return { name: 'shoot', tool: 'bow', u: Pose.attack(1 - q.swing / 0.3) };
     if (q.swing > 0) {
-      const held = RE.weapon(s.tools, q.held);
-      const tool = held === 'rod' || (held === 'shovel' && s.tools.shovel > 1) ? null : held || null;
+      const held = RE.weapon(q.tools, q.held);
+      const tool = held === 'rod' || (held === 'shovel' && q.tools.shovel > 1) ? null : held || null;
       return { name: tool === 'sword' ? 'slash' : tool === 'hammer' ? 'hammer' : RE.POWERED[tool] ? 'cut' : tool ? 'chop' : 'punch', tool, u: Pose.attack(1 - q.swing / 0.3) };
     }
     const a = q.action;
@@ -619,8 +620,8 @@ const View = (() => {
   }
   // 휘두르는 사람: 먼 팔 → 기울어진 몸 → 가까운 팔과 도구 (등지고 내리칠 때는 몸 뒤)
   function striking(s, q, busy, v, x, y) {
-    const set = ART.doll(q.outfit, q.wear, s.tools.bag)[v.up ? 'back' : 'front'];
-    const tier = busy.tool && busy.tool !== 'hammer' ? s.tools[busy.tool] || 1 : 0;
+    const set = ART.doll(q.outfit, q.wear, q.tools.bag)[v.up ? 'back' : 'front'];
+    const tier = busy.tool && busy.tool !== 'hammer' ? q.tools[busy.tool] || 1 : 0;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(v.left ? -1 : 1, 1);
@@ -896,7 +897,7 @@ const View = (() => {
         path([[end[0] - 2.5, end[1] + 1], [end[0] + 2.5, end[1] + 1]], 2, HD.C.charcoal[0]);
       };
       ctx.lineCap = ctx.lineJoin = 'round';
-      const set = rider && ART.doll(q.outfit, q.wear, s.tools.bag)[back ? 'back' : 'front'], sit = set && set.sit;
+      const set = rider && ART.doll(q.outfit, q.wear, q.tools.bag)[back ? 'back' : 'front'], sit = set && set.sit;
       crankArm(-1);
       if (rider && !sit) { leg(-1); arm(-1); }
       ctx.drawImage(o.img[going ? ((q.player.walk * 12) | 0) % 2 : 0], -o.ax, -o.ay);
@@ -959,8 +960,8 @@ const View = (() => {
     if (!calm && Math.random() < 0.05) spark(hx + ox + lean * 20, hy + oy - 22, '#f7a531', (Math.random() - 0.5) * 10, -24, 0.7, -8, 2);
   }
   function hero(s, q, sc, wading) {
-    const held = q.held && s.tools[q.held] && !(q.held === 'shovel' && s.tools.shovel > 1) ? q.held : '';
-    const p = q.player, set = ART.doll(q.outfit, q.wear, s.tools.bag, held, held ? s.tools[held] : 0), [x, y] = iso(p.x, p.y);
+    const held = q.held && q.tools[q.held] && !(q.held === 'shovel' && q.tools.shovel > 1) ? q.held : '';
+    const p = q.player, set = ART.doll(q.outfit, q.wear, q.tools.bag, held, held ? q.tools[held] : 0), [x, y] = iso(p.x, p.y);
     if (q.down) { // 쓰러진 사람은 눕혀 그린다
       sc.shadow(x, y, 36, 12);
       return sc.custom(y, () => {
@@ -998,7 +999,7 @@ const View = (() => {
     if (lit) sc.custom(y - 0.5, () => holding(v, x, at, lamp, grip, busy || pose)); // 든 불은 도구 반대쪽 손에
     const swung = () => striking(s, q, busy, v, x, at);
     if (busy) return sc.custom(y, wading ? () => dipped(y, swung) : swung);
-    if (pose) sc.add(pose.img, x, at, pose.ax, pose.ay, { flip: v.left, base: y });
+    if (pose) sc.add(pose.img, x, q.action?.kind === 'sit' ? at - 12 : at, pose.ax, pose.ay, { flip: v.left, base: q.action?.kind === 'sit' ? y + (v.up ? -1 : 1) : y }); // 뒤돌아 앉으면 등받이가 앞에
     else sc.add(img, x, at, img.width / 2, 78, { flip: v.left, base: y, water: wading ? y : undefined });
     if (tying) sc.custom(y + 1, () => wrapping(x, at - (pose ? 0 : 14), m.wrap, v.left ? -1 : 1, ART.sheetOf?.(q.outfit) === 3));
   }

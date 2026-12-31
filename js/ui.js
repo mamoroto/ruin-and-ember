@@ -98,8 +98,61 @@ const UI = (() => {
     addEventListener('scroll', () => showTip(null), true);
   }
 
+  // ── 미니맵: 화면과 같은 마름모꼴, 가 본 곳만 ──
+  const LAND = ['#5d8f3e', '#356b34', '#8b8b93', '#5e7046', '#c8b075', '#9c8a66', '#e6edf2', '#66788c', '#8a3b2e']; // RE 의 지형 순서
+  const mapTiles = document.createElement('canvas');
+  const MAP_R = 32; // 내 둘레 몇 칸까지 보이는지
+  let mapAt = 0, mapShown = true;
+  try { mapShown = localStorage.getItem('shell-of-a-life-minimap') !== '0'; } catch { /* 처음 값 */ }
+  function toggleMap() {
+    mapShown = !mapShown;
+    mapAt = 0;
+    $('mapBtn').setAttribute('aria-pressed', mapShown);
+    try { localStorage.setItem('shell-of-a-life-minimap', mapShown ? '1' : '0'); } catch { /* 이번만 */ }
+  }
+  function minimap(s) {
+    const box = $('minimap');
+    box.hidden = !mapShown || !!s.dive || !!s.inside;
+    if (box.hidden || performance.now() - mapAt < 250) return;
+    mapAt = performance.now();
+    const { MAP, TILE } = RE, g = mapTiles.getContext('2d'), tile = p => [(p.x / TILE) | 0, (p.y / TILE) | 0];
+    const [px, py] = tile(s.player), ox = px - MAP_R, oy = py - MAP_R, n = MAP_R * 2; // 내 둘레만 크게
+    if (mapTiles.width !== n) mapTiles.width = mapTiles.height = n;
+    g.fillStyle = 'rgba(10, 12, 20, .75)';
+    g.clearRect(0, 0, n, n);
+    g.fillRect(0, 0, n, n);
+    for (let ty = Math.max(0, oy); ty < Math.min(MAP, oy + n); ty++) {
+      for (let tx = Math.max(0, ox); tx < Math.min(MAP, ox + n); tx++) {
+        const k = ty * MAP + tx;
+        if (!s.explored[k]) continue;
+        g.fillStyle = s.water[k] ? '#3b74b8' : LAND[s.biome[k]];
+        g.fillRect(tx - ox, ty - oy, 1, 1);
+      }
+    }
+    const dot = (tx, ty, color, r = 1) => { if (s.explored[ty * MAP + tx]) { g.fillStyle = color; g.fillRect(tx - ox - r, ty - oy - r, r * 2 + 1, r * 2 + 1); } };
+    for (const r of s.ruins) if (!r.off) dot(r.tx + 1, r.ty + 1, '#d9d4c7');
+    for (const b of s.builds) dot(b.tx, b.ty, '#e8a64c', 0);
+    for (const m of s.mobs) if (!RE.MOBS[m.type].wild) dot(...tile(m), '#ff4d4d');
+    if (s.crate) dot(...tile(s.crate), '#ff9a3c', 2);
+    for (const k of ['cabin', 'bunker']) { // 집·벙커는 멀면 가장자리에 붙여 방향을 알려 준다
+      if (!s.known[k]) continue;
+      const near = (v, o) => Math.min(o + n - 3, Math.max(o + 2, v));
+      g.fillStyle = '#ffd76a';
+      g.fillRect(near(s[k].tx + 1, ox) - ox - 2, near(s[k].ty + 1, oy) - oy - 2, 4, 4);
+    }
+    for (const q of s.crew) dot(...tile(q.inside ? q.out : q.player), '#6fe0ff');
+    dot(px, py, '#ffffff');
+    const view = $('mapView'), c = view.getContext('2d'), z = view.width / (2 * n);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, view.width, view.height);
+    c.imageSmoothingEnabled = false;
+    c.setTransform(z, z / 2, -z, z / 2, view.width / 2, 0);
+    c.drawImage(mapTiles, 0, 0);
+  }
+
   // ── HUD ──
   function hud(s, c) {
+    minimap(s);
     $('bar-power').hidden = !electric(s);
     if (s.ride) lastRide = s.ride;
     for (const [name, max] of [['hp', RE.maxHp(s)], ['food', 100], ['hydration', 100], ['temp', 100], ['power', RE.POWER_MAX]]) {
@@ -121,9 +174,14 @@ const UI = (() => {
       $('sky').setAttribute('aria-label', c.night ? '밤' : '낮');
     }
     put($('goalText'), RE.goalText(s));
+    const lv = RE.levelOf(s).level, pts = RE.points(s);
+    put($('growBtn'), pts > 0 ? `Lv ${lv} +${pts}` : `Lv ${lv}`);
+    $('growBtn').classList.toggle('has', pts > 0);
     const foes = c.night || s.over || v ? '' : Object.entries(RE.forecast(s)).map(([t, n]) => `${RE.MOBS[t].name} ${n}`).join(' · ');
-    $('raid').hidden = !foes;
-    put($('raidText'), foes);
+    const left = c.night && !s.over && !v ? RE.foesLeft(s) : 0; // 밤에는 남은 습격 수
+    $('raid').hidden = !foes && !left;
+    put($('raid').querySelector('b'), left ? '남은 몬스터' : '오늘 밤');
+    put($('raidText'), left ? `${left}마리` : foes);
     const here = RE.land(s);
     put($('land'), s.inside || v ? '' : `${here.name}${here.hazard ? ` · ${here.hazard}` : ''} · ${here.owned ? '개척함' : '미개척'}`);
     document.body.classList.toggle('paused', !!s.paused);
@@ -190,6 +248,8 @@ const UI = (() => {
     if (panel === 'bag') bagBody(s);
     if (panel === 'box') boxBody(s);
     if (panel === 'trade') tradeBody(s);
+    if (panel === 'journal') journalBody(s);
+    if (panel === 'grow') growBody(s);
     cards(s);
   }
 
@@ -393,12 +453,41 @@ const UI = (() => {
   function tradeBody(s) { // 떠돌이 상인과 물건 바꾸기
     const t = s.trader;
     if (!t) return close(); // 떠났다
-    html($('tradeList'), t.offers.map((o, i) => {
+    const errand = RE.ERRANDS[s.errand], deals = t.offers.map((o, i) => {
       const [give, n, get, m] = RE.OFFERS[o] || [], left = t.left[i];
       if (!give) return '';
       return `<li>${icon(ART[get], 'thumb')}<div class="what"><strong>${RE.ITEMS[get]} ${m}</strong><div class="costs">${costs(s, { [give]: n })}<i>${left ? `${left}번 남음` : '다 바꿨다'}</i></div></div>`
         + `<button type="button" data-i="${i}"${left > 0 && RE.owns(s, give) >= n ? '' : ' disabled'}>교환</button></li>`;
-    }).join(''));
+    });
+    if (errand) { // 상인의 의뢰 한 가지
+      const [give, n, get, m, xp] = errand;
+      deals.push(`<li>${icon(ART[get], 'thumb')}<div class="what"><strong>의뢰 · ${RE.ITEMS[get]} ${m} · 경험치 ${xp}</strong><div class="costs">${costs(s, { [give]: n })}</div></div>`
+        + `<button type="button" data-do="deliver"${s.inv[give] >= n ? '' : ' disabled'}>전달</button></li>`);
+    }
+    if (Object.keys(s.grow.perk).length) deals.push(`<li>${icon(ART.page, 'thumb')}<div class="what"><strong>특성 다시 찍기</strong><div class="costs">${costs(s, RE.RESPEC)}</div></div>`
+      + `<button type="button" data-do="respec"${RE.has(s, RE.RESPEC) ? '' : ' disabled'}>다시 찍기</button></li>`);
+    html($('tradeList'), deals.join(''));
+  }
+  function journalBody(s) { // 지금 장, 할 일, 모은 기록
+    const chapter = RE.CHAPTERS[s.chapter - 1], errand = RE.ERRANDS[s.errand];
+    const todo = [
+      ...RE.chapterGoals(s).map(g => `<li${g.done ? ' class="done"' : ''}><span>${g.text}</span>${g.done ? '<i>완료</i>' : ''}</li>`),
+      `<li><span>${RE.goalText(s)}</span></li>`,
+      errand ? `<li><span>상인의 의뢰 · ${RE.ITEMS[errand[0]]} ${errand[1]}</span><i>${Math.min(s.inv[errand[0]], errand[1])}/${errand[1]}</i></li>` : '',
+    ].join('');
+    html($('journalBody'), `<h3>${chapter.title}</h3><p>${chapter.story}</p><h3>할 일</h3><ul class="todo">${todo}</ul>`
+      + `<h3>기록</h3>${RE.journal(s).reverse().map(e => `<article><strong>${e.title}</strong><p>${e.text}</p></article>`).join('')}`);
+  }
+  function growBody(s) { // 레벨, 특성 세 갈래, 직업 특성
+    const { level, into, need } = RE.levelOf(s), pts = RE.points(s), job = RE.JOB_TRAITS[s.job];
+    put($('growNote'), `레벨 ${level} · ${need ? `경험치 ${into}/${need}` : '최고 레벨'} · 남은 특성점 ${pts}. 다시 찍기는 떠돌이 상인에게`);
+    const rows = Object.entries(RE.BRANCHES).map(([branch, name]) => `<h3>${name}</h3><ul class="rows">` + Object.entries(RE.TRAITS).filter(([, t]) => t.branch === branch).map(([id, t]) => {
+      const have = s.grow.perk[id] || 0;
+      return `<li><div class="what"><strong>${t.name} ${have}/${t.max}</strong><small>${t.desc}</small></div>`
+        + `<button type="button" data-perk="${id}"${pts > 0 && have < t.max ? '' : ' disabled'}>찍기</button></li>`;
+    }).join('') + '</ul>').join('');
+    html($('growList'), rows + (job ? `<h3>직업 특성 · ${RE.JOBS[s.job].name}</h3><ul class="rows">` + job.map(([name, desc], i) =>
+      `<li${level >= 10 * (i + 1) ? '' : ' class="locked"'}><div class="what"><strong>${name}</strong><small>${desc}</small></div><i>레벨 ${10 * (i + 1)}</i></li>`).join('') + '</ul>' : ''));
   }
   const move = (k, dir) => { actions.cmd('stash', boxAt.tx, boxAt.ty, k, dir); boxBody(state()); };
 
@@ -413,6 +502,7 @@ const UI = (() => {
     else if (name === 'bag') { bagBody(s); $(name).querySelector('.scroller').scrollTop = 0; } // 저장 버튼이 맨 위에 있다
     else if (name === 'box') { boxBody(s); if (!panel) return; }
     else if (name === 'trade') { tradeBody(s); if (!panel) return; }
+    else if (name === 'journal' || name === 'grow') { (name === 'journal' ? journalBody : growBody)(s); $(name).querySelector('.scroller').scrollTop = 0; }
     $(name).querySelector('.close').focus();
   }
   function close() {
@@ -532,7 +622,8 @@ const UI = (() => {
     });
     watchTips();
     on('boxList', b => move(b.dataset.k, Number(b.dataset.dir)));
-    on('tradeList', b => { actions.cmd('trade', Number(b.dataset.i)); tradeBody(state()); });
+    on('tradeList', b => { if (b.dataset.do) actions.cmd(b.dataset.do); else actions.cmd('trade', Number(b.dataset.i)); tradeBody(state()); });
+    on('growList', b => { actions.cmd('perk', b.dataset.perk); growBody(state()); });
     on('boxPut', () => move('all', 1));
     on('boxTake', () => move('all', -1));
     on('craftTabs', b => { if (b.dataset.tab) { tab = b.dataset.tab; $('craftList').scrollTop = 0; craftList(state()); } });
@@ -569,7 +660,7 @@ const UI = (() => {
   }
 
   return {
-    init, hud, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, emotes, rideKind,
+    init, hud, toggleMap, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, emotes, rideKind,
     get panel() { return panel; },
     askRaze: e => ask(e.text, '해체', () => actions.cmd('raze', e.i)), // 보상받은 큰 시설을 헐기 전에 묻는다
     get asking() { return !$('ask').hidden; },

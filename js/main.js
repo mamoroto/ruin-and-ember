@@ -330,7 +330,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (UI.asking || UI.panel) {
-    const same = (UI.panel === 'craft' && e.code === 'KeyC') || (UI.panel === 'bag' && (e.code === 'KeyI' || tab)) || ((UI.panel === 'box' || UI.panel === 'trade') && e.code === 'KeyE');
+    const same = (UI.panel === 'journal' && e.code === 'KeyJ') || (UI.panel === 'grow' && e.code === 'KeyL') || (UI.panel === 'craft' && e.code === 'KeyC') || (UI.panel === 'bag' && (e.code === 'KeyI' || tab)) || ((UI.panel === 'box' || UI.panel === 'trade') && e.code === 'KeyE');
     if (e.code === 'Escape' || same) { if (!e.repeat) { if (UI.asking) byId('askNo').click(); else UI.close(); } e.preventDefault(); }
     return;
   }
@@ -348,6 +348,8 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyC') UI.open('craft');
   else if (e.code === 'KeyI' || tab) { if (!e.repeat) UI.open('bag'); }
   else if (e.code === 'KeyB') UI.setBuild(!UI.mode.build);
+  else if (e.code === 'KeyJ') UI.open('journal');
+  else if (e.code === 'KeyL') UI.open('grow');
   else if (e.code === 'KeyV') { // 탈것 타기·내리기
     const k = s.ride ? '' : UI.rideKind(s);
     if (!e.repeat && (s.ride || k)) cmd('ride', k);
@@ -358,11 +360,12 @@ addEventListener('keydown', e => {
   }
   else if (e.code === 'KeyF') cmd('eat');
   else if (e.code === 'KeyT') { if (!e.repeat) cmd('light'); }
-  else if (e.code === 'KeyR') { if (UI.mode.build) turnHere(); else cmd('repair'); }
+  else if (e.code === 'KeyR') { if (UI.mode.build) turnHere(); else if (s.action?.kind === 'sit') cmd('turn', (s.player.x / 16) | 0, (s.player.y / 16) | 0); else cmd('repair'); }
   else if (e.code === 'KeyZ') { if (!e.repeat) nextWeapon(); }
   else if (e.code === 'KeyG') { if (!e.repeat) cmd('ammo'); }
   else if (e.code === 'KeyM') { if (!e.repeat) UI.emotes(); }
   else if (e.code === 'KeyQ') cmd('ping');
+  else if (e.code === 'KeyN') { if (!e.repeat) UI.toggleMap(); }
   else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && s.crew.length) openChat();
   else if (UI.mode.build && e.code === 'KeyX') UI.mode.remove = !UI.mode.remove;
   else if (UI.mode.build && e.code === 'Escape') UI.setBuild(false);
@@ -561,6 +564,8 @@ onTap('zoomOut', () => View.zoom(-1));
 onTap('craftBtn', () => UI.open('craft'));
 onTap('buildBtn', () => UI.setBuild(true));
 onTap('bagBtn', () => UI.open('bag'));
+onTap('goal', () => UI.open('journal'));
+onTap('growBtn', () => UI.open('grow'));
 onTap('eat', () => cmd('eat'));
 onTap('lightBtn', () => cmd('light'));
 document.addEventListener('click', e => { if (e.target.closest?.('button')) SFX.play('click'); });
@@ -617,6 +622,8 @@ byId('emotes').addEventListener('click', e => {
   UI.emotes(false);
 });
 onTap('pauseBtn', () => setPause(true));
+onTap('pauseInvite', openCoop);
+onTap('mapBtn', UI.toggleMap);
 onTap('mendBtn', () => cmd('mendAll'));
 onTap('resumeBtn', () => setPause(false));
 onTap('pauseSave', saveSlots);

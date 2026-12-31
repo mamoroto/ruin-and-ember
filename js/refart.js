@@ -376,6 +376,9 @@
       const bob = dy => make(img.width, img.height + 2, g => g.drawImage(img, 0, dy));
       ART.mobs[name] = { ...ART.mobs[name], ...(gait ? walkCycle(img, gait) : { frames: [bob(0), bob(2)] }), ax: ax + side, ay: ay + 2, top: ay, ...(EYES[name] && { eyes: EYES[name].map(([x, y]) => [x + side, y + 2]) }) };
     }
+    // shortcut: 개구리 그림이 올 때까지 늑대거미를 작고 푸르게 쓴다. 그림을 받으면 이 블록을 지우고 prop 에 frog 를 넣는다
+    const sp = ART.mobs.spider, small = f => f && make(Math.round(f.width * 0.5), Math.round(f.height * 0.5), g => { g.filter = 'hue-rotate(90deg) saturate(1.8)'; g.drawImage(f, 0, 0, Math.round(f.width * 0.5), Math.round(f.height * 0.5)); });
+    ART.mobs.frog = { ...sp, frames: sp.frames.map(small), idle: small(sp.idle), ax: sp.ax / 2, ay: sp.ay / 2, top: sp.top / 2, shadow: sp.shadow / 2, eyes: undefined };
 
     // 탈것: 앞(0)·뒤(1) 한 장씩. seat = 앉은 사람 엉덩이 자리, 트럭은 얼굴이 보이는 창 가운데 (모두 발 기준)
     // glass = 창 모양. art = 페달·바퀴가 그림에 있어 코드로 덧그리지 않는다

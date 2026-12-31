@@ -2,3 +2,6 @@
 쓰는 파일만 골라 mp3(모노)로 바꾸고 앞 무음을 잘라 음량을 맞췄다.
 50 RPG sound effects (Kenney)   https://opengameart.org/content/50-rpg-sound-effects
 80 CC0 RPG SFX (rubberduck)     https://opengameart.org/content/80-cc0-rpg-sfx
+
+도끼질·캐기·철괴·대시·상자·돌 줍기·집 짓기·업그레이드 소리(chop_ mine_ mineore_ smelt_ dash_ chest_ pickup_ hammer_ built_ upgrade_)는
+위 두 묶음의 녹음에 직접 만든 합성음을 겹쳐 2026-12-31 에 만들었다.
