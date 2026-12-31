@@ -422,14 +422,14 @@ const SFX = (() => {
     return true;
   }
 
-  // ── 빗소리: Gemini 로 만든 녹음을 이어 튼다. 못 불러오면 위의 합성음 ──
+  // ── 빗소리: 창가에서 녹음한 진짜 빗소리(CC0)를 이어 튼다. 못 불러오면 위의 합성음 ──
   // 파일 앞뒤 1초는 되풀이에서 뺀다 (안쪽이 고리라 mp3 앞뒤 빈칸이 안 들린다)
   let pour = null, pourAt = 0;
   const hush = () => { if (pour) pour.src.stop(); pour = null; };
   function rain(on) { // 화면을 그릴 때마다 부른다. 1.5초쯤에 걸쳐 커지고 잦아든다
     const buffer = buffers.rain_loop;
     if (!buffer || ac.state !== 'running') return;
-    const step = Math.min(0.1, ac.currentTime - pourAt) * 0.3, goal = on && !muted ? 0.45 : 0;
+    const step = Math.min(0.1, ac.currentTime - pourAt) * 0.3, goal = on && !muted ? 0.14 : 0;
     pourAt = ac.currentTime;
     if (goal && !pour) {
       pour = { src: ac.createBufferSource(), gain: ac.createGain(), vol: 0 };

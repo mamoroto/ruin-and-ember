@@ -67,8 +67,17 @@ function setJob(id) {
 }
 function picked() { // 대기실에서 캐릭터·직업을 바꾸면 명단에도 반영한다
   if (Net.role !== 'guest') drawLobby();
-  else if (Net.lobby) Net.pick(look, job);
+  else if (Net.lobby) Net.pick(look, job, nick());
 }
+
+// 함께할 때 대기실에 보이는 내 이름. 비우면 '방장'·'친구 1'
+const NICK_KEY = 'shell-of-a-life-nick';
+const nick = () => byId('nick').value.trim().slice(0, 8);
+try { byId('nick').value = localStorage.getItem(NICK_KEY) || ''; } catch { /* 처음 값 */ }
+byId('nick').addEventListener('input', () => {
+  try { localStorage.setItem(NICK_KEY, nick()); } catch { /* 저장 없이 진행 */ }
+  picked();
+});
 
 // 고른 난이도 (0 쉬움 · 1 보통 · 2 어려움). 새 게임과 이어하기에 적용한다
 let level = 1;
@@ -192,7 +201,8 @@ const NO_LIB = '접속 도구를 받지 못했습니다. 인터넷 연결을 확
 function openCoop() {
   const hosting = Net.role === 'host', waiting = !!Net.lobby, inRoom = hosting || !!s.me || waiting; // 손님은 코드만 보고, 방을 닫지는 못한다
   for (const id of ['hostBtn', 'joinRow']) byId(id).hidden = inRoom;
-  for (const id of ['coopWho', 'coopJob']) byId(id).hidden = inRoom && !waiting; // 대기실에서는 아직 고를 수 있다
+  for (const id of ['nick', 'coopWho', 'coopJob']) byId(id).hidden = inRoom && !waiting; // 대기실에서는 아직 고를 수 있다
+  byId('coopIntro').hidden = waiting; // 대기실은 카드가 자리를 쓴다
   for (const id of ['coopCode', 'copyBtn']) byId(id).hidden = !inRoom;
   for (const id of ['lobbyList', 'lobbyBtn']) byId(id).hidden = !waiting;
   byId('copyBtn').className = waiting ? 'secondary' : 'primary';
@@ -207,18 +217,39 @@ function openCoop() {
 }
 // 대기실 명단과 단추. 내용이 같으면 다시 쓰지 않는다 (복사 안내가 지워지지 않게)
 let drawn = '';
+// 네 자리 카드: 고른 캐릭터·이름·직업. 빈 자리는 흐리게
+function mates(room) {
+  return Array.from({ length: 4 }, (_, i) => {
+    const p = room.players[i], card = document.createElement('div');
+    card.className = 'mate';
+    const add = (tag, text) => card.appendChild(Object.assign(document.createElement(tag), { textContent: text }));
+    if (!p) {
+      card.classList.add('empty');
+      add('b', '빈 자리');
+      return card;
+    }
+    if (i === room.you) card.classList.add('me');
+    if (i && p.ready) card.classList.add('ready');
+    add('span', '').className = 'doll';
+    card.firstChild.style.backgroundImage = `url(${ART.player[p.outfit]?.front.idle[0].toDataURL()})`;
+    const name = add('b', p.name || (i ? `친구 ${i}` : '방장'));
+    if (p.name) name.dataset.raw = ''; // 사람이 적은 이름은 번역하지 않는다
+    add('small', RE.JOBS[p.job]?.name || '');
+    add('em', [i ? (p.ready ? '준비 완료' : '고르는 중') : '방장', i === room.you ? '나' : ''].filter(Boolean).join(' · '));
+    return card;
+  });
+}
 function drawLobby() {
   const room = Net.lobby;
   if (!room) return;
   const hosting = Net.role === 'host', mine = room.players[room.you] || {};
-  const lines = room.players.map((p, i) => [i ? `친구 ${i}` : '방장', RE.JOBS[p.job]?.name, p.outfit < 3 ? '남자' : '여자', i ? (p.ready ? '준비 완료' : '고르는 중') : '', i === room.you ? '나' : ''].filter(Boolean).join(' · '));
   const pending = room.players.filter(p => !p.ready).length;
   const status = !hosting ? (mine.ready ? '방장이 시작하기를 기다리는 중입니다' : '캐릭터와 직업을 고르고 준비를 눌러 주세요')
     : room.players.length < 2 ? '친구를 기다리는 중입니다. 먼저 시작해도 됩니다' : pending ? '친구가 준비하면 시작할 수 있습니다' : '모두 준비됐습니다';
-  const key = [...lines, status].join('|');
+  const key = JSON.stringify([room.players, room.you, status]);
   if (key === drawn) return;
   drawn = key;
-  byId('lobbyList').textContent = lines.join('\n');
+  byId('lobbyList').replaceChildren(...mates(room));
   byId('lobbyBtn').textContent = hosting ? '시작' : mine.ready ? '준비 취소' : '준비';
   byId('lobbyBtn').disabled = hosting && pending > 0;
   coopStatus(status);
@@ -240,7 +271,7 @@ async function hostRoom() {
   coopStatus('방을 만드는 중…');
   try {
     await Net.host({
-      me: () => ({ outfit: look, job }),
+      me: () => ({ outfit: look, job, name: nick() }),
       room: () => { if (playing && !s.me) s.job = job; openCoop(); },
       lobby: drawLobby,
       joined: () => {
@@ -277,6 +308,7 @@ async function joinRoom() {
   try {
     await Net.join(room, look, job, {
       key: guestKey(),
+      name: nick(),
       again: () => {
         note('연결이 끊겨 다시 잇는 중…');
         if (Net.lobby) { coopStatus('연결이 끊겨 다시 잇는 중…'); drawn = ''; } // 다시 붙으면 명단과 함께 고쳐 쓴다

@@ -223,7 +223,7 @@ body.touch #chatBtn { right: 156px; bottom: calc(var(--bottom) + 114px + env(saf
 #slotList button:disabled { opacity: .45; }
 
 /* 겹침 화면 */
-.overlay { position: fixed; inset: 0; z-index: 10; display: flex; overflow: auto; padding: 14px; background: rgba(8, 7, 16, .66); scrollbar-color: var(--wood) var(--edge); }
+.overlay { position: fixed; inset: 0; z-index: 10; display: flex; overflow: auto; padding: 14px; background: rgba(8, 10, 18, .2); scrollbar-color: var(--wood) var(--edge); }
 #ask { z-index: 20; }
 .card { width: min(400px, 100%); margin: auto; padding: 18px; text-align: center; background: var(--panel); border: 4px solid var(--wood); border-radius: 4px; box-shadow: 0 0 0 3px var(--edge), inset 0 0 0 3px var(--edge), 0 12px 0 rgba(0, 0, 0, .4); }
 .card h1 { margin-bottom: 10px; word-break: keep-all; text-wrap: balance; line-height: 1.25; font-size: 30px; font-weight: 800; color: var(--gold); text-shadow: 0 3px 0 #7c2a1f, 0 5px 0 var(--edge); }
@@ -259,6 +259,19 @@ button .doll { pointer-events: none; }
 #coopJob[hidden] { display: none; }
 #joinRow { grid-template-columns: minmax(0, 1fr) auto; }
 #joinRow .secondary { width: auto; min-width: 92px; }
+#nick { grid-column: 1 / -1; width: 100%; min-width: 0; padding: 2px 8px; font: 700 15px var(--font); text-align: center; color: var(--ink); background: none; border: 6px solid transparent; border-image: var(--f-panel); border-radius: 10px; user-select: text; -webkit-user-select: text; }
+#nick:focus-visible { outline: 1px solid var(--gold); outline-offset: -1px; }
+/* 대기실 카드 (제미나이 디자인, 글씨만 한 단계 키움) */
+#lobbyList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+#lobbyList .mate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 134px; margin: 0; padding: 8px; border-radius: 10px; background: rgba(13, 19, 28, .52); border: 1px solid rgba(220, 232, 248, .22); color: #e6eef8; }
+#lobbyList .doll { width: 48px; height: 64px; }
+#lobbyList .mate b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.2; }
+#lobbyList .mate small, #lobbyList .mate em { font-style: normal; font-size: 12px; line-height: 1.2; color: rgba(220, 232, 248, .72); }
+#lobbyList .mate.me { border-color: #eab308; }
+#lobbyList .mate.ready { background: rgba(23, 22, 20, .58); border-color: #eab308; }
+#lobbyList .mate.ready em { color: #eab308; }
+#lobbyList .mate.empty { background: rgba(9, 13, 20, .36); border-style: dashed; border-color: rgba(220, 232, 248, .18); }
+#lobbyList .mate.empty b { color: rgba(220, 232, 248, .45); font-weight: 400; }
 #code { width: 100%; min-width: 0; padding: 9px 12px; font: 800 18px var(--font); letter-spacing: .18em; text-align: center; text-transform: uppercase; color: var(--ink); background: var(--slot); border: 2px solid var(--wood-lo); border-radius: 2px; box-shadow: inset 0 3px 0 rgba(0, 0, 0, .45); user-select: text; -webkit-user-select: text; }
 #code::placeholder { color: var(--dim); letter-spacing: 0; font-size: 14px; }
 #code:focus-visible { outline: 2px solid #ffc94a; outline-offset: -2px; }
@@ -289,9 +302,9 @@ button .doll { pointer-events: none; }
 .reward #popArt { width: 120px; height: 120px; margin: 0; padding: 0; background: none; border: 0; filter: drop-shadow(0 8px 0 rgba(0, 0, 0, .35)) drop-shadow(0 0 16px rgba(255, 210, 94, .95)); animation: arrive .75s cubic-bezier(.3, 1.5, .4, 1) both, bob 2.2s ease-in-out .75s infinite; }
 .reward .card h2 { margin: 0 0 12px; font-size: 24px; word-break: keep-all; }
 .reward #popLoot { gap: 8px; margin-bottom: 16px; }
-.reward #popLoot li { --c: #e8d2b0; position: relative; overflow: hidden; min-width: 72px; padding: 0 2px; color: #fff4df; border: 9px solid transparent; border-image: url(assets/ui/d-slot.png) 12 fill / 9px stretch; border-radius: 0; background: none; box-shadow: none; animation: loot .5s cubic-bezier(.2, 1.7, .4, 1) calc(var(--i) * .11s + .7s) both; }
+.reward #popLoot li { --c: #e8d2b0; position: relative; overflow: hidden; min-width: 72px; padding: 0 2px; color: #fff4df; border: 9px solid transparent; border-image: url(assets/ui/g-slot.svg) 16 fill / 9px stretch; border-radius: 0; background: none; box-shadow: none; animation: loot .5s cubic-bezier(.2, 1.7, .4, 1) calc(var(--i) * .11s + .7s) both; }
 .reward #popLoot li.fine { --c: #a9dcf7; }
-.reward #popLoot li.rare { --c: #ffd25e; border-image: url(assets/ui/d-slot.png) 12 fill / 10px stretch; outline: 2px solid #ffd25e; outline-offset: -2px; }
+.reward #popLoot li.rare { --c: #ffd25e; border-image: url(assets/ui/g-slot.svg) 16 fill / 10px stretch; outline: 2px solid #ffd25e; outline-offset: -2px; }
 #popup[data-look] #popLoot b { color: var(--c, #ffe08a); text-shadow: 0 1px 0 var(--edge); }
 #popup[data-look] #popLoot small { color: #fff4df; text-shadow: 0 1px 0 var(--edge); }
 .reward #popLoot li::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: -70%; width: 36%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); transform: skewX(-18deg); animation: shine 2.8s ease-in-out calc(var(--i) * .11s + 1.2s); }
@@ -313,7 +326,7 @@ button .doll { pointer-events: none; }
 #popup[data-look="drawer"] #popLoot li.fine { --c: #a9dcf7; }
 #popup[data-look="drawer"] #popLoot li.rare { --c: #ffd25e; }
 #popup[data-look="drawer"] #popLoot li::after { display: none; }
-#popup[data-look="drawer"] #popLoot .ico { width: 70px; height: 70px; border: 8px solid transparent; border-image: url(assets/ui/d-slot.png) 12 / 8px stretch; border-radius: 4px; background-color: #2b3445; background-size: 76%; background-origin: border-box; filter: none; }
+#popup[data-look="drawer"] #popLoot .ico { width: 70px; height: 70px; border: 8px solid transparent; border-image: url(assets/ui/g-slot.svg) 16 / 8px stretch; border-radius: 4px; background-color: #2b3445; background-size: 76%; background-origin: border-box; filter: none; }
 #popup[data-look="drawer"] #popLoot li.rare .ico { outline: 2px solid #ffd25e; outline-offset: -2px; }
 #popup[data-look="drawer"] #popLoot b { position: absolute; top: -7px; right: -3px; min-width: 24px; padding: 1px 6px; font-size: 12px; text-align: center; background: var(--edge); border-radius: 999px; }
 #popup[data-look="drawer"] #popLoot small { font-size: 11px; line-height: 1.25; text-align: center; word-break: keep-all; }
@@ -327,9 +340,9 @@ button .doll { pointer-events: none; }
 #popup[data-look="draw"] h2 { margin: 4px 0 0; padding: 0; font-size: 28px; word-break: keep-all; color: #fff; text-shadow: 0 0 18px var(--tier); border: 0; border-image: none; animation: pop .5s cubic-bezier(.3, 1.7, .5, 1) both; }
 #popup[data-look="draw"] #popBody { margin: 6px 16px 0; font-size: 13px; color: #cfc6dc; }
 #popup[data-look="draw"] #popLoot { --w: 94px; --h: 108px; order: 1; gap: 10px 12px; width: calc(var(--w) * 3 + 24px); max-width: 100%; margin: 20px 0 8px; }
-#popup[data-look="draw"] #popLoot li { position: relative; overflow: hidden; align-content: center; width: var(--w); height: var(--h); min-width: 0; padding: 0; color: #fff4df; border: 10px solid transparent; border-image: url(assets/ui/d-slot.png) 12 fill / 10px stretch; border-radius: 0; background: none; box-shadow: none; animation: fly-in .6s calc(.25s + var(--i) * .1s) cubic-bezier(.2, 1.15, .4, 1) both; }
+#popup[data-look="draw"] #popLoot li { position: relative; overflow: hidden; align-content: center; width: var(--w); height: var(--h); min-width: 0; padding: 0; color: #fff4df; border: 10px solid transparent; border-image: url(assets/ui/g-slot.svg) 16 fill / 10px stretch; border-radius: 0; background: none; box-shadow: none; animation: fly-in .6s calc(.25s + var(--i) * .1s) cubic-bezier(.2, 1.15, .4, 1) both; }
 #popup[data-look="draw"] #popLoot li.fine { --c: #a9dcf7; }
-#popup[data-look="draw"] #popLoot li.rare { --c: #ffd25e; border-image: url(assets/ui/d-slot.png) 12 fill / 11px stretch; outline: 2px solid #ffd25e; outline-offset: -2px; }
+#popup[data-look="draw"] #popLoot li.rare { --c: #ffd25e; border-image: url(assets/ui/g-slot.svg) 16 fill / 11px stretch; outline: 2px solid #ffd25e; outline-offset: -2px; }
 #popup[data-look="draw"] #popLoot li.rare::after { content: ''; position: absolute; top: -20%; bottom: -20%; left: -70%; width: 36%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .4), transparent); transform: skewX(-18deg); animation: shine 2.4s ease-in-out 1.2s infinite; }
 /* 셋씩 살짝 부채꼴, 마지막 줄이 둘이면 안쪽으로 조금만 */
 #popup[data-look="draw"] #popLoot li:nth-child(3n+1) { --fx: 106px; rotate: -6deg; translate: 0 8px; }
@@ -612,72 +625,77 @@ button .doll { pointer-events: none; }
 .desc { display: none; }
 @media (hover: none) { .desc { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; line-height: 1.45; word-break: keep-all; color: var(--dim); } }
 
-/* ── 화면 디자인: 제미나이 다크 유리 시안(assets/ui/d-*.png). 판은 9조각으로 늘여 쓴다 ── */
+/* ── 화면 디자인: 제미나이 반투명 유리(assets/ui/g-*.svg, 광택 없음, 뒤 흐림). 판은 9조각으로 늘여 쓴다. 작은 아이콘만 d-i-*.png ── */
 :root {
   --ink: #eef1f6; --dim: #a9b4c5; --gold: #ffd25e; --panel: #1b212c; --slot: #232b39; --wood: #465064; --wood-lo: #333d4e; --edge: #10141c; --ember: #ff9a5c;
   --btn: linear-gradient(#2f3848, #262e3c); --btn-hover: linear-gradient(#3a4457, #2f3848);
-  --f-glass: url(assets/ui/d-glass.png) 8 fill / 8px stretch;
-  --f-panel: url(assets/ui/d-bar.png) 8 fill / 8px stretch;
-  --f-card: url(assets/ui/d-card.png) 14 fill / 14px stretch;
-  --f-btn: url(assets/ui/d-bar.png) 8 fill / 8px stretch;
-  --f-slot: url(assets/ui/d-slot.png) 12 fill / 8px stretch;
+  --f-glass: url(assets/ui/g-panel.svg) 16 fill / 16px stretch;
+  --f-panel: url(assets/ui/g-row.svg) 16 fill / 16px stretch;
+  --f-card: url(assets/ui/g-card.svg) 24 fill / 24px stretch;
+  --f-btn: url(assets/ui/g-button.svg) 16 fill / 16px stretch;
+  --f-primary: url(assets/ui/g-primary.svg) 16 fill / 16px stretch;
+  --f-slot: url(assets/ui/g-slot.svg) 16 fill / 16px stretch;
+  --blur: blur(12px);
   --title-ink: #fff3d8; --title-shadow: none; --primary-ink: #ffd25e; --slot-r: 8px;
   --rule: linear-gradient(var(--wood) 0 50%, var(--wood-lo) 50%) center / 100% 2px no-repeat;
 }
 .card, .panel, #toast, #tip, #goal, #raid, #emotes, #chatLog p, #chatText, button, .slot, .chip, .card dl, #craftList li, #boxList li, #tradeList li, .rows li, .todo li, #journalBody article, #slotList li, #need, #popLoot li, #popLoot .ico, #popBody, #joy, #joy i { image-rendering: pixelated; }
 button, .bar { text-shadow: none; }
 
-.card { border: 8px solid transparent; border-image: var(--f-card); border-radius: 0; background: none; box-shadow: none; }
+.card { border: 8px solid transparent; border-image: var(--f-card); border-radius: 14px; background: none; box-shadow: none; }
 /* 게임 위에 까는 판은 비친다 */
-.panel, #toast, #tip, #goal, #raid { border: 4px solid transparent; border-image: var(--f-glass); border-radius: 0; background: none; box-shadow: none; }
-#tip { border-image: var(--f-panel); }
+.panel, #toast, #tip, #goal, #raid { border: 4px solid transparent; border-image: var(--f-glass); border-radius: 10px; background: none; box-shadow: none; }
+.card, .panel, #toast, #tip, #goal, #raid, #emotes { -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+#popup[data-look="draw"] .card { -webkit-backdrop-filter: none; backdrop-filter: none; } /* 뽑기 화면은 창 없이 그림만 */
+#tip { border-image: var(--f-btn); }
 #raid { filter: drop-shadow(0 0 4px rgba(255, 72, 72, .8)); }
 .track { height: 9px; border: 1px solid rgba(0, 0, 0, .75); border-radius: 5px; box-shadow: none; background: rgba(0, 0, 0, .5); overflow: hidden; }
 
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button, .secondary, .close {
-  border: 2px solid transparent; border-image: var(--f-btn); border-radius: 0; background: none; box-shadow: none; color: var(--ink); }
+  border: 2px solid transparent; border-image: var(--f-btn); border-radius: 10px; background: none; box-shadow: none; color: var(--ink); }
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button:hover:not(:disabled), .secondary:hover:not(:disabled), .close:hover { background: none; filter: brightness(1.25); }
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button:active:not(:disabled), .secondary:active:not(:disabled), .close:active { box-shadow: none; transform: translateY(2px); }
 :is(#actions, #bbList, #roomTools, .head, .tabs, #craftList, #boxList, #tradeList, #growList, #emotes, #outfits, #cheat) button:disabled, .secondary:disabled { background: none; filter: grayscale(.65) brightness(.62); }
 /* 고른 상태와 주 버튼: 노란 한 줄 */
 :is(#actions, #bbList, #roomTools, .head, .tabs, #emotes, #outfits, #cheat) button[aria-pressed="true"], .tabs button[aria-selected="true"], .secondary[aria-pressed="true"], #bbList button.sel, :is(.sheet, #pause) button.chip[aria-pressed="true"] {
-  background: none; box-shadow: none; outline: 2px solid var(--gold); outline-offset: -2px; }
-.card .primary, #repair, #repair2 { border: 2px solid transparent; border-image: var(--f-btn); border-radius: 0; background: none; box-shadow: none; color: var(--primary-ink); text-shadow: none; outline: 2px solid var(--gold); outline-offset: -2px; }
+  background: none; box-shadow: none; outline: 1px solid var(--gold); outline-offset: -1px; }
+.card .primary, #repair, #repair2 { border: 2px solid transparent; border-image: var(--f-primary); border-radius: 10px; background: none; box-shadow: none; color: var(--primary-ink); text-shadow: none; }
 .card .primary:active, #repair:active, #repair2:active { box-shadow: none; }
 
-.slot, .chip { border: 2px solid transparent; border-image: var(--f-slot); border-radius: 0; background: none; box-shadow: none; }
+.slot, .chip { border: 2px solid transparent; border-image: var(--f-slot); border-radius: 10px; background: none; box-shadow: none; }
 .chip { border-image: var(--f-btn); }
-.card dl, #craftList li, #boxList li, #tradeList li, .rows li, .todo li, #journalBody article, #slotList li, #need { border: 2px solid transparent; border-image: var(--f-panel); border-radius: 0; background: none; box-shadow: none; }
+.card dl, #craftList li, #boxList li, #tradeList li, .rows li, .todo li, #journalBody article, #slotList li, #need { border: 2px solid transparent; border-image: var(--f-panel); border-radius: 10px; background: none; box-shadow: none; }
 .slot.none { opacity: .55; }
 
 /* 위쪽 재료와 도구 칸: 네모 없이 그림만 */
 #inv .slot { border: 0; border-image: none; background: none; box-shadow: none; text-shadow: 0 1px 2px #000; }
 .tool, .tool[aria-pressed="true"] { border: 0; border-image: none; border-radius: var(--slot-r); background-color: rgba(255, 255, 255, .08); box-shadow: none; }
-.tool[aria-pressed="true"] { background-color: rgba(255, 210, 94, .18); outline: 2px solid var(--gold); outline-offset: -2px; }
+.tool[aria-pressed="true"] { background-color: rgba(255, 210, 94, .18); outline: 1px solid var(--gold); outline-offset: -1px; }
 .tool.ammo { box-shadow: 0 0 0 1px var(--gold); }
 .tool.broken { background-color: #47202a; box-shadow: 0 0 0 2px #ff8095; }
+.tool::before { content: ''; position: absolute; inset: 0; border: 8px solid transparent; border-image: url(assets/ui/g-slot.svg) 16 / 13px stretch; pointer-events: none; } /* fill 없이: 테두리만 */
 
 /* 일시정지·확대·수리: 그림만 */
-#zoom button, #zoom #mendBtn { background: rgba(255, 255, 255, .08) center no-repeat; border: 0; border-radius: 8px; image-rendering: pixelated; }
+#zoom button, #zoom #mendBtn { background: url(assets/ui/g-slot.svg) center / 100% 100% no-repeat; border: 0; border-radius: 8px; image-rendering: pixelated; }
 #pauseBtn::before, #pauseBtn::after, #zoomOut::before, #zoomIn::before, #zoomIn::after { content: none; }
-#zoom #pauseBtn { background-image: url(assets/ui/d-i-pause.png); background-size: auto 14px; }
-#zoom #zoomOut { background-image: url(assets/ui/d-i-minus.png); background-size: 14px auto; }
-#zoom #zoomIn { background-image: url(assets/ui/d-i-plus.png); background-size: 14px auto; }
-#zoom #mendBtn { flex: none; width: 30px; padding: 0; font-size: 0; background-image: url(assets/ui/d-i-repair.png); background-size: 17px auto; }
-#room { border: 0; border-radius: 8px; background: rgba(255, 255, 255, .08); }
+#zoom #pauseBtn { background-image: url(assets/ui/d-i-pause.png), url(assets/ui/g-slot.svg); background-size: auto 14px, 100% 100%; }
+#zoom #zoomOut { background-image: url(assets/ui/d-i-minus.png), url(assets/ui/g-slot.svg); background-size: 14px auto, 100% 100%; }
+#zoom #zoomIn { background-image: url(assets/ui/d-i-plus.png), url(assets/ui/g-slot.svg); background-size: 14px auto, 100% 100%; }
+#zoom #mendBtn { flex: none; width: 30px; padding: 0; font-size: 0; background-image: url(assets/ui/d-i-repair.png), url(assets/ui/g-slot.svg); background-size: 17px auto, 100% 100%; }
+#room { border: 0; border-radius: 8px; background: url(assets/ui/g-slot.svg) center / 100% 100% no-repeat; }
 #room { position: relative; }
 #room::after { content: ""; position: absolute; inset: -9px -8px; } /* 손가락으로 누르기 쉽게 누르는 자리만 넓힌다 */
 
 /* 조작 버튼 */
-#joy { background: url(assets/ui/d-joy.png) center / 100% 100% no-repeat; border: 0; box-shadow: none; opacity: .82; }
-#joy i { background: url(assets/ui/d-knob.png) center / 100% 100% no-repeat; border: 0; box-shadow: none; }
+#joy { background: url(assets/ui/g-joy.svg) center / 100% 100% no-repeat; border: 0; box-shadow: none; opacity: .82; }
+#joy i { background: url(assets/ui/g-knob.svg) center / 100% 100% no-repeat; border: 0; box-shadow: none; }
 #act, #dodge, #ping, #chatBtn, #emoteBtn { color: var(--ink); border: 0; box-shadow: none; text-shadow: 0 1px 2px #000; opacity: .9; image-rendering: pixelated; }
-#act { background: url(assets/ui/d-act.png) center / 100% 100% no-repeat; }
-#dodge, #ping, #chatBtn, #emoteBtn { font-size: 0; background: url(assets/ui/d-round.png) center / 100% 100% no-repeat; }
-#dodge { background: url(assets/ui/d-i-dodge.png) center / 62% auto no-repeat, url(assets/ui/d-round.png) center / 100% 100% no-repeat; }
-#ping { background: url(assets/ui/d-i-ping.png) center / 50% auto no-repeat, url(assets/ui/d-round.png) center / 100% 100% no-repeat; }
-#chatBtn { background: url(assets/ui/d-i-chat.png) center / 56% auto no-repeat, url(assets/ui/d-round.png) center / 100% 100% no-repeat; }
-#emoteBtn { background: url(assets/ui/d-i-emote.png) center / 56% auto no-repeat, url(assets/ui/d-round.png) center / 100% 100% no-repeat; }
+#act { background: url(assets/ui/g-action.svg) center / 100% 100% no-repeat; }
+#dodge, #ping, #chatBtn, #emoteBtn { font-size: 0; background: url(assets/ui/g-round.svg) center / 100% 100% no-repeat; }
+#dodge { background: url(assets/ui/d-i-dodge.png) center / 62% auto no-repeat, url(assets/ui/g-round.svg) center / 100% 100% no-repeat; }
+#ping { background: url(assets/ui/d-i-ping.png) center / 50% auto no-repeat, url(assets/ui/g-round.svg) center / 100% 100% no-repeat; }
+#chatBtn { background: url(assets/ui/d-i-chat.png) center / 56% auto no-repeat, url(assets/ui/g-round.svg) center / 100% 100% no-repeat; }
+#emoteBtn { background: url(assets/ui/d-i-emote.png) center / 56% auto no-repeat, url(assets/ui/g-round.svg) center / 100% 100% no-repeat; }
 
 /* 제목: 뒤에 판을 두지 않는다 */
 .card h1, .card h2 { color: var(--title-ink); text-shadow: var(--title-shadow); }
@@ -686,7 +704,7 @@ button, .bar { text-shadow: none; }
 .sheet h3::after { content: ''; flex: 1; min-width: 12px; height: 6px; background: var(--rule); }
 
 /* 표현: 버튼마다 테두리를 두르지 않는다. 판 하나에 그림만 (디자인 틀 규칙보다 뒤에 둔다) */
-#emotes { gap: 2px; padding: 0; border: 6px solid transparent; border-image: var(--f-glass); border-radius: 0; background: none; box-shadow: none; }
+#emotes { gap: 2px; padding: 0; border: 6px solid transparent; border-image: var(--f-glass); border-radius: 10px; background: none; box-shadow: none; }
 #emotes button, #emotes button:active:not(:disabled) { border: 0; border-image: none; background: none; box-shadow: none; border-radius: 10px; }
 #emotes button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); filter: none; }
 
@@ -696,11 +714,12 @@ button, .bar { text-shadow: none; }
 #chat #chatLog p.me b { color: var(--gold); }
 #chat #chatText { color: var(--ink); background: none; border: 6px solid transparent; border-image: var(--f-panel); border-radius: 0; padding: 2px 4px; }
 #chat #chatForm .secondary { border: 6px solid transparent; border-image: var(--f-btn); border-radius: 0; background: none; padding: 0 8px; color: var(--ink); }
-#chat #chatForm button[type="submit"] { color: var(--gold); outline: 2px solid var(--gold); outline-offset: -2px; }
+#chat #chatForm button[type="submit"] { color: var(--gold); outline: 1px solid var(--gold); outline-offset: -1px; }
 body.coop #chat.open ~ #chatBtn { display: none; }
 
 /* 방 코드 입력칸도 같은 틀 */
-#code { border: 6px solid transparent; border-image: var(--f-panel); border-radius: 0; background: none; padding-block: 0; }
+#code { border: 6px solid transparent; border-image: var(--f-panel); border-radius: 10px; background: none; padding-block: 0; }
+#coopCode { border: 6px solid transparent; border-image: var(--f-panel); border-radius: 10px; background: none; }
 
 /* ── 세로 폰: 화면을 가리지 않게 모두 얇고 작게 ── */
 @media (max-width: 600px) and (min-height: 501px) {

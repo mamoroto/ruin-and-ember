@@ -1812,7 +1812,8 @@ const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
     assert.ok((await open(true))('tree').includes('synth'), '파일을 못 불러오면 합성음');
     // 빗소리: 녹음 하나를 이어 틀고, 비가 그치면 서서히 줄여 멈춘다. 효과음을 끄면 안 난다
     {
-      const made = [], ctx = Object.assign({}, fake, {
+      const made = [], loud = [], ctx = Object.assign({}, fake, {
+        createGain: () => { const n = node(); loud.push(n.gain); return n; },
         state: 'running', currentTime: 0,
         decodeAudioData: (name, done) => done({ name, duration: 30 }),
         createBufferSource: () => { const n = node(); n.playbackRate = param(); n.stopped = false; n.stop = () => { n.stopped = true; }; made.push(n); return n; },
@@ -1825,8 +1826,11 @@ const to = (s, what) => Object.assign(s.player, RE.deepSpot(s, what));
       const run = on => { for (let i = 0; i < 40; i++) { ctx.currentTime += 0.1; sfx.rain(on); } };
       run(false);
       assert.strictEqual(made.length, 0, '비가 안 오면 아무것도 안 튼다');
+      const had = loud.length;
       run(true);
       assert.strictEqual(live().length, 1, '빗소리는 하나만 이어 튼다');
+      const rainVol = loud.slice(had).at(-1).value;
+      assert.ok(rainVol > 0 && rainVol <= 0.2, `빗소리는 배경으로만 깔린다: ${rainVol}`);
       assert.ok(live()[0].loop && live()[0].loopEnd > live()[0].loopStart, '끊기지 않게 되풀이');
       const before = made.length;
       sfx.play('rain');
@@ -3647,6 +3651,29 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
   console.log('OK: 비 그림 검사 통과');
 }
 
+{ // 글라스 UI: 제미나이 SVG 틀 10종(광택 없는 반투명)을 모두 쓰고, 뒤를 흐리며, 옛 PNG 틀은 남아 있지 않다
+  const fs = require('node:fs');
+  const css = fs.readFileSync(`${__dirname}/style.css`, 'utf8');
+  for (const name of 'panel card button primary row slot round action joy knob'.split(' ')) {
+    const svg = fs.readFileSync(`${__dirname}/assets/ui/g-${name}.svg`, 'utf8');
+    assert.match(svg, /^<svg [^>]*width="\d+" height="\d+"/);
+    assert.doesNotMatch(svg, /<script|<foreignObject|href=|\son\w+=|Gradient/);
+    assert.match(svg, /fill-opacity="0\.\d+"/);
+    assert.ok(css.includes(`assets/ui/g-${name}.svg`), name);
+  }
+  assert.doesNotMatch(css, /d-(glass|bar|card|slot|round|act|joy|knob)\.png/);
+  assert.match(css, /backdrop-filter: var\(--blur\)/);
+  assert.doesNotMatch(css, /g-gloss/);
+  console.log('OK: 글라스 UI 틀 검사 통과');
+}
+{ // 대기실: 글 대신 카드(캐릭터·이름·직업), 이름은 직접 적는다
+  const fs = require('node:fs'), page = fs.readFileSync(`${__dirname}/index.html`, 'utf8'), main = fs.readFileSync(`${__dirname}/js/main.js`, 'utf8');
+  assert.match(page, /<input id="nick"[^>]*maxlength="8"/);
+  assert.match(page, /<div id="lobbyList" hidden><\/div>/);
+  assert.match(main, /className = .mate/);
+  console.log('OK: 대기실 카드 검사 통과');
+}
+
 (async () => {
   const src = require('node:fs').readFileSync('./js/net.js', 'utf8'), peers = new Map();
   class FakePeer {
@@ -3674,26 +3701,27 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
   };
   const net = build => new Function('window', 'Peer', 'RE', 'performance', 'setTimeout', 'clearTimeout', 'document', src + '\nreturn Net;')({ Peer: FakePeer }, FakePeer, RE, { now: () => now }, later, cancel, build && { currentScript: { src: 'https://x/js/net.js?v=' + build } });
   const host = net(), world = RE.create(5), seen = { room: '' };
-  await host.host({ me: () => ({ outfit: 0, job: 'guard' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {} });
+  await host.host({ me: () => ({ outfit: 0, job: 'guard', name: '불씨' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {} });
   [...peers.values()].pop().h.open();
-  const friend = async (look, job, build) => {
+  const friend = async (look, job, build, name) => {
     const g = net(build), got = { world: null, lobby: null, lost: '' };
-    await g.join(seen.room, look, job, { world: s => { got.world = s; }, lobby: info => { got.lobby = info; }, lost: why => { got.lost = why; } });
+    await g.join(seen.room, look, job, { name, world: s => { got.world = s; }, lobby: info => { got.lobby = info; }, lost: why => { got.lost = why; } });
     const peer = [...peers.values()].pop();
     peer.h.open();
     peer.dial();
     return { g, got };
   };
-  const a = await friend(3, 'hunter');
+  const a = await friend(3, 'hunter', undefined, '  아주아주긴이름입니다  ');
   host.share(world, 1);
   assert.strictEqual(world.crew.length, 0, '대기실에서는 아직 게임에 없다');
   assert.strictEqual(a.got.world, null);
   assert.deepStrictEqual(a.got.lobby.players.map(p => [p.job, p.ready]), [['guard', true], ['hunter', false]]);
   assert.strictEqual(a.got.lobby.you, 1);
+  assert.deepStrictEqual(a.got.lobby.players.map(p => p.name), ['불씨', '아주아주긴이름입'], '대기실 명단에 이름이 8자까지 보인다');
   assert.strictEqual(host.start(), false, '준비 안 한 친구가 있으면 시작하지 않는다');
-  a.g.pick(4, 'medic');
+  a.g.pick(4, 'medic', '달걀');
   a.g.ready(true);
-  assert.deepStrictEqual(host.lobby.players[1], { outfit: 4, job: 'medic', ready: true });
+  assert.deepStrictEqual(host.lobby.players[1], { outfit: 4, job: 'medic', name: '달걀', ready: true });
   assert.strictEqual(host.start(), true);
   assert.strictEqual(host.lobby, null);
   host.share(world, 1);

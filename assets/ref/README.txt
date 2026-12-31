@@ -15,3 +15,4 @@ house1~4, snowhouse1~4(집 4단계와 눈 덮인 모습), campchair·chair 와 �
 
 rain.png — 빗줄기·튀는 물·물결. 2027-01-01 Google Gemini 로 생성, 검은 바탕을 투명하게 따냄.
 ../ui/d-minimap.svg — 미니맵 틀. 2027-01-01 Google Gemini 가 SVG 로 작성.
+ui/g-*.svg — 반투명 유리 UI 틀 10종 (창·버튼·칸·둥근 버튼·조이스틱). 2027-01-01 Google Gemini 가 SVG 로 작성.

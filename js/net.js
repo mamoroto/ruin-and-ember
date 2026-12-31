@@ -22,7 +22,8 @@ const Net = (() => {
   let world = null, wait = 0, heard = 0, state = null, last = '', again = 0, ticked = 0;
   const still = () => ({ x: 0, y: 0, held: false });
   let lobby = null; // 시작 전 대기실. 방장: true, 손님: 받은 { players, you }
-  const roster = () => [{ ...on.me(), ready: true }, ...[...links.values()].map(l => ({ outfit: l.outfit, job: l.job, ready: l.ready }))];
+  const called = v => String(v || '').trim().slice(0, 8); // 상대가 보낸 이름은 짧게 자른다
+  const roster = () => [{ ...on.me(), ready: true }, ...[...links.values()].map(l => ({ outfit: l.outfit, job: l.job, name: l.name, ready: l.ready }))];
 
   const load = () => (window.Peer ? Promise.resolve() : new Promise((ok, no) => {
     const el = document.createElement('script');
@@ -75,13 +76,13 @@ const Net = (() => {
       }
       const no = links.size >= GUESTS ? '방이 가득 찼습니다 (최대 4명)' : m.v !== PROTO || (m.build || '') !== BUILD ? '게임 버전이 다릅니다. 모두 새로고침해 주세요' : null;
       if (no) return send({ t: 'no', why: no }, c);
-      links.set(c, { c, key, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), ready: false, sent: {}, queue: [], heard: performance.now() });
+      links.set(c, { c, key, id: 0, input: still(), outfit: m.outfit, job: String(m.job || ''), name: called(m.name), ready: false, sent: {}, queue: [], heard: performance.now() });
       return on.joined();
     }
     if (!l) return;
     l.heard = performance.now();
     if (lobby && m.t === 'ready') { l.ready = !!m.ready; on.lobby(); }
-    else if (lobby && m.t === 'pick') { Object.assign(l, { outfit: m.outfit, job: String(m.job || '') }); on.lobby(); }
+    else if (lobby && m.t === 'pick') { Object.assign(l, { outfit: m.outfit, job: String(m.job || ''), name: called(m.name) }); on.lobby(); }
     else if (m.t === 'in') l.input = { x: axis(m.x), y: axis(m.y), held: !!m.held };
     else if (m.t === 'err') on.trouble?.(String(m.text).slice(0, 200));
     else if (m.t === 'cmd' && l.id && Array.isArray(m.args) && m.args.length < 6) { on.command(l.id, m.name, m.args); wait = 0; } // 누른 결과는 다음 차례를 기다리지 않고 보낸다
@@ -178,7 +179,7 @@ const Net = (() => {
       const c = me.connect(PREFIX + room, { reliable: true });
       if (!c) return; // 중계 서버에 아직 못 붙었다
       conn = c;
-      c.on('open', () => { if (conn !== c) return; heard = performance.now(); send({ t: 'hello', v: PROTO, build: BUILD, outfit: look, job, key: handlers.key }); });
+      c.on('open', () => { if (conn !== c) return; heard = performance.now(); send({ t: 'hello', v: PROTO, build: BUILD, outfit: look, job, name: handlers.name, key: handlers.key }); });
       c.on('data', text => {
         const m = read(text);
         if (peer !== me || conn !== c || !m) return;
@@ -251,7 +252,7 @@ const Net = (() => {
   return {
     host, join, stop, share, steer, start,
     ready: v => send({ t: 'ready', ready: !!v }),
-    pick: (outfit, job) => send({ t: 'pick', outfit, job }),
+    pick: (outfit, job, name) => send({ t: 'pick', outfit, job, name }),
     get lobby() { return !lobby || !peer ? null : role === 'host' ? { players: roster(), you: 0 } : lobby; },
     command: (name, args) => send({ t: 'cmd', name, args }),
     report: text => { if (role === 'guest') send({ t: 'err', text }); },

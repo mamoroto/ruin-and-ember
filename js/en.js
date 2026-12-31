@@ -486,7 +486,7 @@ const EN = {
   "버틴 날": "Days survived", "발견 이벤트": "Discoveries", "물리친 적": "Enemies defeated", "낚은 물고기": "Fish caught", "아늑함": "Coziness", "계속 살아가기": "Keep living",
 
   // ── 대기실 ──
-  "방장": "Host", "친구 {0}": "Friend {0}", "준비 완료": "Ready", "고르는 중": "Choosing", "방장이 시작하기를 기다리는 중입니다": "Waiting for the host to start", "캐릭터와 직업을 고르고 준비를 눌러 주세요": "Pick a character and job, then press Ready", "친구를 기다리는 중입니다. 먼저 시작해도 됩니다": "Waiting for friends. You can also start now", "친구가 준비하면 시작할 수 있습니다": "You can start once your friends are ready", "모두 준비됐습니다": "Everyone is ready", "시작": "Start", "준비 취소": "Not ready", "준비": "Ready up",
+  "방장": "Host", "친구 {0}": "Friend {0}", "빈 자리": "Empty seat", "내 이름": "Your name", "준비 완료": "Ready", "고르는 중": "Choosing", "방장이 시작하기를 기다리는 중입니다": "Waiting for the host to start", "캐릭터와 직업을 고르고 준비를 눌러 주세요": "Pick a character and job, then press Ready", "친구를 기다리는 중입니다. 먼저 시작해도 됩니다": "Waiting for friends. You can also start now", "친구가 준비하면 시작할 수 있습니다": "You can start once your friends are ready", "모두 준비됐습니다": "Everyone is ready", "시작": "Start", "준비 취소": "Not ready", "준비": "Ready up",
 
   // ── 2026-12-31 수정 ──
   "R 키: 앉은 채 의자 돌리기": "R: turn the chair while sitting",
