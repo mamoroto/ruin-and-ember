@@ -7,7 +7,13 @@ const Net = (() => {
   const PREFIX = 'shell-of-a-life-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
   const PROTO = 15, SILENT = 12000, GUESTS = 3, TRIES = 24; // 이만큼 소식이 없으면 끊긴 것으로 본다. 다시 잇기는 2분쯤 (방장이 다른 앱에 다녀오는 동안)
   // 직접 연결이 막힌 망(휴대폰 데이터, 회사 와이파이)은 중계(TURN)가 있어야 붙는다. PeerJS 기본 TURN 은 없어진 주소라 쓰지 않는다
-  const TURN = []; // 가입해서 받은 값을 넣는다: { urls: ['turn:…:443?transport=tcp'], username: '…', credential: '…' }
+  const TURN = [
+    { urls: 'stun:stun.relay.metered.ca:80' },
+    { urls: 'turn:global.relay.metered.ca:80', username: 'aba7072f70bd70d301dc6256', credential: 'THAa/7wzzZb8HgwH' },
+    { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: 'aba7072f70bd70d301dc6256', credential: 'THAa/7wzzZb8HgwH' },
+    { urls: 'turn:global.relay.metered.ca:443', username: 'aba7072f70bd70d301dc6256', credential: 'THAa/7wzzZb8HgwH' },
+    { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: 'aba7072f70bd70d301dc6256', credential: 'THAa/7wzzZb8HgwH' },
+  ];
   const OPTIONS = { config: { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...TURN] } };
   // 올릴 때마다 바뀌는 ?v= 값. 새로고침 안 한 옛 화면이 붙으면 새 물건을 못 그린다
   const BUILD = typeof document === 'undefined' ? '' : document.currentScript?.src.split('?')[1] || '';
