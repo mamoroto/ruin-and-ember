@@ -188,7 +188,7 @@ function turnHere() { // R·우클릭: 가리킨 가구를 돌리고, 없으면 
 }
 const FIGHTERS = [...Object.keys(RE.MELEE), 'bow', 'gun'];
 function nextWeapon() { // Z: 가진 무기를 차례로 (맨 처음은 자동)
-  const own = ['', ...RE.HAND.filter(k => FIGHTERS.includes(k) && s.tools[k])];
+  const own = ['', ...UI.beltOrder().filter(k => FIGHTERS.includes(k) && s.tools[k])];
   const next = own[(own.indexOf(s.held) + 1) % own.length];
   if (next !== s.held) cmd('equip', next);
 }
@@ -387,7 +387,7 @@ addEventListener('keydown', e => {
     if (!e.repeat && (s.ride || k)) cmd('ride', k);
   }
   else if (!UI.mode.build && /^Digit[1-9]$/.test(e.code)) { // 도구 들기, 다시 누르면 자동
-    const k = RE.HAND[Number(e.code.slice(5)) - 1];
+    const k = UI.beltOrder()[Number(e.code.slice(5)) - 1];
     if (!e.repeat && s.tools[k]) cmd('equip', s.held === k ? '' : k);
   }
   else if (e.code === 'KeyF') cmd('eat');
@@ -512,7 +512,7 @@ canvas.addEventListener('pointerdown', e => {
     if (mouse && e.button === 2) return turnHere();
     const tile = View.aim(s);
     buildAt(tile);
-    painted = `${tile.tx},${tile.ty}`;
+    painted = tile;
     trail = { x: e.clientX, y: e.clientY };
     if (!mouse) View.point(null);
     return;
@@ -526,7 +526,7 @@ canvas.addEventListener('pointerdown', e => {
   const to = target ? RE.walkTo(s, target) : at;
   cmd('goal', to.x, to.y, RE.pack(s, target));
 });
-let painted = '', trail = null; // 끌어서 이어 놓을 때 마지막 칸과 마지막 위치
+let painted = null, trail = null; // 끌어서 이어 놓을 때 마지막 칸과 마지막 위치
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') View.point(e.clientX, e.clientY);
   if (fingers.has(e.pointerId)) {
@@ -544,14 +544,15 @@ canvas.addEventListener('pointermove', e => {
   const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8));
   for (let i = 1; i <= n; i++) {
     View.point(from.x + (to.x - from.x) * i / n, from.y + (to.y - from.y) * i / n);
-    const { tx, ty } = View.aim(s), id = `${tx},${ty}`;
-    if (id === painted || RE.placeCheck(s, UI.mode.type, tx, ty)) continue; // 놓을 수 없는 칸은 조용히 지나간다
-    painted = id;
-    cmd('place', UI.mode.type, tx, ty, UI.mode.rot);
+    const tile = View.aim(s), last = painted || tile;
+    painted = tile;
+    for (const [tx, ty] of RE.stepsTo(last.tx, last.ty, tile.tx, tile.ty)) { // 대각선으로 끌어도 끊기지 않게 잇는다
+      if (!RE.placeCheck(s, UI.mode.type, tx, ty)) cmd('place', UI.mode.type, tx, ty, UI.mode.rot); // 놓을 수 없는 칸은 조용히 지나간다
+    }
   }
   if (e.pointerType !== 'mouse') View.point(null);
 });
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { trail = null; });
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { trail = painted = null; });
 canvas.addEventListener('pointerleave', () => View.point(null));
 canvas.addEventListener('contextmenu', e => e.preventDefault()); // 우클릭은 돌리기에 쓴다
 

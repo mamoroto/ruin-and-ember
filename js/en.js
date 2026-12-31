@@ -215,6 +215,7 @@ const EN = {
   "정류장에 떠돌이 상인이 들렀다": "A wandering trader stopped at the bus stop",
   "상자를 내릴 자리가 없다": "No room to drop a crate here", "도끼가 있어야 해체한다": "You need an axe to dismantle it",
   "{0} 해체 완료 · 빈터가 생겼다": "{0} dismantled · the lot is clear",
+  "{0} 부수기 완료 · 빈터가 생겼다": "{0} broken up · the lot is clear", "곡괭이가 있어야 부순다": "You need a pickaxe to break it", "부수기": "Break",
   "비어 있다. {0}일 뒤에 다시 채워진다": "Empty. It refills in {0} days",
   "던전 {0}층. 괴물을 모두 물리치면 아래층 계단이 열린다. 불을 켜자(T)": "Dungeon floor {0}. Defeat every monster to open the stairs down. Light up (T)",
   "남은 괴물 {0}마리를 먼저 물리치자": "Defeat the remaining {0} monsters first",

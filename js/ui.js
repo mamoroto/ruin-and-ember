@@ -19,6 +19,19 @@ const UI = (() => {
   let state = () => null, actions = {}, panel = null, tab = 'tool', shownCard = null, onYes = null, lastRide = '', lastHeld = '';
   // V·탈것 버튼으로 탈 것: 마지막에 탔던 것, 없으면 가장 좋은 것
   const rideKind = s => { const mine = Object.keys(RE.RIDES).filter(k => s.tools[k]); return mine.includes(lastRide) ? lastRide : mine[mine.length - 1] || ''; };
+  // 단축칸 순서: 끌어서 바꾼 차례를 이 기기에 기억한다 (저장 파일·협동과는 따로)
+  const BELT_KEY = 'shell-of-a-life-belt';
+  let beltKeys = null, dragKey = '';
+  const beltOrder = () => {
+    if (beltKeys) return beltKeys;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(BELT_KEY)); } catch { /* 저장을 못 쓰거나 값이 깨졌으면 원래 차례 */ }
+    return (beltKeys = RE.arrange(saved));
+  };
+  const reorder = (from, to) => {
+    beltKeys = RE.swapTool(beltOrder(), from, to);
+    try { localStorage.setItem(BELT_KEY, JSON.stringify(beltKeys)); } catch { /* 이번 판에서만 유지 */ }
+  };
   // 배터리를 쓰거나 채우는 것이 하나라도 있으면 눈금을 보여 준다
   const electric = s => s.power > 0 || ['saw', 'drill'].some(k => s.tools[k]) || s.builds.some(b => ['solar', 'generator', 'robot'].includes(b.type));
 
@@ -44,6 +57,7 @@ const UI = (() => {
     el.addEventListener('pointerdown', e => {
       dragged = false;
       if (e.pointerType !== 'mouse' || e.button !== 0 || (e.target === el && e.offsetY >= el.clientHeight)) return; // 스크롤바는 원래대로
+      if (e.target.closest('[draggable="true"]')) return; // 끌어 옮기는 칸은 넘기지 않는다
       from = { x: e.clientX, left: el.scrollLeft };
     });
     addEventListener('pointermove', e => {
@@ -200,12 +214,12 @@ const UI = (() => {
     keepTip();
     if (!s.crew.length && !$('chatForm').hidden) chatOpen(false);
 
-    // 도구 칸: 누르면 손에 들고, 다시 누르면 자동. 번호는 도구마다 고정
+    // 도구 칸: 누르면 손에 들고, 다시 누르면 자동. 번호는 단축칸 순서를 따르고, 끌어서 바꾼다
     const ride = rideKind(s), rideName = ride && RE.TOOLS[ride][1];
-    html($('belt'), RE.HAND.map((k, i) => {
+    html($('belt'), beltOrder().map((k, i) => {
       if (!s.tools[k]) return '';
       const name = RE.TOOLS[k][s.tools[k]], left = percent(s, k);
-      return `<button type="button" class="tool${left ? '' : ' broken'}" data-equip="${k}" aria-pressed="${s.held === k}" ${tip(k, name, `${i < 9 ? `${i + 1}번 · ` : ''}내구도 ${left}%`)} aria-label="${name} 들기, 내구도 ${left}%" style="${bg(ART[k + s.tools[k]])}"><small>${i < 9 ? i + 1 : ''}</small>${left < 100 ? `<i class="wear${left <= 25 ? ' low' : ''}"><u style="width:${left}%"></u></i>` : ''}</button>${s.held === k ? ammoChip(s) : ''}`; // 든 활·총 바로 옆에 탄
+      return `<button type="button" draggable="true" class="tool${left ? '' : ' broken'}" data-equip="${k}" aria-pressed="${s.held === k}" ${tip(k, name, `${i < 9 ? `${i + 1}번 · ` : ''}내구도 ${left}%`)} aria-label="${name} 들기, 내구도 ${left}%" style="${bg(ART[k + s.tools[k]])}"><small>${i < 9 ? i + 1 : ''}</small>${left < 100 ? `<i class="wear${left <= 25 ? ' low' : ''}"><u style="width:${left}%"></u></i>` : ''}</button>${s.held === k ? ammoChip(s) : ''}`; // 든 활·총 바로 옆에 탄
     }).join('') + (ride ? `<button type="button" class="tool ride" data-ride="${s.ride ? '' : ride}" aria-pressed="${!!s.ride}" ${tip(ride, rideName, 'V로 타고 내린다')} aria-label="${rideName} ${s.ride ? '내리기' : '타기'}" style="${bg(ART[`${ride}1`])}"><small>V</small></button>` : '') + fuelChip(s));
     if (s.held !== lastHeld) { // 키로 바꿔 든 것(과 탄)이 칸 밖에 있으면 보이게 넘긴다
       lastHeld = s.held;
@@ -643,6 +657,20 @@ const UI = (() => {
     on('bbClose', () => setBuild(false));
     sideScroll($('bbList'));
     sideScroll($('belt'));
+    const toolOf = e => e.target.closest?.('[data-equip]')?.dataset.equip || '';
+    $('belt').addEventListener('dragstart', e => {
+      dragKey = toolOf(e);
+      if (!dragKey) return;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragKey); // 파이어폭스는 담긴 것이 없으면 끌기가 시작되지 않는다
+    });
+    $('belt').addEventListener('dragover', e => { if (dragKey && toolOf(e)) e.preventDefault(); });
+    $('belt').addEventListener('drop', e => {
+      e.preventDefault();
+      if (dragKey && toolOf(e)) reorder(dragKey, toolOf(e));
+      dragKey = ''; // 다음 화면 갱신(view.js)에서 새 차례로 다시 그린다
+    });
+    $('belt').addEventListener('dragend', () => { dragKey = ''; });
     on('expandBtn', () => actions.cmd('expand'));
     on('floorBtn', () => actions.cmd('restyle', 'floor'));
     on('wallBtn', () => actions.cmd('restyle', 'wallc'));
@@ -658,7 +686,7 @@ const UI = (() => {
   }
 
   return {
-    init, hud, toggleMap, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, emotes, rideKind,
+    init, hud, beltOrder, toggleMap, open, close, ask, setBuild, rotate, mode, slots, chat, chatOpen, emotes, rideKind,
     get panel() { return panel; },
     askRaze: e => ask(e.text, '해체', () => actions.cmd('raze', e.i)), // 보상받은 큰 시설을 헐기 전에 묻는다
     get asking() { return !$('ask').hidden; },

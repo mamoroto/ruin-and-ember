@@ -178,9 +178,9 @@ const RE = (() => {
     scrap: { name: '고철 더미', size: 2, loot: 'wood', extra: { iron: 4 }, many: 2, razes: { wood: 2, iron: 10 } },
     tinshed: { name: '양철 창고', size: 2, loot: 'wood', extra: { ingot: 1 }, many: 2, razes: { wood: 4, iron: 8 } },
     wisp: { name: '빛나는 고목', size: 2, loot: 'wood', extra: { ember: 5 }, razes: { wood: 14 } },
-    cliff: { name: '절벽', size: 3, stone: true, many: 4 },
-    ledge: { name: '바위 턱', size: 2, stone: true, many: 4 },
-    crag: { name: '돌기둥', size: 2, stone: true, many: 4 },
+    cliff: { name: '절벽', size: 3, stone: true, many: 4, razes: { stone: 40, iron: 8 } },
+    ledge: { name: '바위 턱', size: 2, stone: true, many: 4, razes: { stone: 18, iron: 3 } },
+    crag: { name: '돌기둥', size: 2, stone: true, many: 4, razes: { stone: 22, iron: 4 } },
   };
   const CHESTS = {
     wood: { name: '낡은 나무 상자', grade: '일반', size: 0.8 },
@@ -226,6 +226,18 @@ const RE = (() => {
     bike: ['', '자전거'], moto: ['', '오토바이'], truck: ['', '사륜 트럭'],
   };
   const HAND = ['axe', 'pick', 'sword', 'bow', 'hammer', 'rod', 'hoe', 'shovel', 'saw', 'drill', 'dagger', 'twin', 'long', 'spear', 'mace', 'gun']; // 손에 들 수 있는 것. 앞 아홉은 숫자 키 순서라 뒤에만 붙인다
+  // 단축칸 순서: 사람이 끌어 바꾼 차례. 저장해 둔 것에 없는 도구는 원래 차례로 뒤에 붙는다
+  const arrange = saved => [...new Set([...(Array.isArray(saved) ? saved : []).filter(k => HAND.includes(k)), ...HAND])];
+  const swapTool = (order, a, b) => (order.includes(a) && order.includes(b) ? order.map(k => (k === a ? b : k === b ? a : k)) : order); // 끌어다 놓은 칸과 맞바꾼다
+  // 끌어 깔 때 지나는 칸: (x0,y0) 다음부터 (x1,y1) 까지, 늘 변이 맞닿게. 대각선으로 놓이면 길이 끊겨 보인다
+  const stepsTo = (x0, y0, x1, y1) => {
+    const out = [], dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    for (let x = 0, y = 0; x < dx || y < dy;) {
+      if (y >= dy || (x < dx && (x + 0.5) / dx <= (y + 0.5) / dy)) x++; else y++;
+      out.push([x0 + Math.sign(x1 - x0) * x, y0 + Math.sign(y1 - y0) * y]);
+    }
+    return out;
+  };
   // 근접 무기: dmg[단계], every = 다음 타격까지 초, reach = 닿는 거리. 칼을 앞에 둬야 도끼와 같을 때 칼을 든다
   const MELEE = {
     sword: { dmg: [0, 3, 5, 8] },
@@ -1440,9 +1452,10 @@ const RE = (() => {
     if (d.use === 'radio') { dropSupply(s); if (!s.crate) return deny(s, '상자를 내릴 자리가 없다'); }
     if (d.every || d.once) s.perks[i] = clock(s.t).day;
   }
+  const razeTool = (s, i) => toolFor(s, { tool: RUINS[s.ruins[i].kind].stone ? 'pick' : 'axe' }); // 건물은 도끼, 바위는 곡괭이
   function startRaze(s, i) {
-    const tool = toolFor(s, { tool: 'axe' });
-    if (!level(s, tool)) return deny(s, broken(s, tool) ? worn(s, tool) : '도끼가 있어야 해체한다');
+    const tool = razeTool(s, i);
+    if (!level(s, tool)) return deny(s, broken(s, tool) ? worn(s, tool) : RUINS[s.ruins[i].kind].stone ? '곡괭이가 있어야 부순다' : '도끼가 있어야 해체한다');
     const big = RUINS[s.ruins[i].kind].big, time = POWERED[tool] ? (big ? 4 : 2.5) : big ? 10 : 6;
     s.action = { kind: 'raze', ruin: i, tool, left: time, total: time, tick: 0.2 };
   }
@@ -1461,7 +1474,7 @@ const RE = (() => {
     wearDown(s, a.tool);
     if (POWERED[a.tool]) spendPower(s, POWERED[a.tool].use);
     emit(s, 'rubble', at);
-    tell(s, `${d.name} 해체 완료 · 빈터가 생겼다`);
+    tell(s, d.stone ? `${d.name} 부수기 완료 · 빈터가 생겼다` : `${d.name} 해체 완료 · 빈터가 생겼다`);
     spread(s, d.razes, at, mates);
   }
   function planCaves(seed) { // 씨앗만으로 정해지므로 저장하지 않는다. 손님도 같은 자리를 안다
@@ -1790,7 +1803,7 @@ const RE = (() => {
     const crop = closest(s.builds.filter(b => b.stock > 0), p, 22, itemPos);
     if (crop) return { kind: 'crop', ref: crop, label: BUILDS[crop.type].verb };
     const old = s.ruins.findIndex((r, i) => canRaze(s, i) && rectDist(p, ruinRect(r)) < 14); // 받을 혜택이 있으면 위에서 먼저 잡힌다
-    if (old >= 0 && level(s, toolFor(s, { tool: 'axe' }))) return { kind: 'ruin', i: old, label: '해체' };
+    if (old >= 0 && level(s, razeTool(s, old))) return { kind: 'ruin', i: old, label: RUINS[s.ruins[old].kind].stone ? '부수기' : '해체' };
     const well = closest(s.builds.filter(b => b.type === 'well'), p, 24, itemPos);
     if (well && s.hydration < 95) return { kind: 'well', ref: well, label: '우물물 마시기' };
     const filter = closest(s.builds.filter(b => b.type === 'purifier'), p, 24, itemPos);
@@ -2084,7 +2097,7 @@ const RE = (() => {
     if (a.tick >= 0.35) {
       a.tick = 0;
       if (reviving) emit(s, 'heal', { x: m.player.x, y: m.player.y });
-      else if (raze) emit(s, 'hit', { ...onRect(s.player, ruinRect(s.ruins[a.ruin])), mat: 'build' });
+      else if (raze) emit(s, 'hit', { ...onRect(s.player, ruinRect(s.ruins[a.ruin])), mat: RUINS[s.ruins[a.ruin].kind].stone ? 'rock' : 'build' });
       else if (ground) emit(s, 'hit', { ...cell(a.tx, a.ty), mat: a.kind === 'fill' ? 'splash' : 'dirt' });
       else {
         const at = a.ref || (a.build ? itemPos(a.build) : a.site.ref ? itemPos(a.site.ref) : { x: center(s[a.site.where]).x, y: s[a.site.where].y + s[a.site.where].h - 8 });
@@ -4060,7 +4073,7 @@ const RE = (() => {
 
   return {
     CHESTS, RUINS, ruinJob, chestLoot, TILE, MAP, SIZE, DAY, CYCLE, STORM_AT, END, WATER, FORD, DODGE, DROP_FALL, CHAT_MAX,
-    ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, mouthAt, turned, planFloor, deepSpot, DEEP, DEEPEST, DEEP_AT, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
+    ITEMS, DESC, EMOTES, CAVE, CAVE_PLAN, RELICS, caveAt, inCave, mouthAt, turned, planFloor, deepSpot, DEEP, DEEPEST, DEEP_AT, MEALS, BERRIES, berryOf, owns, SALVAGE, POWERED, POWER_MAX, RIDES, CAN, fueled, digger, chestAt, powered, boost, TOOLS, RECIPES, BUILDS, NODES, MOBS, STAGE_NAME, HOUSE_HP, BIOMES, owned, land, HAND, arrange, swapTool, stepsTo, CLOTHES, cap, weapon, groundCheck, LIFE, broken, level, usable, condition, mendCost, mendState, mendPlan, SOD, sodStage, hostile,
     forecast: s => raidPlan(s, clock(s.t).day), foesLeft, LEVELS,
     clock, vision, lightOf, buildCost, cheat, create, update, interact, repair, repairSite, craft, research, recipeState, isKnown, eat, nearby,
     place, placeCheck, removeAt, turnable, expand, expandCost, PAVE, bloomed, damageBuild, ZONES, zoneStatus, craftCost, OFFERS, TRADER_COZY, restyle, roomSize, doorIn, doorOut, canEnter, enter, leave, fixtures, fixtureX, walkTo,

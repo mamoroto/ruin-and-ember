@@ -424,6 +424,7 @@
       if (prop['snowhouse' + i]) ART.cabinSnow[i] = prop['snowhouse' + i].img;
     }
     if (prop.house2) { ART.place.house = { ...prop.house2 }; ART.build.house = prop.house2.img; }
+    if (prop.myhouse) ART.house = prop.myhouse.img; // '내 집이 생겼다' 알림과 지도 표시
     // 뒷모습: 돌리면 등받이가 보인다
     ART.backs = {};
     for (const k of ['campchair', 'chair']) if (prop[k + 'back']) ART.backs[k] = prop[k + 'back'];
@@ -521,7 +522,23 @@
       g.scale(-1, 1);
       g.drawImage(img, 0, 0);
     });
-    const joined = ({ img, ax, ay }, cx, cy) => {
+    // 울타리 키 늘리기: 땅선(2:1 기울기)에서 cut 높이의 한 줄을 extra 만큼 되풀이해 말뚝만 길어진다. 가로대 두께는 그대로
+    const raise = ({ img, ax, ay }, cut, extra) => {
+      const src = img.getContext ? img : make(img.width, img.height, g => g.drawImage(img, 0, 0));
+      const from = src.getContext('2d').getImageData(0, 0, img.width, img.height);
+      return { ax, ay: ay + extra, img: make(img.width, img.height + extra, g => {
+        const to = g.createImageData(img.width, img.height + extra);
+        for (let x = 0; x < img.width; x++) {
+          const ground = Math.round(ay + (x - ax) / 2);
+          for (let y = 0; y < img.height + extra; y++) {
+            const h = ground + extra - y, was = h <= cut ? h : h <= cut + extra ? cut : h - extra, sy = ground - was;
+            if (sy >= 0 && sy < img.height) to.data.set(from.data.subarray((sy * img.width + x) * 4, (sy * img.width + x) * 4 + 4), (y * img.width + x) * 4);
+          }
+        }
+        g.putImageData(to, 0, 0);
+      }) };
+    };
+    const joined = ({ img, ax, ay }, cx, cy, post) => {
       const turned = mirror(img), tx = img.width - ax;
       return Array.from({ length: 16 }, (_, mask) => make(84, 72, g => {
         const half = (src, sx, right) => {
@@ -531,13 +548,17 @@
         if (!mask) return g.drawImage(img, cx - ax, cy - ay);
         if (mask & 8) half(img, ax, 0);
         if (mask & 1) half(turned, tx, 1);
+        if (post && mask !== 5 && mask !== 10) post(g, cx, cy); // 모서리·갈림·끝에는 기둥을 세워 이음새를 가린다
         if (mask & 2) half(img, ax, 1);
         if (mask & 4) half(turned, tx, 0);
       }));
     };
-    for (const [name, key, cx, cy] of [['fence', 'rails', 42, 48], ['wall', 'wall', 42, 46]]) {
+    if (prop.fence) prop.fence = raise(prop.fence, 8, 12);
+    // 울타리 기둥 = 문 그림의 왼쪽 기둥 (x 2~8, 그 가운데 땅선에 세운다)
+    const gatePost = prop.gate && ((g, cx, cy) => g.drawImage(prop.gate.img, 2, 0, 7, prop.gate.img.height, cx - 3, cy - Math.round(prop.gate.ay + (5 - prop.gate.ax) / 2), 7, prop.gate.img.height));
+    for (const [name, key, cx, cy, post] of [['fence', 'rails', 42, 48, gatePost], ['wall', 'wall', 42, 46]]) {
       if (!prop[name]) continue;
-      ART[key] = joined(prop[name], cx, cy);
+      ART[key] = joined(prop[name], cx, cy, post);
       ART.place[name] = { img: ART[key][10], ax: cx, ay: cy };
       ART.build[name] = prop[name].img;
     }

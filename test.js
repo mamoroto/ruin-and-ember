@@ -23,6 +23,21 @@ const clearing = (s, tx = 64, ty = 64, r = 4) => {
 };
 const door = (s, where) => Object.assign(s.player, RE.doorOut(s, where));
 
+// 단축칸 순서: 끌어서 바꾸고, 모르는 것·겹친 것은 버리고, 새 도구는 원래 차례로 뒤에 붙는다
+assert.deepStrictEqual(RE.arrange(null), RE.HAND);
+assert.deepStrictEqual(RE.arrange(['pick', 'axe', 'nope', 'pick']), ['pick', 'axe', ...RE.HAND.filter(k => k !== 'pick' && k !== 'axe')]);
+assert.deepStrictEqual(RE.swapTool(['axe', 'pick', 'sword'], 'sword', 'axe'), ['sword', 'pick', 'axe'], '맞바꾼다: 다른 도구의 번호는 그대로');
+assert.deepStrictEqual(RE.swapTool(['axe', 'pick'], 'axe', 'nope'), ['axe', 'pick']);
+assert.deepStrictEqual(RE.swapTool(['axe', 'pick'], 'nope', 'axe'), ['axe', 'pick']);
+// 끌어 깔기: 대각선으로 건너뛰지 않고 변이 맞닿은 칸으로 이어진다
+assert.deepStrictEqual(RE.stepsTo(1, 1, 2, 2), [[2, 1], [2, 2]]);
+assert.deepStrictEqual(RE.stepsTo(5, 5, 5, 5), []);
+for (const [x, y] of [[9, 4], [1, 8], [5, 1]]) {
+  let at = [5, 5];
+  for (const c of RE.stepsTo(5, 5, x, y)) { assert.strictEqual(Math.abs(c[0] - at[0]) + Math.abs(c[1] - at[1]), 1, `${x},${y}`); at = c; }
+  assert.deepStrictEqual(at, [x, y]);
+}
+
 // 시간표: 7일째 밤이 폭풍
 assert.strictEqual(RE.clock(179).night, false);
 assert.strictEqual(RE.clock(180).night, true);
@@ -3020,6 +3035,25 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
     assert.ok(r.off && !s.wall[k] && s.inv.iron > 0, '큰 시설 자리도 빈터');
     assert.ok(RE.load(RE.save(s)).ruins[i].off);
   }
+  { // 바위(절벽·바위 턱·돌기둥)는 곡괭이로 부순다. 도끼로는 안 된다
+    for (const kind of ['cliff', 'ledge', 'crag']) {
+      const s = fresh(), i = s.ruins.findIndex(r => r.kind === kind && !r.off), r = s.ruins[i], n = RE.RUINS[kind].size, k = r.ty * MAP + r.tx;
+      Object.assign(s.player, { x: (r.tx + n / 2) * TILE, y: (r.ty + n) * TILE + 6 });
+      s.mobs = []; s.drops = [];
+      for (const node of s.nodes) node.gone = -1;
+      s.tools.axe = 1;
+      assert.strictEqual(offered(s, i), '', kind + ': 도끼로는 못 부순다');
+      s.tools.pick = 1;
+      assert.strictEqual(offered(s, i), '부수기', kind);
+      const stone = s.inv.stone;
+      use(s, i);
+      assert.deepStrictEqual([s.action.kind, s.action.tool], ['raze', 'pick'], kind);
+      step(s, 8);
+      assert.ok(r.off && !s.wall[k] && s.inv.stone > stone, kind + ': 빈터와 돌');
+      assert.ok(RE.load(RE.save(s)).ruins[i].off);
+    }
+    console.log('OK: 바위 부수기 검사 통과');
+  }
   { // 안 뒤진 곳은 못 헌다
     const s = fresh(), i = s.ruins.findIndex(r => r.kind === 'church'), r = s.ruins[i];
     Object.assign(s.player, { x: (r.tx + 2) * TILE, y: (r.ty + 4) * TILE + 6 });
@@ -3642,6 +3676,15 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
   console.log('OK: 미니맵 틀 검사 통과');
 }
 
+{ // 내 집 아이콘: Gemini 그림 192×192, 알림·지도가 쓴다
+  const fs = require('node:fs');
+  const png = fs.readFileSync(`${__dirname}/assets/ref/myhouse.png`);
+  assert.deepStrictEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [192, 192, 6], 'RGBA');
+  assert.ok(JSON.parse(fs.readFileSync(`${__dirname}/assets/ref/meta.json`, 'utf8')).myhouse);
+  assert.match(fs.readFileSync(`${__dirname}/js/refart.js`, 'utf8'), /ART\.house = prop\.myhouse\.img/);
+  console.log('OK: 내 집 아이콘 검사 통과');
+}
+
 { // 비 그림 시트: 빗줄기 40x90 여섯, 튀는 물 40x30 넷, 물결 44x22 넷. 게임이 불러와 그린다
   const fs = require('node:fs');
   const png = fs.readFileSync(`${__dirname}/assets/ref/rain.png`);
@@ -3664,6 +3707,7 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
   assert.doesNotMatch(css, /d-(glass|bar|card|slot|round|act|joy|knob)\.png/);
   assert.match(css, /backdrop-filter: var\(--blur\)/);
   assert.doesNotMatch(css, /g-gloss/);
+  assert.doesNotMatch(css, /\.tool::before \{[^}]*border-image/, '안이 칠해진 틀을 도구 그림 위에 덮지 않는다');
   console.log('OK: 글라스 UI 틀 검사 통과');
 }
 { // 대기실: 글 대신 카드(캐릭터·이름·직업), 이름은 직접 적는다

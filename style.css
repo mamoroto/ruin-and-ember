@@ -673,7 +673,7 @@ button, .bar { text-shadow: none; }
 .tool[aria-pressed="true"] { background-color: rgba(255, 210, 94, .18); outline: 1px solid var(--gold); outline-offset: -1px; }
 .tool.ammo { box-shadow: 0 0 0 1px var(--gold); }
 .tool.broken { background-color: #47202a; box-shadow: 0 0 0 2px #ff8095; }
-.tool::before { content: ''; position: absolute; inset: 0; border: 8px solid transparent; border-image: url(assets/ui/g-slot.svg) 16 / 13px stretch; pointer-events: none; } /* fill 없이: 테두리만 */
+.tool::before { content: ''; position: absolute; inset: 0; border: 1px solid rgba(220, 232, 248, .2); border-radius: inherit; pointer-events: none; } /* g-slot 의 테두리만. 그 그림은 안이 칠해져 있어 덮으면 아이콘이 가려진다 */
 
 /* 일시정지·확대·수리: 그림만 */
 #zoom button, #zoom #mendBtn { background: url(assets/ui/g-slot.svg) center / 100% 100% no-repeat; border: 0; border-radius: 8px; image-rendering: pixelated; }

@@ -1020,8 +1020,9 @@ const View = (() => {
   }
 
   // 이웃과 이어지는 방향 (북 1 · 동 2 · 남 4 · 서 8)
+  let planned = -1; // 지금 놓으려는 울타리·돌담 칸. 이웃이 미리 그쪽으로 팔을 낸다
   const maskOf = (s, b, types) => {
-    const link = (dx, dy) => types.has(s.grid.get((b.ty + dy) * M + b.tx + dx)?.type);
+    const link = (dx, dy) => { const k = (b.ty + dy) * M + b.tx + dx; return (types === LINKS && k === planned) || types.has(s.grid.get(k)?.type); };
     return (link(0, -1) ? 1 : 0) | (link(1, 0) ? 2 : 0) | (link(0, 1) ? 4 : 0) | (link(-1, 0) ? 8 : 0);
   };
 
@@ -1913,19 +1914,39 @@ const View = (() => {
     const bad = !spin && (UI.mode.remove || RE.placeCheck(s, UI.mode.type, tx, ty));
     if (spin) tag('누르면 돌리기', x, y - 48);
     else if (!UI.mode.remove) {
-      const it = { type: UI.mode.type, rot: LINKS.has(UI.mode.type) || RE.BUILDS[UI.mode.type].home ? 0 : UI.mode.rot }, o = artOf(it);
+      const it = { type: UI.mode.type, rot: LINKS.has(UI.mode.type) || RE.BUILDS[UI.mode.type].home ? 0 : UI.mode.rot };
+      let o = artOf(it);
+      if (LINKS.has(it.type)) { // 놓았을 때의 방향 그대로 보여 준다
+        const mask = maskOf(s, { tx, ty }, LINKS), side = mask ? (mask & 5 && !(mask & 10) ? 1 : 0) : UI.mode.rot & 1;
+        o = { ...o, img: it.type === 'fence' ? ART.rails[mask] : it.type === 'wall' ? ART.wall[mask] : ART.gate[side][0] };
+        it.rot = 0;
+      }
       ctx.save();
       ctx.globalAlpha = 0.65;
       if (flipped(it)) { ctx.translate(2 * x, 0); ctx.scale(-1, 1); }
       ctx.drawImage(o.img, x - o.ax, y - o.ay);
       ctx.restore();
     }
-    ctx.strokeStyle = bad ? '#ff6470' : spin ? '#8fd3ff' : '#e9ff9d';
-    ctx.lineWidth = 3;
+    const done = bad === '이미 다진 땅이다' || bad === '이미 깔려 있다'; // 방금 다진 칸은 잘못이 아니다
+    const color = done ? '#e8ecf4' : bad ? '#ff6470' : spin ? '#8fd3ff' : '#ffd25e', flat = UI.mode.remove || !!sel.pave;
     ctx.beginPath();
     for (const [i, [dx, dy]] of [[0, -16], [32, 0], [0, 16], [-32, 0]].entries()) i ? ctx.lineTo(x + dx * n, y + dy * n) : ctx.moveTo(x + dx * n, y + dy * n);
     ctx.closePath();
+    if (flat) { // 바닥은 그림만으로는 흙 위에서 안 보인다
+      ctx.fillStyle = color + '55';
+      ctx.fill();
+    }
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = HD.OUT;
     ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    if (flat) {
+      const lift = y - 16 * n - 12 - Math.abs(Math.sin(time * 4)) * (calm ? 0 : 5);
+      arrow(x, lift, color);
+      if (bad && !done && !UI.mode.remove) tag(bad, x, lift - 14); // 왜 못 놓는지 그 자리에서 알린다
+    }
   }
 
   const bar = (x, y, w, k, color) => {
@@ -2183,6 +2204,11 @@ const View = (() => {
     }
     ctx.fillStyle = s.dive ? '#0d0a12' : '#19212f';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    planned = -1;
+    if (playing && !s.inside && UI.mode.build && !UI.mode.remove && LINKS.has(UI.mode.type)) {
+      const { tx, ty } = aim(s);
+      if (!RE.placeCheck(s, UI.mode.type, tx, ty)) planned = ty * M + tx;
+    }
     if (s.inside) indoor(s, c, dt);
     else outdoor(s, c, dt);
     lighting(s, c);
