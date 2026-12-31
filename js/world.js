@@ -1496,7 +1496,8 @@
     };
     return { tile, wet, land, bare, plot };
   }
-  function ground(s, snowy, cx, cy) {
+  // 한 번에 그리면 20~35ms 라 걸을 때 화면이 멈칫한다. 중간에 yield 로 멈출 수 있게 해 두고 view.js 가 프레임마다 조금씩 돌린다
+  function* groundSteps(s, snowy, cx, cy) {
     const t = terrain(s), SIZE = RE.SIZE, ox = cx * CHUNK, oy = cy * CHUNK;
     const c = make(CHUNK, CHUNK), g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(CHUNK, CHUNK); // 다 그린 뒤 refart 가 다시 읽는다
     const RGB = {};
@@ -1549,6 +1550,7 @@
         seen[j * ROW + i] = sample((i - 1) * 2, (j - 1) * 2, 2);
         cats[j * ROW + i] = cat;
       }
+      if (j % 4 === 3) yield;
     }
     for (let j = 1; j <= HALF; j++) {
       for (let i = 1; i <= HALF; i++) {
@@ -1558,6 +1560,7 @@
           data[py * CHUNK + px] = pixel(edge ? sample(px, py, 1) : seen[n], px, py);
         }
       }
+      if (j % 4 === 0) yield;
     }
     g.putImageData(img, 0, 0);
 
@@ -1586,7 +1589,9 @@
         for (let h = 0; h < tall; h++) px(h > tall * 0.55 ? hi : lo, Math.round(bx + lean * h * 0.5), y - h, h < 2 ? 2 : 1, 1);
       }
     };
+    let drawn = 0;
     for (const [y, x, wx, wy, i, j] of list) {
+      if (++drawn % 32 === 0) yield;
       if (t.wet(wx, wy) > 0.32) continue;
       const kind = t.land(wx, wy), dirt = t.bare(wx, wy, kind), k = rnd(i, j, 23), shown = snowy ? SNOW : kind, pal = LAND[shown];
       const grown = t.plot(wx, wy);
@@ -2173,7 +2178,7 @@
     return mirrored.get(type) || mirrored.set(type, flip(o)).get(type);
   };
   Object.assign(ART, {
-    CHUNK, ground, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, snare, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
+    CHUNK, groundSteps, ground: (...a) => { const it = ART.groundSteps(...a); let r; do r = it.next(); while (!r.done); return r.value; }, terrain, trees, oldtree, rocks, stones, ore, bushes, debris, snare, branch, pebble, reed, cabin, cabinSnow, bunker, cellar, garden,
     holdBow, purifier, caveWall, caveFloor, stairDown, stairUp, crystals, stalagmites, bones, hoard, mushroomsUp, rails, wall, gate, fire, embers, torch, bench, furnace, spikes, tower, ballista, firepot, bridge, paveTile, flag, sapling, farm, quarry, crate, coffers,
     place, placed, streetlamp, lot, cat, flowerbedBloom, tank, fixtures: { pump, barrel, hearth }, solar, generator, robotDock, drone, rides, mobs, armFrame, build, room, drips, player, faces, backFaces, doll, fillTile, excavator,
   });

@@ -2110,6 +2110,29 @@ console.log('OK: 캐기·괴물 효과음 알림 검사 통과');
 }
 console.log('OK: 굴 상자 누르기 검사 통과');
 
+// 바닥 조각은 한 번에 그리면 20ms 넘게 걸려 걸을 때 화면이 멈칫한다. 나눠 그릴 수 있어야 하고 결과는 같아야 한다
+{
+  const fs = require('node:fs');
+  const any = () => new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'width' || k === 'length' ? 0 : any()), apply: () => any(), construct: () => any(), set: () => true });
+  const image = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+  const canvas = () => { // 그리기는 아무것도 안 하고, 바닥의 점만 남긴다
+    const c = { width: 0, height: 0, toDataURL: () => '' };
+    const g = new Proxy({ createImageData: image, getImageData: (x, y, w, h) => image(w, h), putImageData: img => { c.put = img; }, measureText: () => ({ width: 0 }) }, { get: (t, k) => (k in t ? t[k] : any()), set: () => true });
+    c.getContext = () => g;
+    return c;
+  };
+  const src = ['sprites', 'art', 'world'].map(f => fs.readFileSync(`${__dirname}/js/${f}.js`, 'utf8')).join('\n');
+  const ART = new Function('document', 'RE', 'Path2D', 'DOMMatrix', 'matchMedia', 'window', src + '\nreturn ART;')({ createElement: canvas }, RE, any(), any(), () => ({ matches: false }), {});
+  const town = RE.create(1);
+  const whole = ART.ground(town, 0, 2, 2).put.data;
+  const it = ART.groundSteps(town, 0, 2, 2);
+  let steps = 1, r = it.next();
+  for (; !r.done; r = it.next()) steps++;
+  assert.ok(steps >= 30, `조각을 ${steps}번에 나눠 그린다`);
+  assert.deepStrictEqual(r.value.put.data, whole, '나눠 그려도 같은 바닥');
+}
+console.log('OK: 바닥 나눠 그리기 검사 통과');
+
 { // 바닥: 삽으로 다진 칸 위에 깐다. 위에는 가구를 놓을 수 있고, 걷기·아늑함·보호·소리 효과가 있다
   const { PAVE } = RE;
   const s = arena(), K = (tx, ty) => ty * MAP + tx;

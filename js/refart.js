@@ -246,14 +246,16 @@
   const berries = (src, color) => repaint(src, (r, g, b) => red(r, g, b) && shade(color, r, 190));
 
   async function swap() {
+    // 큰 그림은 한꺼번에 받기 시작한다 (차례로 기다리면 통신 왕복만큼 첫 화면이 늦는다)
+    const looks = Promise.all([0, 1, 2, 3].map(n => load('look' + n))), big = Promise.all(['turf', 'soil', 'items', 'chests'].map(load));
     const meta = await (await fetch(DIR + 'meta.json')).json();
-    sheets = (await Promise.all([0, 1, 2, 3].map(n => load('look' + n)))).map(i => make(i.width, i.height, g => g.drawImage(i, 0, 0)));
+    sheets = (await looks).map(i => make(i.width, i.height, g => g.drawImage(i, 0, 0)));
     const prop = {};
     await Promise.all(Object.keys(meta).map(async name => {
       const i = await load(name), m = meta[name];
       prop[name] = { img: inked(make(m.w, m.h, g => g.drawImage(i, 0, 0))), ax: m.ax, ay: m.ay };
     }));
-    const [turf, soil, items, chests] = await Promise.all([load('turf'), load('soil'), load('items'), load('chests')]);
+    const [turf, soil, items, chests] = await big;
     // 등급 상자: 152px 칸에 4등급 × 3줄(닫힘·열림·보상 창), 칸 아래에 붙여 그려 두었다
     const CELL = 152, part = (t, row, w, h) => make(w, h, g => g.drawImage(chests, t * CELL + ((CELL - w) >> 1), row * CELL + CELL - h, w, h, 0, 0, w, h));
     const stand = img => ({ img, ax: img.width >> 1, ay: img.height - Math.round(img.width * 0.24) }); // 바닥 가운데
@@ -576,7 +578,7 @@
 
     // 바닥: 원래 조각에서 풀빛·흙빛 점만 새 무늬로 바꾼다. 무늬는 화면 좌표에 고정
     const pixels = img => make(img.width, img.height, g => g.drawImage(img, 0, 0)).getContext('2d').getImageData(0, 0, img.width, img.height).data;
-    const G = pixels(turf), S = pixels(soil), N = turf.width, ground = ART.ground, wrap = v => ((v % N) + N) % N;
+    const G = pixels(turf), S = pixels(soil), N = turf.width, steps = ART.groundSteps, wrap = v => ((v % N) + N) % N;
     ART.turf = { data: G, size: N }; // 깐 잔디도 같은 무늬를 쓴다
     const sorted = new Map(); // 색 → 0 그대로 · 1 풀 · 2 흙. 색 가짓수는 몇 안 된다
     const sort = (r, g, b) => {
@@ -584,11 +586,13 @@
       const [hue, sat] = hsv(r, g, b); // 흙빛만: 모래(더 노랗다)와 용암(훨씬 진하다)은 그대로 둔다
       return hue >= 15 && hue <= 34 && sat > 0.35 && sat < 0.72 ? 2 : 0;
     };
-    ART.ground = (s, snow, cx, cy) => {
-      const c = ground(s, snow, cx, cy);
+    ART.groundSteps = function* (s, snow, cx, cy) {
+      const c = yield* steps(s, snow, cx, cy);
+      yield;
       if (snow) return c;
       const g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height), p = d.data;
       for (let y = 0; y < c.height; y++) {
+        if (y % 32 === 31) yield;
         const row = wrap(y + cy * ART.CHUNK) * N;
         for (let x = 0; x < c.width; x++) {
           const i = (y * c.width + x) * 4;

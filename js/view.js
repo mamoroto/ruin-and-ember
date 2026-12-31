@@ -370,8 +370,16 @@ const View = (() => {
   }
   // 조각을 한 장에 이어 붙인 뒤 한 번에 눕혀 그린다 (조각마다 눕히면 이음새에 줄이 생긴다)
   function drawFog() {
-    const r = reach(), at = v => Math.floor(v / FOG), x0 = at(r.x0), x1 = at(r.x1), y0 = at(r.y0), y1 = at(r.y1), parts = [];
+    const r = reach(), at = v => Math.floor(v / FOG), x0 = at(r.x0), x1 = at(r.x1), y0 = at(r.y0), y1 = at(r.y1), parts = [], had = map.fog.size;
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) parts.push([fogChunk(cx, cy), (cx - x0) * FOG, (cy - y0) * FOG]);
+    // 둘레 안개 조각은 한 프레임에 하나씩 미리 (걸을 때 한 줄을 한꺼번에 만들면 멈칫한다). 화면 밖이라 덮개는 다시 안 만든다
+    if (map.fog.size === had) {
+      const seen = map.fogSeen;
+      ring: for (let cy = y0 - 1; cy <= y1 + 1; cy++) {
+        for (let cx = x0 - 1; cx <= x1 + 1; cx++) if (!map.fog.has(fogKey(cx, cy))) { fogChunk(cx, cy); break ring; }
+      }
+      map.fogSeen = seen;
+    }
     const veil = map.veil || (map.veil = document.createElement('canvas')), key = `${x0} ${x1} ${y0} ${y1} ${map.fogSeen}`;
     if (key !== map.veilKey) {
       map.veilKey = key;
@@ -386,7 +394,7 @@ const View = (() => {
     ctx.restore();
   }
   function updateFog(s) {
-    const dirty = new Set();
+    const dirty = map.dirty; // 다시 칠할 안개 칸은 모아 두고 프레임마다 3ms 만큼만 칠한다
     const span = v => [v <= 3 ? -PAD : v - 3, v >= M - 4 ? M - 1 + PAD : v + 3]; // 흐림이 번지는 3칸까지, 가장자리는 바깥까지 같이
     for (let i = 0; i < M * M; i++) {
       if (s.explored[i] === map.shown[i]) continue;
@@ -394,16 +402,34 @@ const View = (() => {
       const [x0, x1] = span(i % M), [y0, y1] = span((i / M) | 0);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) dirty.add(fogKey(x, y));
     }
-    for (const k of dirty) fogTile((k % 1024) - 64, ((k / 1024) | 0) - 64);
+    const end = performance.now() + 3;
+    for (const k of dirty) {
+      dirty.delete(k);
+      fogTile((k % 1024) - 64, ((k / 1024) | 0) - 64);
+      if (performance.now() > end) break;
+    }
   }
-  function groundChunk(s, snowy, cx, cy) {
-    const kept = map.ground[snowy], k = `${cx},${cy}`;
-    let c = kept.get(k);
-    if (!c || c.stale) c = ART.ground(s, snowy, cx, cy);
+  function keep(snowy, k, c) {
+    const kept = map.ground[snowy];
     kept.delete(k); // 방금 쓴 것은 뒤로: 먼저 만든 순서로 버리면 발밑 조각이 지워져 검은 네모가 생긴다
     kept.set(k, c);
     if (kept.size > 120) kept.delete(kept.keys().next().value); // 안 쓴 지 오래된 것부터 버려 메모리를 묶어 둔다
     return c;
+  }
+  // 조각 하나를 잡고 프레임마다 ms 만큼만 그린다. 다 되면 넣는다
+  function bake(s, want, ms) {
+    if (!map.job) {
+      if (!want) return;
+      map.job = { ...want, it: ART.groundSteps(s, want.snowy, want.cx, want.cy) };
+    }
+    const { it, snowy, k } = map.job, end = performance.now() + ms;
+    do {
+      const r = it.next();
+      if (!r.done) continue;
+      keep(snowy, k, r.value);
+      map.job = null;
+      return;
+    } while (performance.now() < end);
   }
   // 고친 땅: 개간(풀 단계)·메움이 바뀌면 둘레의 바닥 조각을 다시 그린다. 새로 그릴 때까지는 옛 조각을 보여 준다
   function mend(s) {
@@ -411,6 +437,7 @@ const View = (() => {
     if (map.sites !== sites) {
       for (const kept of map.ground) for (const old of kept.values()) old.stale = true;
       map.sites = sites;
+      map.job = null; // 그리던 조각은 옛 땅이 섞인다
     }
     for (let k = 0; k < M * M; k++) {
       const v = (s.soil[k] ? 1 + RE.sodStage(s, k) : 0) | (s.filled[k] ? 8 : 0);
@@ -425,6 +452,7 @@ const View = (() => {
         }
       }
       map.patched[k] = v;
+      map.job = null;
       if (s.filled[k] && !s.soil[k]) map.patches.add(k); else map.patches.delete(k); // 갓 메운 칸의 다진 흙
     }
   }
@@ -440,7 +468,7 @@ const View = (() => {
     return { x0: unIso(ox, oy).x, x1: unIso(ox + W, oy + H).x, y0: unIso(ox + W, oy).y, y1: unIso(ox, oy + H).y };
   }
   function build(s) {
-    map = { state: s, ground: [new Map(), new Map()], fog: new Map(), fogSeen: 0, shown: new Uint8Array(M * M), patched: new Uint8Array(M * M), patches: new Set() };
+    map = { state: s, ground: [new Map(), new Map()], fog: new Map(), fogSeen: 0, shown: new Uint8Array(M * M), patched: new Uint8Array(M * M), patches: new Set(), dirty: new Set() };
     parts = [];
     prints = [];
     ghosts = [];
@@ -1221,16 +1249,26 @@ const View = (() => {
     ctx.save();
     ctx.translate(-ox, -oy);
     if (!deep) mend(s);
-    let made = 0;
+    // 화면 안에 보여 줄 그림이 아예 없을 때만 바로 만든다. 낡은 것과 둘레 것은 조금씩 그려 걸을 때 끊기지 않게
     const till = performance.now() + 30; // 멀리 볼 때 조각을 한꺼번에 만들면 멈칫해서, 남은 것은 다음 프레임에 만든다
+    let want = null;
     if (!deep) overView(0, (cx, cy) => {
-      const k = `${cx},${cy}`, kept = map.ground[snowy].get(k), ready = (kept && !kept.stale) || performance.now() < till;
-      if (ready && (!kept || kept.stale)) made++;
-      const img = ready ? groundChunk(s, snowy, cx, cy) : kept || map.ground[1 - snowy].get(k);
+      const k = `${cx},${cy}`;
+      if (map.job?.k === k && map.job.snowy === snowy && !map.ground[snowy].has(k)) bake(s, null, Infinity); // 그리던 것이 화면에 들어오면 마저 그린다
+      let img = map.ground[snowy].get(k);
+      if (img) {
+        keep(snowy, k, img);
+        if (img.stale) want ||= { snowy, k, cx, cy };
+      } else {
+        img = map.ground[1 - snowy].get(k); // 날씨가 바뀐 직후에는 다른 쪽 그림을 보여 준다
+        if (!img && performance.now() < till) img = keep(snowy, k, ART.ground(s, snowy, cx, cy));
+        else want ||= { snowy, k, cx, cy };
+      }
       if (img) ctx.drawImage(img, cx * CH, cy * CH);
     });
-    let spare = made ? 0 : 1; // 둘레 조각은 한 프레임에 하나씩 미리 그려 걸을 때 끊기지 않게
-    if (!deep) overView(1, (cx, cy) => { if (spare && !map.ground[snowy].has(`${cx},${cy}`)) { spare = 0; groundChunk(s, snowy, cx, cy); } });
+    const seenWant = !!want; // 화면 안 것(눈이 막 왔거나 땅을 고쳤을 때)은 조금 더 서둘러 그린다
+    if (!deep && !want) overView(1, (cx, cy) => { const k = `${cx},${cy}`; if (!map.ground[snowy].has(k)) want ||= { snowy, k, cx, cy }; });
+    if (!deep) bake(s, want, seenWant ? 8 : 4);
     if (!snowy && !deep) water(s);
     const seen = (x, y) => x > ox - 120 && x < ox + W + 120 && y > oy - 60 && y < oy + H + 200;
     for (const k of map.patches) {
