@@ -3748,15 +3748,16 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
 
 (async () => {
   const src = require('node:fs').readFileSync('./js/net.js', 'utf8'), peers = new Map();
+  let made = null; // 마지막에 만든 접속기 (같은 코드를 다시 쓰면 Map 의 차례가 바뀌지 않는다)
   class FakePeer {
-    constructor(id, opts) { this.opts = opts; this.id = id || 'g' + peers.size; this.h = {}; peers.set(this.id, this); }
+    constructor(id, opts) { this.opts = opts; this.id = id || 'g' + peers.size; this.h = {}; peers.set(this.id, this); made = this; }
     on(ev, fn) { this.h[ev] = fn; }
     connect(to) {
-      const end = () => ({ open: true, h: {}, on(ev, fn) { this.h[ev] = fn; }, send(d) { this.other.h.data?.(d); }, close() { if (!this.open) return; this.open = this.other.open = false; this.h.close?.(); this.other.h.close?.(); } });
+      const end = () => ({ open: false, h: {}, on(ev, fn) { this.h[ev] = fn; }, send(d) { this.other.h.data?.(d); }, close() { if (!this.open) return; this.open = this.other.open = false; this.h.close?.(); this.other.h.close?.(); } });
       const a = end(), b = end();
       a.other = b;
       b.other = a;
-      this.dial = () => { peers.get(to).h.connection(b); a.h.open?.(); };
+      this.dial = () => { a.open = b.open = true; peers.get(to).h.connection(b); a.h.open?.(); }; // 실제 PeerJS 처럼 열리기 전에는 open 이 아니다
       this.line = a;
       return a;
     }
@@ -3771,7 +3772,7 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
     for (let t; (t = timers.sort((a, b) => a.at - b.at)[0]) && t.at <= end;) { timers.shift(); now = t.at; t.fn(); }
     now = end;
   };
-  const net = build => new Function('window', 'Peer', 'RE', 'performance', 'setTimeout', 'clearTimeout', 'document', src + '\nreturn Net;')({ Peer: FakePeer }, FakePeer, RE, { now: () => now }, later, cancel, build && { currentScript: { src: 'https://x/js/net.js?v=' + build } });
+  const net = (build, store) => new Function('window', 'Peer', 'RE', 'performance', 'setTimeout', 'clearTimeout', 'document', 'localStorage', src + '\nreturn Net;')({ Peer: FakePeer }, FakePeer, RE, { now: () => now }, later, cancel, build && { currentScript: { src: 'https://x/js/net.js?v=' + build } }, store);
   const host = net(), world = RE.create(5), seen = { room: '' };
   await host.host({ me: () => ({ outfit: 0, job: 'guard', name: '불씨' }), room: code => { seen.room = code; }, joined() {}, left() {}, lobby() {}, command() {}, lost() {} });
   [...peers.values()].pop().h.open();
@@ -3928,4 +3929,58 @@ console.log('OK: 바닥 나눠 그리기 검사 통과');
   assert.deepStrictEqual([redo, home.online], [1, true]);
   home.stop();
   console.log('OK: 대기실 복구·중계 검사 통과');
+
+  // 방 코드는 이 기기에 기억한다: 새로고침해도 이미 보낸 초대 링크가 그대로 통한다
+  const shop = () => { const disk = new Map(); return { disk, getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v) }; };
+  const reopen = async store => {
+    const n = net(undefined, store), log = { code: '', lost: '' };
+    await n.host({ me: () => ({ outfit: 0, job: 'guard' }), room: c => { log.code = c; }, joined() {}, left() {}, lobby() {}, command() {}, lost: why => { log.lost = why; } });
+    return { n, log };
+  };
+  const box = shop(), one = await reopen(box);
+  made.h.open();
+  one.n.stop();
+  const two = await reopen(box);
+  made.h.open();
+  assert.strictEqual(two.log.code, one.log.code, '다시 열어도 같은 코드');
+  two.n.stop();
+  const soon = await reopen(box); // 새로고침 직후: 접속 서버가 옛 방을 잠깐 붙잡고 있다
+  made.h.error({ type: 'unavailable-id' });
+  pass(2000);
+  made.h.open();
+  assert.deepStrictEqual([soon.log.code, soon.log.lost], [one.log.code, ''], '잠깐 기다려 같은 코드로 연다');
+  soon.n.stop();
+  const busy = await reopen(box);
+  for (let i = 0; i < 3; i++) { made.h.error({ type: 'unavailable-id' }); pass(2000); }
+  made.h.open();
+  assert.ok(busy.log.code && busy.log.code !== one.log.code, '끝내 안 풀리면 새 코드로 연다');
+  assert.strictEqual(box.disk.get('shell-of-a-life-room'), one.log.code, '처음 코드는 그대로 기억한다');
+  busy.n.stop();
+  console.log('OK: 방 코드 유지 검사 통과');
+
+  // 방장이 아직 방을 안 열었어도(휴대폰에서 링크를 보내는 중) 초대받은 친구는 기다렸다가 들어온다
+  const held = shop();
+  held.disk.set('shell-of-a-life-room', 'ABCDE');
+  const visit = async () => {
+    const g = net(), got = { waiting: 0, lost: '', lobby: null };
+    await g.join('ABCDE', 0, 'guard', { lobby: i => { got.lobby = i; }, waiting: () => { got.waiting++; }, lost: why => { got.lost = why; } });
+    const peer = made;
+    peer.h.open();
+    return { g, got, peer };
+  };
+  const wait = await visit();
+  wait.peer.h.error({ type: 'peer-unavailable' });
+  assert.deepStrictEqual([wait.got.lost, wait.got.waiting, wait.g.role], ['', 1, 'guest'], '바로 포기하지 않는다');
+  pass(3000); // 다시 건다
+  const owner = await reopen(held);
+  made.h.open();
+  wait.peer.dial();
+  owner.n.share(RE.create(10), 1);
+  assert.ok(wait.got.lobby && !wait.got.lost, '방장이 열면 들어온다');
+  owner.n.stop();
+  const alone = await visit();
+  let n = 0;
+  for (; n < 100 && !alone.got.lost; n++) { alone.peer.h.error({ type: 'peer-unavailable' }); pass(3000); }
+  assert.ok(alone.got.lost.includes('방이 없습니다') && n > 30, `2분쯤 기다리고 알려 준다 (${n}번)`);
+  console.log('OK: 초대 기다리기 검사 통과');
 })().catch(e => { console.error(e); process.exit(1); });

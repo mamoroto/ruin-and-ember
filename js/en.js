@@ -392,7 +392,7 @@ const EN = {
   "{0}명이 함께 하는 중입니다 (최대 4명)": "{0} playing together (max 4)", "친구를 기다리는 중입니다": "Waiting for friends", "방을 만드는 중…": "Creating a room…",
   "방 코드 {0} · 친구에게 알려 주세요": "Room code {0} · share it with friends", "친구가 들어왔다": "A friend joined",
   "{0} 동료의 연결이 끊겼습니다. 같은 코드로 다시 들어올 수 있어요": "{0} disconnected. They can rejoin with the same code",
-  "방 코드 5글자를 넣어 주세요": "Enter the 5-character room code", "접속 중…": "Connecting…", "함께하는 방에 들어왔다": "Joined the room",
+  "방 코드 5글자를 넣어 주세요": "Enter the 5-character room code", "접속 중…": "Connecting…", "방장을 기다리는 중입니다. 방장이 게임에서 방을 열면 바로 들어갑니다": "Waiting for the host. You will join as soon as they open the room", "함께하는 방에 들어왔다": "Joined the room",
   "초대 링크를 복사했습니다": "Invite link copied", "방 코드를 복사했습니다": "Room code copied",
   "남의 방에서는 치트를 쓸 수 없다": "Cheats don't work in someone else's room", "방을 닫았다": "Room closed",
   "이어하기 기록이 사라지고 처음부터 시작합니다. 칸에 저장한 기록은 남습니다.": "The Continue record will be erased and you start over. Save slots are kept.",

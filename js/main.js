@@ -313,6 +313,7 @@ async function joinRoom() {
         note('연결이 끊겨 다시 잇는 중…');
         if (Net.lobby) { coopStatus('연결이 끊겨 다시 잇는 중…'); drawn = ''; } // 다시 붙으면 명단과 함께 고쳐 쓴다
       },
+      waiting: () => coopStatus('방장을 기다리는 중입니다. 방장이 게임에서 방을 열면 바로 들어갑니다'),
       lobby: () => { if (byId('coop').hidden || byId('lobbyList').hidden) openCoop(); else drawLobby(); },
       world: state => { show(state); note('함께하는 방에 들어왔다'); },
       lost: (why, wasPlaying) => {

@@ -6,6 +6,12 @@ const Net = (() => {
   const HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
   const PREFIX = 'shell-of-a-life-', LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자는 뺐다
   const PROTO = 15, SILENT = 12000, GUESTS = 3, TRIES = 24; // 이만큼 소식이 없으면 끊긴 것으로 본다. 다시 잇기는 2분쯤 (방장이 다른 앱에 다녀오는 동안)
+  const WAITS = 40; // 초대받은 친구가 방장이 방을 열기를 기다리는 횟수 (3초씩, 2분)
+  // 방 코드는 이 기기에 기억한다: 새로고침해도 이미 보낸 초대 링크가 통한다
+  const CODE_KEY = 'shell-of-a-life-room';
+  const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
+  const kept = () => { try { const c = localStorage.getItem(CODE_KEY); return /^[A-Z2-9]{5}$/.test(c) ? c : ''; } catch { return ''; } };
+  const keep = c => { try { if (!kept()) localStorage.setItem(CODE_KEY, c); } catch { /* 저장이 막힌 곳에서는 매번 새 코드 */ } };
   // 직접 연결이 막힌 망(휴대폰 데이터, 회사 와이파이)은 중계(TURN)가 있어야 붙는다. PeerJS 기본 TURN 은 없어진 주소라 쓰지 않는다
   const TURN = [
     { urls: 'stun:stun.relay.metered.ca:80' },
@@ -93,9 +99,11 @@ const Net = (() => {
     on = handlers;
     role = 'host';
     lobby = true; // 게임 중에 불러도 대기실부터. 시작한 뒤에 온 친구는 바로 들어온다
-    const room = Array.from(crypto.getRandomValues(new Uint8Array(5)), n => LETTERS[n % LETTERS.length]).join('');
+    open(kept() || fresh(), 0);
+  }
+  function open(room, tries) {
     const me = peer = new Peer(PREFIX + room, OPTIONS);
-    me.on('open', () => { if (peer === me && !code) { code = room; on.room(room); } }); // 다시 이어질 때도 open 이 온다
+    me.on('open', () => { if (peer === me && !code) { code = room; keep(room); on.room(room); } }); // 다시 이어질 때도 open 이 온다
     me.on('connection', c => {
       c.on('data', text => hear(c, read(text), me));
       c.on('close', () => lose(c));
@@ -103,6 +111,11 @@ const Net = (() => {
     me.on('error', e => {
       // 열린 방은 오류 하나로 없애지 않는다: 친구 한 명의 접속 실패(webrtc), 휴대폰에서 앱을 넘길 때의 잠깐 끊김. 접속 도구가 아예 닫혔을 때만
       if (peer !== me || e.type === 'peer-unavailable' || (code && !me.destroyed)) return;
+      if (e.type === 'unavailable-id' && tries < 6) { // 방금 새로고침해 서버가 옛 방을 아직 붙잡고 있거나, 다른 탭이 그 코드를 쓴다
+        me.destroy();
+        setTimeout(() => { if (peer === me) open(tries < 2 ? room : fresh(), tries + 1); }, 2000);
+        return;
+      }
       stop();
       on.lost(`방을 열지 못했습니다 (${e.type})`);
     });
@@ -163,7 +176,7 @@ const Net = (() => {
     on = handlers;
     role = 'guest';
     const me = peer = new Peer(undefined, OPTIONS);
-    let tries = 0, retry = 0;
+    let tries = 0, retry = 0, waits = 0, timer = 0;
     const fail = why => {
       if (peer !== me) return;
       const playing = !!state;
@@ -171,10 +184,14 @@ const Net = (() => {
       on.lost(why, playing);
     };
     drop = () => redial();
-    const timer = setTimeout(() => {
-      if (state || lobby) return;
-      fail(me.open ? '방에 연결하지 못했습니다. 방장이 게임 화면을 켜 두었는지 확인하고, 안 되면 같은 와이파이에서 다시 시도해 주세요' : '접속 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요');
-    }, 20000);
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (state || lobby) return;
+        fail(me.open ? '방에 연결하지 못했습니다. 방장이 게임 화면을 켜 두었는지 확인하고, 안 되면 같은 와이파이에서 다시 시도해 주세요' : '접속 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요');
+      }, 20000);
+    };
+    arm();
     const dial = () => {
       const c = me.connect(PREFIX + room, { reliable: true });
       if (!c) return; // 중계 서버에 아직 못 붙었다
@@ -227,7 +244,18 @@ const Net = (() => {
       }, 1000);
     }
     me.on('open', () => { if (peer === me && !conn && !tries) dial(); });
-    me.on('error', e => { if (!tries && !conn?.open) fail(e.type === 'peer-unavailable' ? '그 코드의 방이 없습니다. 방장이 게임 화면을 켜 두었는지 확인해 주세요' : `연결에 문제가 생겼습니다 (${e.type})`); });
+    me.on('error', e => {
+      if (peer !== me || tries || conn?.open) return;
+      if (e.type !== 'peer-unavailable') return fail(`연결에 문제가 생겼습니다 (${e.type})`);
+      // 방장이 아직 방을 안 열었거나 휴대폰에서 다른 앱에 가 있다: 2분쯤 다시 걸며 기다린다
+      if (state || lobby || waits >= WAITS) return fail('그 코드의 방이 없습니다. 방장이 게임 화면을 켜 두었는지 확인해 주세요');
+      waits++;
+      on.waiting?.();
+      conn = null;
+      arm();
+      clearTimeout(retry);
+      retry = setTimeout(() => { if (peer === me) dial(); }, 3000);
+    });
     revive(me);
   }
   function beat(dt) { // 손님: 대기실에서는 조작이 없으니 살아 있다고 알린다
